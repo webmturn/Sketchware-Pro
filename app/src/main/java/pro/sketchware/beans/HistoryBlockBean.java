@@ -1,9 +1,7 @@
 package pro.sketchware.beans;
 
 import androidx.annotation.NonNull;
-
 import java.util.ArrayList;
-
 import pro.sketchware.util.format.ReflectiveToString;
 
 public class HistoryBlockBean extends ReflectiveToString {
@@ -27,7 +25,12 @@ public class HistoryBlockBean extends ReflectiveToString {
     public int prevY;
     public ArrayList<BlockBean> removedData;
 
-    public void actionAdd(ArrayList<BlockBean> addedData, int currentX, int currentY, BlockBean prevParentData, BlockBean currentParentData) {
+    public void actionAdd(
+            ArrayList<BlockBean> addedData,
+            int currentX,
+            int currentY,
+            BlockBean prevParentData,
+            BlockBean currentParentData) {
         actionType = ACTION_TYPE_ADD;
         this.currentX = currentX;
         this.currentY = currentY;
@@ -39,7 +42,17 @@ public class HistoryBlockBean extends ReflectiveToString {
         }
     }
 
-    public void actionMove(ArrayList<BlockBean> beforeMove, ArrayList<BlockBean> afterMove, int prevX, int prevY, int currentX, int currentY, BlockBean prevOriginalParent, BlockBean currentOriginalParent, BlockBean preParentData, BlockBean currentParentData) {
+    public void actionMove(
+            ArrayList<BlockBean> beforeMove,
+            ArrayList<BlockBean> afterMove,
+            int prevX,
+            int prevY,
+            int currentX,
+            int currentY,
+            BlockBean prevOriginalParent,
+            BlockBean currentOriginalParent,
+            BlockBean preParentData,
+            BlockBean currentParentData) {
         actionType = ACTION_TYPE_MOVE;
         this.prevX = prevX;
         this.prevY = prevY;
@@ -53,7 +66,12 @@ public class HistoryBlockBean extends ReflectiveToString {
         this.afterMove = afterMove;
     }
 
-    public void actionRemove(ArrayList<BlockBean> removedData, int currentX, int currentY, BlockBean prevParentData, BlockBean currentParentData) {
+    public void actionRemove(
+            ArrayList<BlockBean> removedData,
+            int currentX,
+            int currentY,
+            BlockBean prevParentData,
+            BlockBean currentParentData) {
         actionType = ACTION_TYPE_REMOVE;
         this.currentX = currentX;
         this.currentY = currentY;
