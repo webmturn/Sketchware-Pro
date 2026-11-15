@@ -1228,6 +1228,7 @@
     <string name="logic_editor_hint_new_name">新名称</string>
     <string name="logic_editor_message_variable_renamed">变量已重命名：%1$s → %2$s</string>
     <string name="logic_editor_message_list_renamed">列表已重命名：%1$s → %2$s</string>
+    <string name="logic_editor_rename_source_reference">请先更新源代码积木中的引用，再重命名。</string>
     <string name="logic_editor_message_no_variables">没有可用的变量</string>
     <string name="logic_editor_message_no_lists">没有可用的列表</string>
     <string name="logic_editor_settings">设置</string>

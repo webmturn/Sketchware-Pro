@@ -45,13 +45,12 @@ import pro.sketchware.core.block.view.BlockColorMapper;
 import pro.sketchware.core.codegen.BuiltinBlockLocalization;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.codegen.StringResource;
+import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectDataStore.VariableReference;
-import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.databinding.VariableReferenceHeadingBinding;
 import pro.sketchware.databinding.VariableReferenceRowBinding;
 import pro.sketchware.databinding.VariableReferencesSheetBinding;
-import pro.sketchware.util.MapValueHelper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.format.FormatUtil;
@@ -253,12 +252,7 @@ final class VariableReferencesSheet {
         binding.referenceTitle.setText(name);
         ViewCompat.setAccessibilityPaneTitle(
                 binding.getRoot(), editor.getString(R.string.logic_editor_title_find_refs, name));
-        editor.saveBlocks();
-        String packageName =
-                MapValueHelper.getString(
-                        ProjectListManager.getProjectById(editor.scId), "my_sc_pkg_name");
-        var references =
-                project.findVariableReferences(javaName, name, isList, customType, packageName);
+        var references = editor.findVariableReferences(new BlockVariable(name, isList, customType));
         binding.referenceCount.setText(
                 references.isEmpty()
                         ? editor.getString(R.string.logic_editor_panel_button_find_refs_variable)

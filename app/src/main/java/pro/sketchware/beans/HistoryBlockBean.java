@@ -2,6 +2,9 @@ package pro.sketchware.beans;
 
 import androidx.annotation.NonNull;
 import java.util.ArrayList;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import pro.sketchware.util.format.ReflectiveToString;
 
 public class HistoryBlockBean extends ReflectiveToString {
@@ -87,6 +90,21 @@ public class HistoryBlockBean extends ReflectiveToString {
         actionType = ACTION_TYPE_UPDATE;
         this.prevUpdateData = prevUpdateData.clone();
         this.currentUpdateData = currentUpdateData.clone();
+    }
+
+    public void forEachBlock(Consumer<BlockBean> action) {
+        Stream.of(
+                        prevUpdateData,
+                        currentUpdateData,
+                        prevParentData,
+                        currentParentData,
+                        prevOriginalParent,
+                        currentOriginalParent)
+                .filter(Objects::nonNull)
+                .forEach(action);
+        Stream.of(addedData, removedData, beforeMove, afterMove)
+                .filter(Objects::nonNull)
+                .forEach(blocks -> blocks.forEach(action));
     }
 
     public void copy(HistoryBlockBean bean) {

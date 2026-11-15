@@ -73,7 +73,7 @@ public class BlockHistoryManager {
      * @return the history manager instance
      */
     public static BlockHistoryManager getInstance(String scId) {
-        if (instance == null) {
+        if (instance == null || !instance.scId.equals(scId)) {
             synchronized (BlockHistoryManager.class) {
                 if (instance == null || !instance.scId.equals(scId)) {
                     instance = new BlockHistoryManager(scId);
@@ -207,6 +207,16 @@ public class BlockHistoryManager {
         if (historyMap.containsKey(historyKey)) {
             historyMap.remove(historyKey);
             positionMap.remove(historyKey);
+        }
+    }
+
+    public void renameVariable(String fileName, BlockVariable variable, String newName) {
+        String pagePrefix = fileName + "_";
+        for (var entry : historyMap.entrySet()) {
+            if (!entry.getKey().startsWith(pagePrefix)) continue;
+            for (HistoryBlockBean history : entry.getValue()) {
+                history.forEachBlock(block -> variable.renameIn(block, newName));
+            }
         }
     }
 

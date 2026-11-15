@@ -28,10 +28,167 @@ import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.logic.ExtraMenuBean;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.core.block.view.BlockView;
+import pro.sketchware.core.block.view.FieldBlockView;
+import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.ProjectDataManager;
 
 @RunWith(AndroidJUnit4.class)
 public class VariableReferenceNavigationTest {
+    @Test
+    public void renamingMapUpdatesTheOpenCanvasAndSurvivesSavingIt() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main");
+            String file = page.getJavaName();
+            String event = "onCreate_initializeLogic";
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_MAP, "cache");
+            data.putBlocks(
+                    file,
+                    event,
+                    stack("11", "mapPut", "put %m.varMap key %s value %s", "cache", "id", "cache"));
+            var instrumentation = InstrumentationRegistry.getInstrumentation();
+            Intent intent =
+                    new Intent(instrumentation.getTargetContext(), LogicEditorActivity.class)
+                            .putExtra("sc_id", fixture.id)
+                            .putExtra("id", "onCreate")
+                            .putExtra("event", "initializeLogic")
+                            .putExtra("project_file", page);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitUntil(
+                        () -> {
+                            boolean[] ready = {false};
+                            editor.onActivity(
+                                    activity ->
+                                            ready[0] =
+                                                    activity.blockPane.getVisibility()
+                                                            == View.VISIBLE);
+                            return ready[0];
+                        });
+                editor.onActivity(
+                        activity -> {
+                            var toast = activity.blockPane.findBlockByString("99");
+                            activity.setFieldValue(
+                                    (FieldBlockView) toast.childViews.get(0), "cache");
+                            var variable = new BlockVariable("cache", false, null);
+                            assertEquals(1, activity.findVariableReferences(variable).size());
+                            var first = addDetachedMapBlock(activity, 21);
+                            var second = addDetachedMapBlock(activity, 22);
+                            activity.renameVariable(variable, "entries");
+                            assertEquals(
+                                    List.of("entries", "id", "cache"),
+                                    activity.blockPane
+                                            .findBlockByString("11")
+                                            .getBean()
+                                            .parameters);
+                            assertEquals(List.of("cache"), toast.getBean().parameters);
+                            assertEquals("entries", first.getBean().parameters.get(0));
+                            assertEquals("entries", second.getBean().parameters.get(0));
+                            activity.saveBlocks();
+                            assertEquals(
+                                    List.of("entries"),
+                                    data.getVariableNamesByType(
+                                            file, ExtraMenuBean.VARIABLE_TYPE_MAP));
+                            assertEquals(
+                                    List.of("entries", "id", "cache"),
+                                    data.getBlocks(file, event).get(0).parameters);
+                        });
+            }
+        }
+    }
+
+    private static BlockView addDetachedMapBlock(LogicEditorActivity editor, int id) {
+        var block = new BlockView(editor, id, "clear %m.varMap", " ", "mapClear");
+        editor.blockPane.addBlockNoLayout(block);
+        ((FieldBlockView) block.childViews.get(0)).setArgValue("cache");
+        return block;
+    }
+
+    @Test
+    public void savingAfterReturningFromAnotherEventKeepsTheNewName() throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main");
+            String file = page.getJavaName();
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_MAP, "cache");
+            data.putBlocks(
+                    file,
+                    "onCreate_initializeLogic",
+                    stack("11", "mapClear", "clear %m.varMap", "cache"));
+            data.putBlocks(
+                    file, "onResume_onResume", stack("21", "mapClear", "clear %m.varMap", "cache"));
+            Intent intent =
+                    new Intent(instrumentation.getTargetContext(), LogicEditorActivity.class)
+                            .putExtra("sc_id", fixture.id)
+                            .putExtra("id", "onCreate")
+                            .putExtra("event", "initializeLogic")
+                            .putExtra("project_file", page);
+
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                LogicEditorActivity[] original = {null};
+                editor.onActivity(activity -> original[0] = activity);
+                waitForBlocks(original[0]);
+                var monitor =
+                        instrumentation.addMonitor(
+                                LogicEditorActivity.class.getName(), null, false);
+                LogicEditorActivity destination = null;
+                try {
+                    editor.onActivity(
+                            activity -> activity.navigateToEvent("onResume", "onResume", "21"));
+                    destination =
+                            (LogicEditorActivity)
+                                    instrumentation.waitForMonitorWithTimeout(monitor, 8000);
+                    assertNotNull(destination);
+                    waitForBlocks(destination);
+                    LogicEditorActivity opened = destination;
+                    instrumentation.runOnMainSync(
+                            () ->
+                                    opened.renameVariable(
+                                            new BlockVariable("cache", false, null), "entries"));
+                } finally {
+                    if (destination != null) instrumentation.runOnMainSync(destination::finish);
+                    instrumentation.removeMonitor(monitor);
+                    instrumentation.waitForIdleSync();
+                }
+                editor.onActivity(
+                        activity -> {
+                            assertEquals(
+                                    List.of("entries"),
+                                    activity.blockPane.findBlockById(11).getBean().parameters);
+                            activity.saveBlocks();
+                            assertEquals(
+                                    List.of("entries"),
+                                    data.getBlocks(file, "onCreate_initializeLogic")
+                                            .get(0)
+                                            .parameters);
+                            assertEquals(
+                                    List.of("entries"),
+                                    data.getBlocks(file, "onResume_onResume").get(0).parameters);
+                        });
+            }
+        }
+    }
+
+    private static void waitForBlocks(LogicEditorActivity editor) throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        waitUntil(
+                () -> {
+                    boolean[] ready = {false};
+                    instrumentation.runOnMainSync(
+                            () ->
+                                    ready[0] =
+                                            editor.blockPane != null
+                                                    && editor.blockPane.getVisibility()
+                                                            == View.VISIBLE);
+                    return ready[0];
+                });
+    }
+
     @Test
     public void referencesOpenInitializationAndMoreBlocksIncludingDirectSource() throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();

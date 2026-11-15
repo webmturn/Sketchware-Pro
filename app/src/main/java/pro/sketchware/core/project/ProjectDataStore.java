@@ -27,7 +27,6 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
-import pro.sketchware.core.block.BlockSpecParser;
 import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
@@ -957,29 +956,6 @@ public class ProjectDataStore {
         }
     }
 
-    public boolean isListUsedInBlocks(String fileName, String listName, String excludedEventKey) {
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return false;
-        for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
-            if (entry.getKey().equals(excludedEventKey)) continue;
-            for (BlockBean blockBean : entry.getValue()) {
-                ClassInfo blockClassInfo = blockBean.getClassInfo();
-                if (blockClassInfo != null
-                        && blockClassInfo.isList()
-                        && blockBean.spec.equals(listName)) return true;
-                ArrayList<ClassInfo> paramClassInfos = blockBean.getParamClassInfo();
-                if (paramClassInfos != null && !paramClassInfos.isEmpty())
-                    for (int b = 0; b < paramClassInfos.size(); b++) {
-                        ClassInfo paramClassInfo = paramClassInfos.get(b);
-                        if (paramClassInfo != null
-                                && paramClassInfo.isList()
-                                && blockBean.parameters.get(b).equals(listName)) return true;
-                    }
-            }
-        }
-        return false;
-    }
-
     public ViewBean getViewBean(String fileName, String viewId) {
         ArrayList<ViewBean> views = viewMap.get(fileName);
         if (views == null) return null;
@@ -1037,52 +1013,34 @@ public class ProjectDataStore {
                 SketchwarePaths.getDataPath(projectId) + File.separator + "logic");
     }
 
-    public boolean isVariableUsedInBlocks(
-            String fileName, String variableName, String excludedEventKey) {
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return false;
-        for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
-            if (entry.getKey().equals(excludedEventKey)) continue;
-            for (BlockBean blockBean : entry.getValue()) {
-                ClassInfo blockClassInfo = blockBean.getClassInfo();
-                if (blockClassInfo != null
-                        && blockClassInfo.isVariable()
-                        && blockBean.spec.equals(variableName)) return true;
-                ArrayList<ClassInfo> paramClassInfos = blockBean.getParamClassInfo();
-                if (paramClassInfos != null && !paramClassInfos.isEmpty())
-                    for (int b = 0; b < paramClassInfos.size(); b++) {
-                        ClassInfo paramClassInfo = paramClassInfos.get(b);
-                        if (paramClassInfo != null
-                                && paramClassInfo.isVariable()
-                                && blockBean.parameters.get(b).equals(variableName)) return true;
-                    }
-            }
-        }
-        return false;
-    }
-
     public ArrayList<VariableReference> findVariableReferences(
             String fileName, String variableName, boolean isList, String customType) {
         return findVariableReferences(
-                fileName, variableName, isList, customType, buildConfig.packageName);
+                fileName,
+                new BlockVariable(variableName, isList, customType),
+                buildConfig.packageName,
+                null,
+                List.of());
     }
 
     public ArrayList<VariableReference> findVariableReferences(
             String fileName,
-            String variableName,
-            boolean isList,
-            String customType,
-            String packageName) {
-        ArrayList<VariableReference> references = new ArrayList<>();
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return references;
+            BlockVariable variable,
+            String packageName,
+            String currentEvent,
+            List<BlockBean> canvasBlocks) {
+        var references = new ArrayList<VariableReference>();
+        var events = new HashMap<String, List<BlockBean>>();
+        var savedEvents = blockMap.get(fileName);
+        if (savedEvents != null) events.putAll(savedEvents);
+        if (currentEvent != null) events.put(currentEvent, canvasBlocks);
         String className =
                 fileName.endsWith(".java")
                         ? fileName.substring(0, fileName.length() - 5)
                         : fileName;
         SourceBlockReferences sourceBlocks =
-                new SourceBlockReferences(className, packageName, variableName);
-        for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
+                new SourceBlockReferences(className, packageName, variable.name());
+        for (var entry : events.entrySet()) {
             String blockEntryKey = entry.getKey();
             List<BlockBean> blocks = entry.getValue();
             Map<String, String> sourceMatches = sourceBlocks.find(blocks);
@@ -1090,7 +1048,7 @@ public class ProjectDataStore {
                 String sourceLine = sourceMatches.get(blockBean.id);
                 if ("addSourceDirectly".equals(blockBean.opCode)) {
                     if (sourceLine == null) continue;
-                } else if (!referencesVariable(blockBean, variableName, isList, customType)) {
+                } else if (!variable.isUsedBy(blockBean)) {
                     continue;
                 }
                 references.add(
@@ -1105,48 +1063,6 @@ public class ProjectDataStore {
             }
         }
         return references;
-    }
-
-    private static boolean referencesVariable(
-            BlockBean block, String name, boolean isList, String customType) {
-        if ("getVar".equals(block.opCode) && name.equals(block.spec)) {
-            if (isList) return "l".equals(block.type);
-            return switch (block.type) {
-                case "b", "d", "n", "s", "a" -> true;
-                case "v" -> matchesCustomVariableType(customType, block.typeName);
-                default -> false;
-            };
-        }
-
-        // Plain value fields hold literals. Variable names are stored in selector fields.
-        var fields = BlockSpecParser.parseParameters(block.spec);
-        for (int i = 0; i < fields.size() && i < block.parameters.size(); i++) {
-            String field = fields.get(i);
-            if (!field.startsWith("%m.") || !name.equals(block.parameters.get(i))) continue;
-            String selector = field.substring(3);
-            int suffix = selector.indexOf('.');
-            String menu = suffix < 0 ? selector : selector.substring(0, suffix);
-            boolean matches =
-                    switch (menu) {
-                        case "list", "listInt", "listStr", "listMap" -> isList;
-                        case "varBool", "varInt", "varStr", "varMap" -> !isList;
-                        default ->
-                                !isList
-                                        && customType != null
-                                        && (selector.equals(customType)
-                                                || selector.startsWith(customType + "."));
-                    };
-            if (matches) return true;
-        }
-        return false;
-    }
-
-    private static boolean matchesCustomVariableType(String declaredType, String storedType) {
-        if (declaredType == null) return false;
-        if (declaredType.equals(storedType)) return true;
-        // BlockView stores the part before the first dot as its component type.
-        int dot = declaredType.indexOf('.');
-        return dot > 0 && declaredType.substring(0, dot).equals(storedType);
     }
 
     public static class VariableReference {
@@ -1701,129 +1617,24 @@ public class ProjectDataStore {
         }
     }
 
-    public void renameVariable(String fileName, String oldName, String newName) {
-        ArrayList<Pair<Integer, String>> vars = variableMap.get(fileName);
-        if (vars != null) {
-            for (int i = 0; i < vars.size(); i++) {
-                if (vars.get(i).second.equals(oldName)) {
-                    vars.set(i, new Pair<>(vars.get(i).first, newName));
+    public void renameVariable(String fileName, BlockVariable variable, String newName) {
+        var declarations = (variable.isList() ? listMap : variableMap).get(fileName);
+        if (declarations != null) {
+            for (int i = 0; i < declarations.size(); i++) {
+                var entry = declarations.get(i);
+                if (entry.second.equals(variable.declaration())) {
+                    declarations.set(
+                            i, new Pair<>(entry.first, variable.declarationWithName(newName)));
                     break;
                 }
             }
         }
-        renameVariableInBlocks(fileName, oldName, newName, true);
-    }
 
-    public void renameListVariable(String fileName, String oldName, String newName) {
-        ArrayList<Pair<Integer, String>> lists = listMap.get(fileName);
-        if (lists != null) {
-            for (int i = 0; i < lists.size(); i++) {
-                if (lists.get(i).second.equals(oldName)) {
-                    lists.set(i, new Pair<>(lists.get(i).first, newName));
-                    break;
-                }
-            }
-        }
-        renameVariableInBlocks(fileName, oldName, newName, false);
-    }
-
-    private static final Map<String, Integer> VAR_REF_PARAM_INDEX = new HashMap<>();
-    private static final Map<String, Integer> LIST_REF_PARAM_INDEX = new HashMap<>();
-
-    static {
-        VAR_REF_PARAM_INDEX.put("getVar", -1);
-        for (String op :
-                new String[] {
-                    "setVarBoolean",
-                    "setVarInt",
-                    "setVarString",
-                    "increaseInt",
-                    "decreaseInt",
-                    "mapCreateNew",
-                    "mapPut",
-                    "mapGet",
-                    "mapContainKey",
-                    "mapRemoveKey",
-                    "mapSize",
-                    "mapClear",
-                    "mapIsEmpty",
-                    "mapGetAllKeys",
-                    "addListMap",
-                    "insertListMap",
-                    "mapToStr"
-                }) VAR_REF_PARAM_INDEX.put(op, 0);
-        VAR_REF_PARAM_INDEX.put("strToMap", 1);
-        VAR_REF_PARAM_INDEX.put("getAtListMap", 2);
-
-        LIST_REF_PARAM_INDEX.put("getVar", -1);
-        for (String op :
-                new String[] {
-                    "lengthList",
-                    "containListInt",
-                    "containListStr",
-                    "containListMap",
-                    "clearList",
-                    "listMapToStr"
-                }) LIST_REF_PARAM_INDEX.put(op, 0);
-        for (String op :
-                new String[] {
-                    "addListInt",
-                    "addListStr",
-                    "getAtListInt",
-                    "getAtListStr",
-                    "indexListInt",
-                    "indexListStr",
-                    "deleteList",
-                    "spnSetData",
-                    "listSetData",
-                    "listSetCustomViewData",
-                    "strToListMap"
-                }) LIST_REF_PARAM_INDEX.put(op, 1);
-        for (String op :
-                new String[] {"insertListInt", "insertListStr", "addListMap", "getAtListMap"})
-            LIST_REF_PARAM_INDEX.put(op, 2);
-        for (String op : new String[] {"insertListMap", "setListMap"})
-            LIST_REF_PARAM_INDEX.put(op, 3);
-    }
-
-    private void renameVariableInBlocks(
-            String fileName, String oldName, String newName, boolean isVariable) {
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return;
-        Map<String, Integer> refIndex = isVariable ? VAR_REF_PARAM_INDEX : LIST_REF_PARAM_INDEX;
-        for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
-            for (BlockBean blockBean : entry.getValue()) {
-                // ClassInfo-based detection (catches getVar blocks and typed parameters)
-                ClassInfo blockClassInfo = blockBean.getClassInfo();
-                if (blockClassInfo != null
-                        && (isVariable ? blockClassInfo.isVariable() : blockClassInfo.isList())
-                        && blockBean.spec.equals(oldName)) {
-                    blockBean.spec = newName;
-                }
-                ArrayList<ClassInfo> paramClassInfos = blockBean.getParamClassInfo();
-                if (paramClassInfos != null && !paramClassInfos.isEmpty()) {
-                    for (int b = 0; b < paramClassInfos.size(); b++) {
-                        ClassInfo paramClassInfo = paramClassInfos.get(b);
-                        if (paramClassInfo != null
-                                && (isVariable
-                                        ? paramClassInfo.isVariable()
-                                        : paramClassInfo.isList())
-                                && blockBean.parameters.get(b).equals(oldName)) {
-                            blockBean.parameters.set(b, newName);
-                        }
-                    }
-                }
-                // opCode-based detection (catches %m.varInt style selector parameters
-                // that ClassInfo misses because their ClassInfo resolves to "Component")
-                Integer paramIdx = refIndex.get(blockBean.opCode);
-                if (paramIdx != null) {
-                    if (paramIdx == -1) {
-                        if (blockBean.spec.equals(oldName)) blockBean.spec = newName;
-                    } else if (paramIdx < blockBean.parameters.size()
-                            && blockBean.parameters.get(paramIdx).equals(oldName)) {
-                        blockBean.parameters.set(paramIdx, newName);
-                    }
-                }
+        var events = blockMap.get(fileName);
+        if (events == null) return;
+        for (var blocks : events.values()) {
+            for (BlockBean block : blocks) {
+                variable.renameIn(block, newName);
             }
         }
     }

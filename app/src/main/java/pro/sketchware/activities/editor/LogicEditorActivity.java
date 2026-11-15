@@ -62,10 +62,12 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import pro.sketchware.R;
@@ -113,10 +115,12 @@ import pro.sketchware.core.codegen.StringResource;
 import pro.sketchware.core.project.BlockCollectionManager;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.BlockHistoryManager;
+import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwareConstants;
@@ -132,6 +136,7 @@ import pro.sketchware.util.FontPreview;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.IdGenerator;
 import pro.sketchware.util.LogUtil;
+import pro.sketchware.util.MapValueHelper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
@@ -193,7 +198,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             drawerAnimatorsInitialized,
             isDrawerVisible;
     private boolean paletteBlocksInitialized = false;
+    private static final Set<LogicEditorActivity> OPEN_EDITORS =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private ArrayList<BlockBean> savedBlockBean = new ArrayList<>();
+    private final ArrayList<VariableRename> renamesWhileLoading = new ArrayList<>();
+    private boolean blocksLoaded;
+
+    private record VariableRename(BlockVariable variable, String newName) {}
+
     private final Runnable longPressed = this::startDragMode;
     private Boolean isViewBindingEnabled;
 
@@ -255,11 +267,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
      *
      * @param onComplete run when loading is fully done (pane visible, dialog dismissed).
      */
-    private void loadEventBlocks(Runnable onComplete) {
+    private void loadEventBlocks(ArrayList<BlockBean> eventBlocks, Runnable onComplete) {
         if (crashlytics != null) crashlytics.log("Loading event blocks");
-        ArrayList<BlockBean> eventBlocks =
-                ProjectDataManager.getProjectDataManager(scId)
-                        .getBlocks(projectFile.getJavaName(), id + "_" + eventName);
         if (eventBlocks != null) {
             if (eventBlocks.isEmpty()) {
                 runOnUiThread(
@@ -452,6 +461,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public void saveBlocks() {
+        if (!blocksLoaded) return;
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         String javaName = projectFile.getJavaName();
         projectDataStore.putBlocks(javaName, id + "_" + eventName, blockPane.getBlocks());
@@ -546,12 +556,15 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         new MoreblockImporterDialog(this, moreBlocks, this).show();
     }
 
-    public void saveProject() {
+    private void saveProject() {
         try {
-            new Handler(Looper.getMainLooper())
-                    .postDelayed(() -> new ProjectSaver(this).execute(), 500L);
-        } catch (Exception e) {
+            saveBlocks();
+            dismissLoadingDialog();
+            finish();
+        } catch (RuntimeException e) {
             if (crashlytics != null) crashlytics.recordException(e);
+            dismissLoadingDialog();
+            Toast.makeText(this, R.string.common_error_failed_to_save, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2419,18 +2432,49 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
     }
 
-    public void renameVariable(String oldName, String newName) {
-        saveBlocks();
-        ProjectDataManager.getProjectDataManager(scId)
-                .renameVariable(projectFile.getJavaName(), oldName, newName);
-        onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
+    public ArrayList<ProjectDataStore.VariableReference> findVariableReferences(
+            BlockVariable variable) {
+        var project = ProjectDataManager.getProjectDataManager(scId);
+        String packageName =
+                MapValueHelper.getString(ProjectListManager.getProjectById(scId), "my_sc_pkg_name");
+        return project.findVariableReferences(
+                projectFile.getJavaName(),
+                variable,
+                packageName,
+                id + "_" + eventName,
+                blockPane.getCanvasBlocks());
     }
 
-    public void renameListVariable(String oldName, String newName) {
+    public void renameVariable(BlockVariable variable, String newName) {
+        String fileName = projectFile.getJavaName();
+        ProjectDataManager.getProjectDataManager(scId).renameVariable(fileName, variable, newName);
+        BlockHistoryManager.getInstance(scId).renameVariable(fileName, variable, newName);
+        blockPane.renameVariable(variable, newName);
+        var rename = new VariableRename(variable, newName);
+        for (LogicEditorActivity editor : OPEN_EDITORS) {
+            if (editor != this
+                    && scId.equals(editor.scId)
+                    && fileName.equals(editor.projectFile.getJavaName())) {
+                editor.applyVariableRename(rename);
+            }
+        }
         saveBlocks();
-        ProjectDataManager.getProjectDataManager(scId)
-                .renameListVariable(projectFile.getJavaName(), oldName, newName);
-        onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
+        if (variable.isList()) {
+            onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
+        } else {
+            onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
+        }
+    }
+
+    private void applyVariableRename(VariableRename rename) {
+        if (!blocksLoaded) {
+            renamesWhileLoading.add(rename);
+            return;
+        }
+        blockPane.renameVariable(rename.variable(), rename.newName());
+        if (lastSelectedPaletteId == (rename.variable().isList() ? 1 : 0)) {
+            extraPaletteBlock.setBlock(lastSelectedPaletteId, lastSelectedPaletteColor);
+        }
     }
 
     public void cancelPaletteAnimations() {
@@ -2783,7 +2827,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         long pc4 = System.currentTimeMillis();
         android.util.Log.d("BlockLoad", "PC orient: " + (pc4 - pc3) + "ms");
 
-        LoadEventBlocksTask loadEventBlocksTask = new LoadEventBlocksTask(this);
+        var eventBlocks = new ArrayList<BlockBean>();
+        for (BlockBean block :
+                ProjectDataManager.getProjectDataManager(scId)
+                        .getBlocks(projectFile.getJavaName(), id + "_" + eventName)) {
+            eventBlocks.add(block.clone());
+        }
+        OPEN_EDITORS.add(this);
+        LoadEventBlocksTask loadEventBlocksTask = new LoadEventBlocksTask(this, eventBlocks);
         loadEventBlocksTask.execute();
         long pc5 = System.currentTimeMillis();
         android.util.Log.d(
@@ -2800,6 +2851,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     @Override
+    public void onDestroy() {
+        OPEN_EDITORS.remove(this);
+        super.onDestroy();
+    }
+
+    @Override
     public void onSaveInstanceState(Bundle bundle) {
         bundle.putString("sc_id", scId);
         bundle.putString("id", id);
@@ -2807,11 +2864,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         bundle.putString("scroll_to_block_id", pendingScrollBlockId);
         bundle.putParcelable("project_file", projectFile);
         super.onSaveInstanceState(bundle);
-        if (blockPane == null || blockPane.getRoot() == null) return;
-        ArrayList<BlockBean> blocks = blockPane.getBlocks();
+        if (!blocksLoaded) return;
+        saveBlocks();
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-        String javaName = projectFile.getJavaName();
-        projectDataStore.putBlocks(javaName, id + "_" + eventName, blocks);
         CompletableFuture.runAsync(
                 () -> {
                     synchronized (projectDataStore) {
@@ -3443,65 +3498,16 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private record CollectionLoad(
             BlockCollectionManager manager, BlockCollectionManager.BlocksSnapshot snapshot) {}
 
-    private static class ProjectSaver {
-        private final WeakReference<LogicEditorActivity> activity;
-
-        public ProjectSaver(LogicEditorActivity logicEditorActivity) {
-            activity = new WeakReference<>(logicEditorActivity);
-        }
-
-        public void execute() {
-            var act = activity.get();
-            if (act == null) return;
-            BackgroundTasks.runSerial(
-                    TaskHost.of(act),
-                    "LogicEditorActivity$ProjectSaver",
-                    this::doWork,
-                    this::onSuccess,
-                    this::onError);
-        }
-
-        private void doWork() {
-            var act = activity.get();
-            if (act == null) return;
-            act.saveBlocks();
-        }
-
-        private void onSuccess() {
-            var act = activity.get();
-            if (act == null) return;
-            act.dismissLoadingDialog();
-            act.finish();
-        }
-
-        private void onError(Throwable error) {
-            var act = activity.get();
-            if (act == null) return;
-            Toast.makeText(act, R.string.common_error_failed_to_save, Toast.LENGTH_SHORT).show();
-            act.dismissLoadingDialog();
-            SketchToast.warning(act, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return Helper.getResString(R.string.common_error_an_error_occurred)
-                    + "["
-                    + errorMessage
-                    + "]";
-        }
-    }
-
-    public static class LoadEventBlocksTask {
+    private static class LoadEventBlocksTask {
         private final WeakReference<LogicEditorActivity> activityRef;
+        private final ArrayList<BlockBean> eventBlocks;
 
-        public LoadEventBlocksTask(LogicEditorActivity activity) {
+        LoadEventBlocksTask(LogicEditorActivity activity, ArrayList<BlockBean> eventBlocks) {
             activityRef = new WeakReference<>(activity);
+            this.eventBlocks = eventBlocks;
         }
 
-        public void execute() {
+        void execute() {
             LogicEditorActivity activity = getActivity();
             if (activity == null) {
                 return;
@@ -3525,7 +3531,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 Runnable onComplete =
                         () -> {
                             LogicEditorActivity a = getActivity();
-                            if (a != null) {
+                            if (a != null && !a.isDestroyed() && !a.isFinishing()) {
+                                a.blocksLoaded = true;
+                                for (VariableRename rename : a.renamesWhileLoading) {
+                                    a.applyVariableRename(rename);
+                                }
+                                a.renamesWhileLoading.clear();
                                 a.blockPane.setVisibility(View.VISIBLE);
                                 a.dismissLoadingDialog();
                                 Choreographer.getInstance()
@@ -3539,7 +3550,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                                                 });
                             }
                         };
-                activity.loadEventBlocks(onComplete);
+                activity.loadEventBlocks(eventBlocks, onComplete);
             }
         }
 

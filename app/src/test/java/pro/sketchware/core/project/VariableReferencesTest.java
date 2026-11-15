@@ -33,6 +33,109 @@ public class VariableReferencesTest {
     }
 
     @Test
+    public void renamesMapSelectorsInSavedEventsWithoutChangingSameNamedText() {
+        var project = new ProjectDataStore("test");
+        put(
+                project,
+                PAGE,
+                block(
+                        "1",
+                        "mapContainValue",
+                        "%m.varMap contains value %s",
+                        "b",
+                        "",
+                        "cache",
+                        "cache"),
+                block(
+                        "2",
+                        "hashmapGetNumber",
+                        "%m.varMap get number %s",
+                        "d",
+                        "",
+                        "cache",
+                        "cache"),
+                block("3", "doToast", "toast %s", " ", "", "cache"));
+        put(project, "OtherActivity.java", block("4", "getVar", "cache", "a", ""));
+
+        var cache = new BlockVariable("cache", false, null);
+        project.renameVariable(PAGE, cache, "entries");
+
+        assertEquals(List.of("1", "2"), references(project, "entries", false, null));
+        assertEquals(List.of(), references(project, "cache", false, null));
+        var saved = project.getBlocks(PAGE, "onCreate_initializeLogic");
+        assertEquals(List.of("entries", "cache"), saved.get(0).parameters);
+        assertEquals(List.of("entries", "cache"), saved.get(1).parameters);
+        assertEquals(List.of("cache"), saved.get(2).parameters);
+        assertEquals(
+                "cache",
+                project.getBlocks("OtherActivity.java", "onCreate_initializeLogic").get(0).spec);
+    }
+
+    @Test
+    public void usesCanvasInPlaceOfTheSavedCurrentEvent() {
+        var project = new ProjectDataStore("test");
+        put(project, PAGE, block("1", "getVar", "cache", "a", ""));
+        project.putBlocks(
+                PAGE,
+                "onResume_onResume",
+                new ArrayList<>(List.of(source("2", "this.cache.clear();"))));
+        var variable = new BlockVariable("cache", false, null);
+        var live =
+                block(
+                        "3",
+                        "mapContainValue",
+                        "%m.varMap contains value %s",
+                        "b",
+                        "",
+                        "cache",
+                        "cache");
+
+        var results =
+                project.findVariableReferences(
+                        PAGE, variable, "com.example", "onCreate_initializeLogic", List.of(live));
+        assertEquals(
+                List.of("2", "3"),
+                results.stream().map(result -> result.blockId).sorted().toList());
+        assertEquals(
+                List.of("1", "2"),
+                references(project, "cache", false, null).stream().sorted().toList());
+    }
+
+    @Test
+    public void undoAndRedoKeepTheRenamedSelectorAndTheOriginalText() {
+        var history = new BlockHistoryManager("test");
+        String event = BlockHistoryManager.buildKey(PAGE, "onCreate", "initializeLogic");
+        String otherPage =
+                BlockHistoryManager.buildKey("OtherActivity.java", "onCreate", "initializeLogic");
+        var before =
+                block(
+                        "1",
+                        "mapPut",
+                        "put %m.varMap key %s value %s",
+                        " ",
+                        "",
+                        "cache",
+                        "before",
+                        "cache");
+        var after = before.clone();
+        after.parameters.set(1, "after");
+        history.recordUpdate(event, before, after);
+        history.recordUpdate(otherPage, before, after);
+
+        history.renameVariable(PAGE, new BlockVariable("cache", false, null), "entries");
+
+        assertEquals(
+                List.of("entries", "before", "cache"),
+                history.undo(event).getPrevUpdateData().parameters);
+        assertEquals(
+                List.of("entries", "after", "cache"),
+                history.redo(event).getCurrentUpdateData().parameters);
+        assertEquals(
+                List.of("cache", "before", "cache"),
+                history.undo(otherPage).getPrevUpdateData().parameters);
+    }
+
+    @Test
     public void distinguishesCustomVariablesAndListsFromOtherSelectors() {
         var project = new ProjectDataStore("test");
         put(

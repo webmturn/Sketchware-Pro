@@ -8,12 +8,14 @@ import android.widget.RelativeLayout;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.Map;
+import java.util.LinkedHashSet;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.core.block.view.BaseBlockView;
 import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.block.view.BlockViewContainer;
+import pro.sketchware.core.block.view.FieldBlockView;
 import pro.sketchware.core.codegen.ComponentTypeMapper;
+import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.util.ViewUtil;
 
@@ -493,59 +495,6 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         while (iterator.hasNext()) removeView((View) iterator.next());
     }
 
-    private static final Map<String, Integer> LIST_REF_PARAM_INDEX = new HashMap<>();
-
-    static {
-        LIST_REF_PARAM_INDEX.put("getVar", -1);
-        for (String op :
-                new String[] {
-                    "lengthList",
-                    "containListInt",
-                    "containListStr",
-                    "containListMap",
-                    "clearList",
-                    "listMapToStr"
-                }) LIST_REF_PARAM_INDEX.put(op, 0);
-        for (String op :
-                new String[] {
-                    "addListInt",
-                    "addListStr",
-                    "getAtListInt",
-                    "getAtListStr",
-                    "indexListInt",
-                    "indexListStr",
-                    "deleteList",
-                    "spnSetData",
-                    "listSetData",
-                    "listSetCustomViewData",
-                    "strToListMap"
-                }) LIST_REF_PARAM_INDEX.put(op, 1);
-        for (String op :
-                new String[] {"insertListInt", "insertListStr", "addListMap", "getAtListMap"})
-            LIST_REF_PARAM_INDEX.put(op, 2);
-        for (String op : new String[] {"insertListMap", "setListMap"})
-            LIST_REF_PARAM_INDEX.put(op, 3);
-    }
-
-    public boolean hasListReference(String listName) {
-        int childCount = getChildCount();
-        for (int childIdx = 0; childIdx < childCount; childIdx++) {
-            View view = getChildAt(childIdx);
-            if (view instanceof BlockView) {
-                BlockBean blockBean = ((BlockView) view).getBean();
-                Integer paramIndex = LIST_REF_PARAM_INDEX.get(blockBean.opCode);
-                if (paramIndex == null) continue;
-                if (paramIndex == -1) {
-                    if (blockBean.spec.equals(listName)) return true;
-                } else {
-                    if (((String) blockBean.parameters.get(paramIndex)).equals(listName))
-                        return true;
-                }
-            }
-        }
-        return false;
-    }
-
     public Object[] findNearestSnapPoint(BlockView blockView, int start, int end) {
         byte snapThreshold;
         Object[] objects = null;
@@ -640,53 +589,6 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         }
     }
 
-    private static final Map<String, Integer> MAP_REF_PARAM_INDEX = new HashMap<>();
-
-    static {
-        MAP_REF_PARAM_INDEX.put("getVar", -1);
-        for (String op :
-                new String[] {
-                    "setVarBoolean",
-                    "setVarInt",
-                    "setVarString",
-                    "increaseInt",
-                    "decreaseInt",
-                    "mapCreateNew",
-                    "mapPut",
-                    "mapGet",
-                    "mapContainKey",
-                    "mapRemoveKey",
-                    "mapSize",
-                    "mapClear",
-                    "mapIsEmpty",
-                    "mapGetAllKeys",
-                    "addListMap",
-                    "insertListMap",
-                    "mapToStr"
-                }) MAP_REF_PARAM_INDEX.put(op, 0);
-        MAP_REF_PARAM_INDEX.put("strToMap", 1);
-        MAP_REF_PARAM_INDEX.put("getAtListMap", 2);
-    }
-
-    public boolean hasMapReference(String mapName) {
-        int childCount = getChildCount();
-        for (int childIdx = 0; childIdx < childCount; childIdx++) {
-            View view = getChildAt(childIdx);
-            if (view instanceof BlockView) {
-                BlockBean blockBean = ((BlockView) view).getBean();
-                Integer paramIndex = MAP_REF_PARAM_INDEX.get(blockBean.opCode);
-                if (paramIndex == null) continue;
-                if (paramIndex == -1) {
-                    if (blockBean.spec.equals(mapName)) return true;
-                } else {
-                    if (((String) blockBean.parameters.get(paramIndex)).equals(mapName))
-                        return true;
-                }
-            }
-        }
-        return false;
-    }
-
     public void hideActiveBlock() {
         this.activeBlock.setVisibility(View.GONE);
     }
@@ -725,6 +627,48 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
             while (iterator.hasNext()) blocks.add(((BlockView) iterator.next()).getBean());
         }
         return blocks;
+    }
+
+    public ArrayList<BlockBean> getCanvasBlocks() {
+        var blocks = new ArrayList<BlockBean>();
+        for (BlockView block : canvasBlocks()) {
+            blocks.add(block.getBean());
+        }
+        return blocks;
+    }
+
+    private ArrayList<BlockView> canvasBlocks() {
+        var blocks = new ArrayList<BlockView>();
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof BlockView block && block != dragBlock) {
+                blocks.add(block);
+            }
+        }
+        return blocks;
+    }
+
+    public void renameVariable(BlockVariable variable, String newName) {
+        var roots = new LinkedHashSet<BlockView>();
+        // Laying out a block can reorder the pane's children.
+        for (BlockView block : canvasBlocks()) {
+            BlockBean bean = block.getBean();
+            if (!variable.renameIn(bean, newName)) continue;
+            if (!bean.spec.equals(block.spec)) {
+                block.setSpec(bean.spec);
+            } else {
+                for (int j = 0; j < bean.parameters.size(); j++) {
+                    if (block.childViews.get(j) instanceof FieldBlockView field
+                            && !bean.parameters.get(j).equals(field.getArgValue().toString())) {
+                        field.setArgValue(bean.parameters.get(j));
+                    }
+                }
+            }
+            block.recalculateToRoot();
+            roots.add(block.getRootBlock());
+        }
+        if (roots.isEmpty()) return;
+        for (BlockView root : roots) root.layoutChain();
+        updatePaneSize();
     }
 
     public Object[] getNearestTarget() {

@@ -2,6 +2,7 @@ package pro.sketchware.activities.editor.logic;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import pro.sketchware.core.project.BlockVariable;
 
 public class CustomVariableUtil {
     public static final Pattern PATTERN_CUSTOM_VARIABLE =
@@ -47,6 +48,18 @@ public class CustomVariableUtil {
             return matcher.group(VARIABLE_NAME);
         }
         return null;
+    }
+
+    static BlockVariable blockVariable(String declaration, boolean isList) {
+        Matcher matcher = getMatcher(declaration);
+        if (!matcher.find()) return new BlockVariable(declaration, isList, null);
+        String type = matcher.group(VARIABLE_TYPE);
+        return new BlockVariable(
+                matcher.group(VARIABLE_NAME),
+                isList,
+                isList || type == null ? null : removeSpaces(type),
+                declaration,
+                matcher.start(VARIABLE_NAME));
     }
 
     public static String getVariableInitializer(String input) {

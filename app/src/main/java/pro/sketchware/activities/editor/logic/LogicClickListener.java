@@ -24,6 +24,7 @@ import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.validation.IdentifierValidator;
@@ -39,15 +40,11 @@ public class LogicClickListener implements View.OnClickListener {
     private final ProjectDataStore projectDataManager;
     private final LogicEditorActivity logicEditor;
     private final ProjectFileBean projectFile;
-    private final String currentBlockEntryKey;
-    private final String javaName;
 
     public LogicClickListener(LogicEditorActivity logicEditor) {
         this.logicEditor = logicEditor;
         projectDataManager = ProjectDataManager.getProjectDataManager(logicEditor.scId);
         projectFile = logicEditor.projectFile;
-        currentBlockEntryKey = logicEditor.id + "_" + logicEditor.eventName;
-        javaName = logicEditor.projectFile.getJavaName();
     }
 
     private ArrayList<String> getUsedVariable(int type) {
@@ -339,9 +336,10 @@ public class LogicClickListener implements View.OnClickListener {
                 });
     }
 
-    private void showManageActionDialog(String name, boolean isList) {
+    private void showManageActionDialog(String declaration, boolean isList) {
+        var variable = CustomVariableUtil.blockVariable(declaration, isList);
         new MaterialAlertDialogBuilder(logicEditor)
-                .setTitle(name)
+                .setTitle(declaration)
                 .setItems(
                         new CharSequence[] {
                             Helper.getResString(R.string.common_word_rename),
@@ -350,23 +348,10 @@ public class LogicClickListener implements View.OnClickListener {
                         (d, which) -> {
                             if (which == 0) {
                                 showRenameInputDialog(
-                                        name,
-                                        isList,
+                                        variable,
                                         isList ? this::manageList : this::manageVariables);
                             } else {
-                                boolean inUse;
-                                if (isList) {
-                                    inUse =
-                                            logicEditor.blockPane.hasListReference(name)
-                                                    || projectDataManager.isListUsedInBlocks(
-                                                            javaName, name, currentBlockEntryKey);
-                                } else {
-                                    inUse =
-                                            logicEditor.blockPane.hasMapReference(name)
-                                                    || projectDataManager.isVariableUsedInBlocks(
-                                                            javaName, name, currentBlockEntryKey);
-                                }
-                                if (inUse) {
+                                if (!logicEditor.findVariableReferences(variable).isEmpty()) {
                                     SketchwareUtil.toastError(
                                             Helper.getResString(
                                                     isList
@@ -375,7 +360,7 @@ public class LogicClickListener implements View.OnClickListener {
                                                             : R.string
                                                                     .logic_editor_message_currently_used_variable));
                                 } else {
-                                    confirmRemoveItem(name, isList);
+                                    confirmRemoveItem(declaration, isList);
                                 }
                             }
                         })
@@ -400,7 +385,13 @@ public class LogicClickListener implements View.OnClickListener {
                 .show();
     }
 
-    private void showRenameInputDialog(String oldName, boolean isList, Runnable onCancel) {
+    private static String variableName(String declaration) {
+        String name = CustomVariableUtil.getVariableName(declaration);
+        return name == null ? declaration : name;
+    }
+
+    private void showRenameInputDialog(BlockVariable variable, Runnable onCancel) {
+        String oldName = variable.name();
         TextInputLayout inputLayout =
                 new TextInputLayout(
                         logicEditor,
@@ -414,6 +405,7 @@ public class LogicClickListener implements View.OnClickListener {
         inputLayout.addView(editText);
 
         ArrayList<String> existingIds = projectDataManager.getAllIdentifiers(projectFile);
+        existingIds.replaceAll(LogicClickListener::variableName);
         existingIds.remove(oldName);
         IdentifierValidator validator =
                 new IdentifierValidator(
@@ -444,24 +436,22 @@ public class LogicClickListener implements View.OnClickListener {
                                 return;
                             }
                             if (!validator.isValid()) return;
-                            if (isList) {
-                                logicEditor.renameListVariable(oldName, newName);
-                                SketchwareUtil.toast(
-                                        String.format(
-                                                Helper.getResString(
-                                                        R.string.logic_editor_message_list_renamed),
-                                                oldName,
-                                                newName));
-                            } else {
-                                logicEditor.renameVariable(oldName, newName);
-                                SketchwareUtil.toast(
-                                        String.format(
-                                                Helper.getResString(
-                                                        R.string
-                                                                .logic_editor_message_variable_renamed),
-                                                oldName,
-                                                newName));
+                            if (logicEditor.findVariableReferences(variable).stream()
+                                    .anyMatch(reference -> reference.sourceLine != null)) {
+                                inputLayout.setError(
+                                        logicEditor.getString(
+                                                R.string.logic_editor_rename_source_reference));
+                                return;
                             }
+                            logicEditor.renameVariable(variable, newName);
+                            SketchwareUtil.toast(
+                                    logicEditor.getString(
+                                            variable.isList()
+                                                    ? R.string.logic_editor_message_list_renamed
+                                                    : R.string
+                                                            .logic_editor_message_variable_renamed,
+                                            oldName,
+                                            newName));
                             dialog.dismiss();
                         });
     }

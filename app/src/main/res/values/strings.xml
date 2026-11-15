@@ -2432,6 +2432,7 @@ Please try again after removing the blocks with this variable"</string>
     <string name="logic_editor_hint_new_name">New name</string>
     <string name="logic_editor_message_variable_renamed">Variable renamed: %1$s → %2$s</string>
     <string name="logic_editor_message_list_renamed">List renamed: %1$s → %2$s</string>
+    <string name="logic_editor_rename_source_reference">Update the reference in the source code block before renaming.</string>
     <string name="logic_editor_message_no_variables">No variables available</string>
     <string name="logic_editor_message_no_lists">No lists available</string>
     <string name="logic_editor_settings">Settings</string>
