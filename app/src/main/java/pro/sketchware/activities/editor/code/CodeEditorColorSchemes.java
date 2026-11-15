@@ -1,17 +1,15 @@
-package pro.sketchware.lib.code_editor;
+package pro.sketchware.activities.editor.code;
 
 import android.content.res.AssetManager;
-
-import org.eclipse.tm4e.core.registry.IThemeSource;
-
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme;
 import io.github.rosemoe.sora.langs.textmate.registry.FileProviderRegistry;
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry;
 import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel;
 import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolver;
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
-import pro.sketchware.util.LogUtil;
+import org.eclipse.tm4e.core.registry.IThemeSource;
 import pro.sketchware.SketchApplication;
+import pro.sketchware.util.LogUtil;
 
 public class CodeEditorColorSchemes {
     public static final String THEME_DRACULA = "dracula.json";
@@ -28,9 +26,13 @@ public class CodeEditorColorSchemes {
         for (String theme : THEMES) {
             String path = "textmate/themes/" + theme;
             try {
-                registry.loadTheme(new ThemeModel(IThemeSource.fromInputStream(
-                        FileProviderRegistry.getInstance().tryGetInputStream(path), path, null
-                ), theme));
+                registry.loadTheme(
+                        new ThemeModel(
+                                IThemeSource.fromInputStream(
+                                        FileProviderRegistry.getInstance().tryGetInputStream(path),
+                                        path,
+                                        null),
+                                theme));
             } catch (Exception e) {
                 LogUtil.e(TAG, "Failed to load theme '" + theme + "'", e);
             }

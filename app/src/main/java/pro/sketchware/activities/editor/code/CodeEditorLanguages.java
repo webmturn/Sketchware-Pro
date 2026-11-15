@@ -1,4 +1,4 @@
-package pro.sketchware.lib.code_editor;
+package pro.sketchware.activities.editor.code;
 
 import io.github.rosemoe.sora.lang.EmptyLanguage;
 import io.github.rosemoe.sora.lang.Language;
@@ -6,8 +6,8 @@ import io.github.rosemoe.sora.langs.textmate.TextMateLanguage;
 import io.github.rosemoe.sora.langs.textmate.registry.FileProviderRegistry;
 import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry;
 import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolver;
-import pro.sketchware.util.LogUtil;
 import pro.sketchware.SketchApplication;
+import pro.sketchware.util.LogUtil;
 
 public class CodeEditorLanguages {
     public static final String SCOPE_NAME_KOTLIN = "source.kotlin";
@@ -15,7 +15,9 @@ public class CodeEditorLanguages {
     private static final String TAG = "CodeEditorLanguages";
 
     static {
-        FileProviderRegistry.getInstance().addFileProvider(new AssetsFileResolver(SketchApplication.getAppContext().getAssets()));
+        FileProviderRegistry.getInstance()
+                .addFileProvider(
+                        new AssetsFileResolver(SketchApplication.getAppContext().getAssets()));
         Throwable t;
         try {
             GrammarRegistry.getInstance().loadGrammars("textmate/languages.json");
@@ -27,7 +29,6 @@ public class CodeEditorLanguages {
             LogUtil.e(TAG, "Probably running on a low API device");
             // fall-through
         }
-
     }
 
     public static Language loadTextMateLanguage(String scopeName) {
@@ -36,7 +37,12 @@ public class CodeEditorLanguages {
         try {
             language = TextMateLanguage.create(scopeName, true);
         } catch (Exception | NoSuchMethodError e) {
-            LogUtil.e(TAG, "Failed to create language from scope name '" + scopeName + "', using empty one as default language", e);
+            LogUtil.e(
+                    TAG,
+                    "Failed to create language from scope name '"
+                            + scopeName
+                            + "', using empty one as default language",
+                    e);
             language = new EmptyLanguage();
         }
 

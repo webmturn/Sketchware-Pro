@@ -1,7 +1,5 @@
 package pro.sketchware.activities.editor.view;
 
-import pro.sketchware.core.layout.RootLayoutConverter;
-
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -9,32 +7,30 @@ import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.content.res.AppCompatResources;
-
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import io.github.rosemoe.sora.widget.CodeEditor;
+import pro.sketchware.R;
+import pro.sketchware.activities.appcompat.ManageAppCompatActivity;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.code.CodeEditorPreferences;
+import pro.sketchware.activities.editor.code.EditorUtils;
+import pro.sketchware.activities.preview.LayoutPreviewActivity;
 import pro.sketchware.beans.HistoryViewBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
-import pro.sketchware.core.project.ViewHistoryManager;
-import pro.sketchware.core.project.ProjectDataManager;
-import io.github.rosemoe.sora.widget.CodeEditor;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
-import pro.sketchware.activities.appcompat.ManageAppCompatActivity;
-import pro.sketchware.activities.preview.LayoutPreviewActivity;
-import pro.sketchware.databinding.ViewCodeEditorBinding;
-import pro.sketchware.core.project.InjectRootLayoutManager;
+import pro.sketchware.core.layout.RootLayoutConverter;
 import pro.sketchware.core.layout.ViewBeanParser;
-import pro.sketchware.lib.code_editor.CodeEditorPreferences;
-import pro.sketchware.lib.code_editor.EditorUtils;
-import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.core.layout.relativelayout.RelativeLayoutRelationValidator;
+import pro.sketchware.core.project.InjectRootLayoutManager;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ViewHistoryManager;
+import pro.sketchware.databinding.ViewCodeEditorBinding;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchwareUtil;
 
 public class ViewCodeEditorActivity extends BaseAppCompatActivity {
     private ViewCodeEditorBinding binding;
@@ -55,31 +51,42 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
 
     private CodeEditorPreferences editorPrefs;
 
-    private static final int MENU_UNDO = 0, MENU_REDO = 1, MENU_SAVE = 2,
-            MENU_EDIT_APPCOMPAT = 3, MENU_RELOAD_COLORS = 4, MENU_LAYOUT_PREVIEW = 5,
-            MENU_FIND_REPLACE = 6, MENU_WORD_WRAP = 7, MENU_FONT_SIZE = 8,
-            MENU_LINE_NUMBERS = 9, MENU_STICKY_SCROLL = 10;
+    private static final int MENU_UNDO = 0,
+            MENU_REDO = 1,
+            MENU_SAVE = 2,
+            MENU_EDIT_APPCOMPAT = 3,
+            MENU_RELOAD_COLORS = 4,
+            MENU_LAYOUT_PREVIEW = 5,
+            MENU_FIND_REPLACE = 6,
+            MENU_WORD_WRAP = 7,
+            MENU_FONT_SIZE = 8,
+            MENU_LINE_NUMBERS = 9,
+            MENU_STICKY_SCROLL = 10;
 
     private final OnBackPressedCallback onBackPressedCallback =
             new OnBackPressedCallback(true) {
                 @Override
                 public void handleOnBackPressed() {
                     if (isContentModified()) {
-                        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(ViewCodeEditorActivity.this);
+                        MaterialAlertDialogBuilder dialog =
+                                new MaterialAlertDialogBuilder(ViewCodeEditorActivity.this);
                         dialog.setIcon(R.drawable.ic_warning_96dp);
                         dialog.setTitle(Helper.getResString(R.string.common_word_warning));
-                        dialog.setMessage(Helper.getResString(
-                                R.string
-                                        .src_code_editor_unsaved_changes_dialog_warning_message));
+                        dialog.setMessage(
+                                Helper.getResString(
+                                        R.string
+                                                .src_code_editor_unsaved_changes_dialog_warning_message));
 
-                        dialog.setPositiveButton(Helper.getResString(R.string.common_word_exit), (v, which) -> {
-                            v.dismiss();
-                            exitWithEditedContent();
-                            finish();
-                        });
+                        dialog.setPositiveButton(
+                                Helper.getResString(R.string.common_word_exit),
+                                (v, which) -> {
+                                    v.dismiss();
+                                    exitWithEditedContent();
+                                    finish();
+                                });
 
-                        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel),
-                                null);
+                        dialog.setNegativeButton(
+                                Helper.getResString(R.string.common_word_cancel), null);
                         dialog.show();
                     } else {
                         if (isEdited) {
@@ -113,11 +120,12 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
         setSupportActionBar(binding.toolbar);
         getSupportActionBar().setTitle(R.string.view_code_editor_title);
         getSupportActionBar().setSubtitle(title);
-        binding.toolbar.setNavigationOnClickListener(v -> {
-            if (onBackPressedCallback.isEnabled()) {
-                onBackPressedCallback.handleOnBackPressed();
-            }
-        });
+        binding.toolbar.setNavigationOnClickListener(
+                v -> {
+                    if (onBackPressedCallback.isEnabled()) {
+                        onBackPressedCallback.handleOnBackPressed();
+                    }
+                });
         content = getIntent().getStringExtra("content");
         editor = binding.editor;
         editor.setTypefaceText(EditorUtils.getTypeface(this));
@@ -129,10 +137,11 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
                 && projectLibrary.isEnabled()) {
             setNote(Helper.getResString(R.string.view_code_appcompat_note));
         }
-        binding.close.setOnClickListener(v -> {
-            prefs.edit().putInt("note_" + sc_id, 1).apply();
-            setNote(null);
-        });
+        binding.close.setOnClickListener(
+                v -> {
+                    prefs.edit().putInt("note_" + sc_id, 1).apply();
+                    setNote(null);
+                });
         binding.noteCard.setOnClickListener(v -> toAppCompat());
     }
 
@@ -155,18 +164,53 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
                 && projectLibrary.isEnabled()) {
-            menu.add(Menu.NONE, MENU_EDIT_APPCOMPAT, Menu.NONE, Helper.getResString(R.string.menu_edit_appcompat));
+            menu.add(
+                    Menu.NONE,
+                    MENU_EDIT_APPCOMPAT,
+                    Menu.NONE,
+                    Helper.getResString(R.string.menu_edit_appcompat));
         }
-        menu.add(Menu.NONE, MENU_RELOAD_COLORS, Menu.NONE, Helper.getResString(R.string.menu_reload_colors));
-        menu.add(Menu.NONE, MENU_LAYOUT_PREVIEW, Menu.NONE, Helper.getResString(R.string.menu_layout_preview));
-        menu.add(Menu.NONE, MENU_FIND_REPLACE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_find_replace));
-        menu.add(Menu.NONE, MENU_WORD_WRAP, Menu.NONE, Helper.getResString(R.string.code_editor_menu_word_wrap))
-                .setCheckable(true).setChecked(editorPrefs.getWordWrap());
-        menu.add(Menu.NONE, MENU_FONT_SIZE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_font_size));
-        menu.add(Menu.NONE, MENU_LINE_NUMBERS, Menu.NONE, Helper.getResString(R.string.code_editor_menu_line_numbers))
-                .setCheckable(true).setChecked(editorPrefs.getLineNumbers());
-        menu.add(Menu.NONE, MENU_STICKY_SCROLL, Menu.NONE, Helper.getResString(R.string.code_editor_menu_sticky_scroll))
-                .setCheckable(true).setChecked(editorPrefs.getStickyScroll());
+        menu.add(
+                Menu.NONE,
+                MENU_RELOAD_COLORS,
+                Menu.NONE,
+                Helper.getResString(R.string.menu_reload_colors));
+        menu.add(
+                Menu.NONE,
+                MENU_LAYOUT_PREVIEW,
+                Menu.NONE,
+                Helper.getResString(R.string.menu_layout_preview));
+        menu.add(
+                Menu.NONE,
+                MENU_FIND_REPLACE,
+                Menu.NONE,
+                Helper.getResString(R.string.code_editor_menu_find_replace));
+        menu.add(
+                        Menu.NONE,
+                        MENU_WORD_WRAP,
+                        Menu.NONE,
+                        Helper.getResString(R.string.code_editor_menu_word_wrap))
+                .setCheckable(true)
+                .setChecked(editorPrefs.getWordWrap());
+        menu.add(
+                Menu.NONE,
+                MENU_FONT_SIZE,
+                Menu.NONE,
+                Helper.getResString(R.string.code_editor_menu_font_size));
+        menu.add(
+                        Menu.NONE,
+                        MENU_LINE_NUMBERS,
+                        Menu.NONE,
+                        Helper.getResString(R.string.code_editor_menu_line_numbers))
+                .setCheckable(true)
+                .setChecked(editorPrefs.getLineNumbers());
+        menu.add(
+                        Menu.NONE,
+                        MENU_STICKY_SCROLL,
+                        Menu.NONE,
+                        Helper.getResString(R.string.code_editor_menu_sticky_scroll))
+                .setCheckable(true)
+                .setChecked(editorPrefs.getStickyScroll());
         return true;
     }
 
@@ -267,11 +311,15 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
 
                 var parsedLayout = parser.parse();
                 for (ViewBean viewBean : parsedLayout) {
-                    RelativeLayoutRelationValidator detector = new RelativeLayoutRelationValidator(parsedLayout, viewBean);
+                    RelativeLayoutRelationValidator detector =
+                            new RelativeLayoutRelationValidator(parsedLayout, viewBean);
                     for (String attr : viewBean.parentAttributes.keySet()) {
                         String targetId = viewBean.parentAttributes.get(attr);
                         if (!detector.isLegalAttribute(targetId, attr)) {
-                            SketchwareUtil.toastError(String.format(Helper.getResString(R.string.error_circular_dependency), viewBean.name));
+                            SketchwareUtil.toastError(
+                                    String.format(
+                                            Helper.getResString(R.string.error_circular_dependency),
+                                            viewBean.name));
                             return;
                         }
                     }
@@ -289,7 +337,6 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
         } catch (Exception e) {
             SketchwareUtil.toastError(e.toString());
         }
-
     }
 
     private boolean isContentModified() {
@@ -299,7 +346,8 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
     @Override
     public void onStop() {
         super.onStop();
-        editorPrefs.saveTextSizeFromEditor(editor, getResources().getDisplayMetrics().scaledDensity);
+        editorPrefs.saveTextSizeFromEditor(
+                editor, getResources().getDisplayMetrics().scaledDensity);
     }
 
     private void exitWithEditedContent() {
@@ -311,7 +359,9 @@ public class ViewCodeEditorActivity extends BaseAppCompatActivity {
             var root = parser.getRootAttributes();
             rootLayoutManager.set(filename, RootLayoutConverter.toRoot(root));
             HistoryViewBean bean = new HistoryViewBean();
-            bean.actionOverride(parsedLayout, ProjectDataManager.getProjectDataManager(sc_id).getViews(filename));
+            bean.actionOverride(
+                    parsedLayout,
+                    ProjectDataManager.getProjectDataManager(sc_id).getViews(filename));
             var viewHistoryMgr = ViewHistoryManager.getInstance(sc_id);
             if (!viewHistoryMgr.historyMap.containsKey(filename)) {
                 viewHistoryMgr.initHistory(filename);

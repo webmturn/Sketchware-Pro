@@ -1,4 +1,4 @@
-package pro.sketchware.lib.highlighter;
+package pro.sketchware.activities.editor.code.highlight;
 
 import java.util.Arrays;
 import java.util.List;
@@ -17,7 +17,8 @@ final class HighlightAnalysis {
         this.colors = colors;
     }
 
-    static HighlightAnalysis scan(String content, List<SyntaxScheme> syntax, BooleanSupplier cancelled) {
+    static HighlightAnalysis scan(
+            String content, List<SyntaxScheme> syntax, BooleanSupplier cancelled) {
         int[][] matches = new int[syntax.size()][];
         int[] colors = new int[syntax.size()];
         for (int i = 0; i < syntax.size(); i++) {
@@ -52,7 +53,8 @@ final class HighlightAnalysis {
             if (text.charAt(i) != '/') continue;
             if (text.charAt(i + 1) == '*' && !noBlockEnd) {
                 int end = i + 2;
-                while (end + 1 < text.length() && !(text.charAt(end) == '*' && text.charAt(end + 1) == '/')) {
+                while (end + 1 < text.length()
+                        && !(text.charAt(end) == '*' && text.charAt(end + 1) == '/')) {
                     if ((end & 1023) == 0 && cancelled.getAsBoolean()) return false;
                     end++;
                 }
@@ -76,8 +78,11 @@ final class HighlightAnalysis {
     }
 
     private static boolean lineTerminator(char character) {
-        return character == '\n' || character == '\r' || character == '\u0085'
-                || character == '\u2028' || character == '\u2029';
+        return character == '\n'
+                || character == '\r'
+                || character == '\u0085'
+                || character == '\u2028'
+                || character == '\u2029';
     }
 
     int[] window(int start, int end) {
@@ -94,7 +99,8 @@ final class HighlightAnalysis {
                 else high = middle;
             }
             for (int i = low * 2; i < offsets.length && offsets[i] < end; i += 2) {
-                // Include comments/strings that start outside the viewport, with their original ranges.
+                // Include comments/strings that start outside the viewport, with their original
+                // ranges.
                 result.add(offsets[i]);
                 result.add(offsets[i + 1]);
                 result.add(colors[rule]);
@@ -112,6 +118,8 @@ final class HighlightAnalysis {
             values[size++] = value;
         }
 
-        int[] toArray() { return Arrays.copyOf(values, size); }
+        int[] toArray() {
+            return Arrays.copyOf(values, size);
+        }
     }
 }

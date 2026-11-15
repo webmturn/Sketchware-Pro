@@ -6,25 +6,22 @@ import static pro.sketchware.util.SketchwareUtil.dpToPx;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.util.Log;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.PopupMenu;
-
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
-
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
+import io.github.rosemoe.sora.widget.CodeEditor;
+import io.github.rosemoe.sora.widget.component.Magnifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,34 +30,33 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
-import pro.sketchware.core.codegen.ActivityCodeGenerator;
-import pro.sketchware.core.project.ProjectFileManager;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.build.ProjectFilePaths;
-import io.github.rosemoe.sora.widget.CodeEditor;
-import io.github.rosemoe.sora.widget.component.Magnifier;
-import pro.sketchware.core.codegen.BlockLoader;
-import pro.sketchware.core.project.ProjectSettings;
-import pro.sketchware.util.Helper;
-import pro.sketchware.core.codegen.CommandBlock;
-import pro.sketchware.lib.code_editor.CodeEditorColorSchemes;
-import pro.sketchware.lib.code_editor.CodeEditorLanguages;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.code.CodeEditorColorSchemes;
+import pro.sketchware.activities.editor.code.CodeEditorLanguages;
 import pro.sketchware.activities.editor.command.adapters.XMLCommandAdapter;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.core.build.ProjectFilePaths;
+import pro.sketchware.core.codegen.ActivityCodeGenerator;
+import pro.sketchware.core.codegen.BlockLoader;
+import pro.sketchware.core.codegen.CommandBlock;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectFileManager;
+import pro.sketchware.core.project.ProjectSettings;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.ManageXmlCommandAddBinding;
 import pro.sketchware.databinding.ManageXmlCommandBinding;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
+import pro.sketchware.util.UIHelper;
 
 public class ManageXMLCommandActivity extends BaseAppCompatActivity {
 
     private static final String[] COMMANDS_ACTION = {
-            "insert", "add", "replace", "find-replace", "find-replace-first", "find-replace-all"
+        "insert", "add", "replace", "find-replace", "find-replace-first", "find-replace-all"
     };
     private String sc_id;
     private String commandPath;
@@ -79,7 +75,8 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         var projectLibraryManager = ProjectDataManager.getLibraryManager(sc_id);
         var projectFileManager = ProjectDataManager.getFileManager(sc_id);
         var projectDataManager = ProjectDataManager.getProjectDataManager(sc_id);
-        projectFilePaths.initializeMetadata(projectLibraryManager, projectFileManager, projectDataManager);
+        projectFilePaths.initializeMetadata(
+                projectLibraryManager, projectFileManager, projectDataManager);
         CommandBlock.clearTempCommands();
         try {
             ArrayList<ProjectFileBean> files = new ArrayList<>(projectFileManager.getActivities());
@@ -99,9 +96,15 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
             try {
                 List<CompletableFuture<String>> futures = new ArrayList<>(files.size());
                 for (ProjectFileBean file : files) {
-                    futures.add(CompletableFuture.supplyAsync(() ->
-                            new ActivityCodeGenerator(projectFilePaths.buildConfig, file, projectDataManager)
-                                    .generateCode(false, sc_id, false), pool));
+                    futures.add(
+                            CompletableFuture.supplyAsync(
+                                    () ->
+                                            new ActivityCodeGenerator(
+                                                            projectFilePaths.buildConfig,
+                                                            file,
+                                                            projectDataManager)
+                                                    .generateCode(false, sc_id, false),
+                                    pool));
                 }
 
                 // Phase 2: Apply CBForXml serially (not thread-safe)
@@ -161,11 +164,28 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     int position = item.second;
                     PopupMenu popupMenu = new PopupMenu(this, item.first);
                     var menu = popupMenu.getMenu();
-                    menu.add(Menu.NONE, 0, Menu.NONE, Helper.getResString(R.string.common_word_edit));
-                    menu.add(Menu.NONE, 1, Menu.NONE, Helper.getResString(R.string.common_word_delete));
-                    if (position != 0) menu.add(Menu.NONE, 2, Menu.NONE, Helper.getResString(R.string.common_word_move_up));
+                    menu.add(
+                            Menu.NONE,
+                            0,
+                            Menu.NONE,
+                            Helper.getResString(R.string.common_word_edit));
+                    menu.add(
+                            Menu.NONE,
+                            1,
+                            Menu.NONE,
+                            Helper.getResString(R.string.common_word_delete));
+                    if (position != 0)
+                        menu.add(
+                                Menu.NONE,
+                                2,
+                                Menu.NONE,
+                                Helper.getResString(R.string.common_word_move_up));
                     if (position != adapter.getItemCount() - 1)
-                        menu.add(Menu.NONE, 3, Menu.NONE, Helper.getResString(R.string.common_word_move_down));
+                        menu.add(
+                                Menu.NONE,
+                                3,
+                                Menu.NONE,
+                                Helper.getResString(R.string.common_word_move_down));
 
                     popupMenu.setOnMenuItemClickListener(
                             itemMenu -> {
@@ -264,11 +284,15 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     }
                 });
         dialog.show();
-        binding.title.setText(!edit ? Helper.getResString(R.string.xml_cmd_add_new_command) : Helper.getResString(R.string.xml_cmd_edit_command));
+        binding.title.setText(
+                !edit
+                        ? Helper.getResString(R.string.xml_cmd_add_new_command)
+                        : Helper.getResString(R.string.xml_cmd_edit_command));
 
         if (edit) {
             if (position < 0 || position >= commands.size()) {
-                SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
+                SketchwareUtil.toastError(
+                        Helper.getResString(R.string.common_error_an_error_occurred));
                 dialog.dismiss();
                 return;
             }
@@ -287,8 +311,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         }
 
         binding.xmlName.setAdapter(
-                new ArrayAdapter<>(
-                        this, android.R.layout.simple_dropdown_item_1line, xmlFiles));
+                new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, xmlFiles));
 
         binding.command.setAdapter(
                 new ArrayAdapter<>(
@@ -301,11 +324,13 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     var reference = Helper.getText(binding.reference);
                     var command = Helper.getText(binding.command);
                     if (TextUtils.isEmpty(xmlName)) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_xml_name_required));
+                        SketchwareUtil.toastError(
+                                Helper.getResString(R.string.error_xml_name_required));
                         return;
                     }
                     if (TextUtils.isEmpty(reference)) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_reference_required));
+                        SketchwareUtil.toastError(
+                                Helper.getResString(R.string.error_reference_required));
                         return;
                     }
                     int distance;
@@ -316,7 +341,8 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                         after = Integer.parseInt(Helper.getText(binding.front));
                         before = Integer.parseInt(Helper.getText(binding.backend));
                     } catch (NumberFormatException e) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_invalid_value));
+                        SketchwareUtil.toastError(
+                                Helper.getResString(R.string.error_invalid_value));
                         return;
                     }
                     HashMap<String, Object> map = new HashMap<>();
@@ -325,14 +351,14 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     map.put("after", after);
                     map.put("before", before);
                     map.put("command", Helper.getText(binding.command));
-                    String inputBuilder = ">" + xmlName + "\n" +
-                            Helper.getText(binding.changes);
+                    String inputBuilder = ">" + xmlName + "\n" + Helper.getText(binding.changes);
                     map.put("input", inputBuilder);
                     if (edit) {
                         if (position >= 0 && position < commands.size()) {
                             commands.set(position, map);
                         } else {
-                            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
+                            SketchwareUtil.toastError(
+                                    Helper.getResString(R.string.common_error_an_error_occurred));
                             return;
                         }
                     } else {
@@ -375,70 +401,63 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
 
     private void showSourceCode(String filename) {
         showLoadingDialog();
-        executorService
-                .execute(
-                        () -> {
-                            String source =
-                                    new ProjectFilePaths(getApplicationContext(), sc_id)
-                                            .getFileSrc(
-                                                    filename,
-                                                    ProjectDataManager.getFileManager(sc_id),
-                                                    ProjectDataManager.getProjectDataManager(sc_id),
-                                                    ProjectDataManager.getLibraryManager(sc_id));
+        executorService.execute(
+                () -> {
+                    String source =
+                            new ProjectFilePaths(getApplicationContext(), sc_id)
+                                    .getFileSrc(
+                                            filename,
+                                            ProjectDataManager.getFileManager(sc_id),
+                                            ProjectDataManager.getProjectDataManager(sc_id),
+                                            ProjectDataManager.getLibraryManager(sc_id));
 
-                            var dialogBuilder =
-                                    new MaterialAlertDialogBuilder(this)
-                                            .setTitle(filename)
-                                            .setCancelable(false)
-                                            .setPositiveButton(R.string.common_word_dismiss, null);
+                    var dialogBuilder =
+                            new MaterialAlertDialogBuilder(this)
+                                    .setTitle(filename)
+                                    .setCancelable(false)
+                                    .setPositiveButton(R.string.common_word_dismiss, null);
 
-                            runOnUiThread(
-                                    () -> {
-                                        if (isFinishing() || isDestroyed()) return;
-                                        dismissLoadingDialog();
+                    runOnUiThread(
+                            () -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                dismissLoadingDialog();
 
-                                        CodeEditor editor = new CodeEditor(this);
-                                        editor.setTypefaceText(Typeface.MONOSPACE);
-                                        editor.setEditable(false);
-                                        editor.setTextSize(14);
-                                        editor.setText(
-                                                !source.isEmpty()
-                                                        ? source
-                                                        : Helper.getResString(R.string.xml_cmd_generate_failed));
-                                        editor.getComponent(Magnifier.class)
-                                                .setWithinEditorForcibly(true);
+                                CodeEditor editor = new CodeEditor(this);
+                                editor.setTypefaceText(Typeface.MONOSPACE);
+                                editor.setEditable(false);
+                                editor.setTextSize(14);
+                                editor.setText(
+                                        !source.isEmpty()
+                                                ? source
+                                                : Helper.getResString(
+                                                        R.string.xml_cmd_generate_failed));
+                                editor.getComponent(Magnifier.class).setWithinEditorForcibly(true);
 
-                                        editor.setEditorLanguage(
-                                                CodeEditorLanguages.loadTextMateLanguage(
-                                                        CodeEditorLanguages.SCOPE_NAME_XML));
-                                        if (ThemeUtils.isDarkThemeEnabled(
-                                                getApplicationContext())) {
-                                            editor.setColorScheme(
-                                                    CodeEditorColorSchemes.loadTextMateColorScheme(
-                                                            CodeEditorColorSchemes.THEME_DRACULA));
-                                        } else {
-                                            editor.setColorScheme(
-                                                    CodeEditorColorSchemes.loadTextMateColorScheme(
-                                                            CodeEditorColorSchemes.THEME_GITHUB));
-                                        }
+                                editor.setEditorLanguage(
+                                        CodeEditorLanguages.loadTextMateLanguage(
+                                                CodeEditorLanguages.SCOPE_NAME_XML));
+                                if (ThemeUtils.isDarkThemeEnabled(getApplicationContext())) {
+                                    editor.setColorScheme(
+                                            CodeEditorColorSchemes.loadTextMateColorScheme(
+                                                    CodeEditorColorSchemes.THEME_DRACULA));
+                                } else {
+                                    editor.setColorScheme(
+                                            CodeEditorColorSchemes.loadTextMateColorScheme(
+                                                    CodeEditorColorSchemes.THEME_GITHUB));
+                                }
 
-                                        AlertDialog dialog = dialogBuilder.create();
-                                        dialog.setView(
-                                                editor,
-                                                dpToPx(24),
-                                                dpToPx(20),
-                                                dpToPx(24),
-                                                dpToPx(0));
-                                        dialog.show();
-                                    });
-                        });
+                                AlertDialog dialog = dialogBuilder.create();
+                                dialog.setView(
+                                        editor, dpToPx(24), dpToPx(20), dpToPx(24), dpToPx(0));
+                                dialog.show();
+                            });
+                });
     }
 
     private void fetchCommand() {
         if (FileUtil.isExistFile(commandPath)) {
             try {
-                commands =
-                        getGson().fromJson(FileUtil.readFile(commandPath), Helper.TYPE_MAP_LIST);
+                commands = getGson().fromJson(FileUtil.readFile(commandPath), Helper.TYPE_MAP_LIST);
                 adapter.submitList(commands);
             } catch (Exception e) {
                 Log.e("ManageXMLCommand", "Failed to load XML commands from: " + commandPath, e);
@@ -456,17 +475,16 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         if (newXMLCommand) {
             if (!FileUtil.isExistFile(commandPath)) {
                 showLoadingDialog();
-                executorService
-                        .execute(
-                                () -> {
-                                    fetchXMLCommand(this, sc_id);
-                                    runOnUiThread(
-                                            () -> {
-                                                if (isFinishing() || isDestroyed()) return;
-                                                dismissLoadingDialog();
-                                                fetchCommand();
-                                            });
-                                });
+                executorService.execute(
+                        () -> {
+                            fetchXMLCommand(this, sc_id);
+                            runOnUiThread(
+                                    () -> {
+                                        if (isFinishing() || isDestroyed()) return;
+                                        dismissLoadingDialog();
+                                        fetchCommand();
+                                    });
+                        });
             }
         } else {
             showConfirmationDialog();

@@ -1,15 +1,12 @@
 package pro.sketchware.activities.editor.view;
 
 import android.os.Bundle;
-
 import androidx.annotation.Nullable;
-
 import pro.sketchware.activities.base.BaseAppCompatActivity;
-
+import pro.sketchware.activities.editor.code.EditorUtils;
 import pro.sketchware.core.codegen.ComponentCodeGenerator;
-import pro.sketchware.util.Helper;
 import pro.sketchware.databinding.ActivityCodeViewerBinding;
-import pro.sketchware.lib.code_editor.EditorUtils;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UI;
 
 public class CodeViewerActivity extends BaseAppCompatActivity {

@@ -14,7 +14,6 @@
  *   <li>{@link pro.sketchware.widgets.base} — abstract base classes for widgets, intended to be
  *       extended (e.g. {@code BaseWidget}, {@code CollapsibleLayout}). Do not instantiate these
  *       directly.
- *   <li>{@link pro.sketchware.lib} — code editor and syntax highlighting helpers.
  * </ul>
  *
  * <h2>When to add a class here</h2>

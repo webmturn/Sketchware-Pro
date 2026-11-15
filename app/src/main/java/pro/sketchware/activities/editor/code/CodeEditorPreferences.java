@@ -1,4 +1,4 @@
-package pro.sketchware.lib.code_editor;
+package pro.sketchware.activities.editor.code;
 
 import android.app.Activity;
 import android.content.Context;
@@ -6,9 +6,7 @@ import android.content.SharedPreferences;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion;
@@ -22,10 +20,10 @@ import pro.sketchware.R;
 
 /**
  * Centralized preferences manager for all sora-editor based code editors.
- * <p>
- * Each editor context (e.g. "src" for SrcCodeEditor, "dlg" for AsdDialog,
- * "vce" for ViewCodeEditorActivity, "viewer" for SrcViewerActivity)
- * stores its own set of preferences under a shared SharedPreferences file.
+ *
+ * <p>Each editor context (e.g. "src" for SrcCodeEditor, "dlg" for AsdDialog, "vce" for
+ * ViewCodeEditorActivity, "viewer" for SrcViewerActivity) stores its own set of preferences under a
+ * shared SharedPreferences file.
  */
 public class CodeEditorPreferences {
 
@@ -58,7 +56,7 @@ public class CodeEditorPreferences {
     public static final int THEME_NOTEPADXX = 5;
 
     public static final String[] THEME_NAMES = {
-            "Default", "GitHub", "Eclipse", "Darcula", "VS2019", "NotepadXX"
+        "Default", "GitHub", "Eclipse", "Darcula", "VS2019", "NotepadXX"
     };
 
     private final SharedPreferences prefs;
@@ -134,7 +132,7 @@ public class CodeEditorPreferences {
     /**
      * Apply all saved preferences to a CodeEditor instance.
      *
-     * @param editor    the CodeEditor to configure
+     * @param editor the CodeEditor to configure
      * @param applyTheme whether to also apply the saved color scheme theme
      */
     public void applyToEditor(CodeEditor editor, boolean applyTheme) {
@@ -149,9 +147,7 @@ public class CodeEditorPreferences {
         }
     }
 
-    /**
-     * Save the current text size from the editor (useful for pinch-to-zoom persistence).
-     */
+    /** Save the current text size from the editor (useful for pinch-to-zoom persistence). */
     public void saveTextSizeFromEditor(CodeEditor editor, float scaledDensity) {
         setTextSize((int) (editor.getTextSizePx() / scaledDensity));
     }
@@ -159,27 +155,26 @@ public class CodeEditorPreferences {
     // --- Static theme helpers ---
 
     /**
-     * Apply a theme by index to the given CodeEditor.
-     * Will not override TextMate-based color schemes.
+     * Apply a theme by index to the given CodeEditor. Will not override TextMate-based color
+     * schemes.
      */
     public static void applyTheme(CodeEditor editor, int themeIndex) {
         if (editor.getColorScheme() instanceof TextMateColorScheme) {
             return;
         }
-        EditorColorScheme scheme = switch (themeIndex) {
-            case THEME_GITHUB -> new SchemeGitHub();
-            case THEME_ECLIPSE -> new SchemeEclipse();
-            case THEME_DARCULA -> new SchemeDarcula();
-            case THEME_VS2019 -> new SchemeVS2019();
-            case THEME_NOTEPADXX -> new SchemeNotepadXX();
-            default -> new EditorColorScheme();
-        };
+        EditorColorScheme scheme =
+                switch (themeIndex) {
+                    case THEME_GITHUB -> new SchemeGitHub();
+                    case THEME_ECLIPSE -> new SchemeEclipse();
+                    case THEME_DARCULA -> new SchemeDarcula();
+                    case THEME_VS2019 -> new SchemeVS2019();
+                    case THEME_NOTEPADXX -> new SchemeNotepadXX();
+                    default -> new EditorColorScheme();
+                };
         editor.setColorScheme(scheme);
     }
 
-    /**
-     * Get the current theme index from the editor's color scheme.
-     */
+    /** Get the current theme index from the editor's color scheme. */
     public static int detectThemeIndex(CodeEditor editor) {
         EditorColorScheme scheme = editor.getColorScheme();
         if (scheme instanceof SchemeGitHub) return THEME_GITHUB;
@@ -196,7 +191,7 @@ public class CodeEditorPreferences {
      * Show a font size picker dialog.
      *
      * @param activity the host activity
-     * @param editor   the CodeEditor to update
+     * @param editor the CodeEditor to update
      * @param onSizeChanged optional callback after size is changed, may be null
      */
     public void showFontSizeDialog(Activity activity, CodeEditor editor, Runnable onSizeChanged) {
@@ -208,20 +203,24 @@ public class CodeEditorPreferences {
 
         LinearLayout layout = new LinearLayout(activity);
         layout.setGravity(Gravity.CENTER);
-        layout.addView(picker, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        layout.addView(
+                picker,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
 
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.code_editor_select_font_size)
                 .setIcon(R.drawable.ic_mtrl_formattext)
                 .setView(layout)
-                .setPositiveButton(R.string.common_word_apply, (dialog, which) -> {
-                    int size = picker.getValue();
-                    setTextSize(size);
-                    editor.setTextSize(size);
-                    if (onSizeChanged != null) onSizeChanged.run();
-                })
+                .setPositiveButton(
+                        R.string.common_word_apply,
+                        (dialog, which) -> {
+                            int size = picker.getValue();
+                            setTextSize(size);
+                            editor.setTextSize(size);
+                            if (onSizeChanged != null) onSizeChanged.run();
+                        })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
     }
@@ -230,7 +229,7 @@ public class CodeEditorPreferences {
      * Show a theme selection dialog.
      *
      * @param activity the host activity
-     * @param editor   the CodeEditor to update
+     * @param editor the CodeEditor to update
      */
     public void showThemeDialog(Activity activity, CodeEditor editor) {
         int currentTheme = detectThemeIndex(editor);
@@ -238,11 +237,14 @@ public class CodeEditorPreferences {
         themeLabels[THEME_DEFAULT] = activity.getString(R.string.code_editor_theme_default);
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.code_editor_select_theme)
-                .setSingleChoiceItems(themeLabels, currentTheme, (dialog, which) -> {
-                    applyTheme(editor, which);
-                    setTheme(which);
-                    dialog.dismiss();
-                })
+                .setSingleChoiceItems(
+                        themeLabels,
+                        currentTheme,
+                        (dialog, which) -> {
+                            applyTheme(editor, which);
+                            setTheme(which);
+                            dialog.dismiss();
+                        })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
     }

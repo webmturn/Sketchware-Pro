@@ -1,13 +1,11 @@
-package pro.sketchware.lib.code_editor;
+package pro.sketchware.activities.editor.code;
 
 import static pro.sketchware.util.ThemeUtils.isDarkThemeEnabled;
 
 import android.content.Context;
 import android.graphics.Typeface;
 import androidx.annotation.NonNull;
-
 import com.google.android.material.color.MaterialColors;
-
 import io.github.rosemoe.sora.lang.Language;
 import io.github.rosemoe.sora.langs.java.JavaLanguage;
 import io.github.rosemoe.sora.widget.CodeEditor;
@@ -16,8 +14,7 @@ import io.github.rosemoe.sora.widget.schemes.SchemeDarcula;
 import pro.sketchware.R;
 
 public class EditorUtils {
-    EditorUtils() {
-    }
+    EditorUtils() {}
 
     @NonNull
     public static EditorColorScheme getMaterialStyledScheme(CodeEditor editor) {
@@ -26,7 +23,8 @@ public class EditorUtils {
         var surface = MaterialColors.getColor(editor, R.attr.colorSurface);
         var surfaceContainer = MaterialColors.getColor(editor, R.attr.colorSurfaceContainer);
         var surfaceContainerLow = MaterialColors.getColor(editor, R.attr.colorSurfaceContainerLow);
-        var surfaceContainerHighest = MaterialColors.getColor(editor, R.attr.colorSurfaceContainerHighest);
+        var surfaceContainerHighest =
+                MaterialColors.getColor(editor, R.attr.colorSurfaceContainerHighest);
         var onSurface = MaterialColors.getColor(editor, R.attr.colorOnSurface);
         var onSurfaceVariant = MaterialColors.getColor(editor, R.attr.colorOnSurfaceVariant);
         scheme.setColor(EditorColorScheme.KEYWORD, primary);
@@ -51,18 +49,28 @@ public class EditorUtils {
     }
 
     public static void loadXmlConfig(CodeEditor editor) {
-        loadConfigByLanguage(editor, CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_XML), true);
+        loadConfigByLanguage(
+                editor,
+                CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_XML),
+                true);
     }
 
     // todo: use dynamic color scheme for textmate language too
-    private static void loadConfigByLanguage(CodeEditor editor, Language language, boolean isTextMate) {
+    private static void loadConfigByLanguage(
+            CodeEditor editor, Language language, boolean isTextMate) {
         editor.setEditorLanguage(language);
         if (isDarkThemeEnabled(editor.getContext())) {
-            editor.setColorScheme(isTextMate ?
-                    CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA) : new SchemeDarcula());
+            editor.setColorScheme(
+                    isTextMate
+                            ? CodeEditorColorSchemes.loadTextMateColorScheme(
+                                    CodeEditorColorSchemes.THEME_DRACULA)
+                            : new SchemeDarcula());
         } else {
-            editor.setColorScheme(isTextMate ?
-                    CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_GITHUB) : new EditorColorScheme());
+            editor.setColorScheme(
+                    isTextMate
+                            ? CodeEditorColorSchemes.loadTextMateColorScheme(
+                                    CodeEditorColorSchemes.THEME_GITHUB)
+                            : new EditorColorScheme());
         }
         editor.setColorScheme(getMaterialStyledScheme(editor));
         editor.setPinLineNumber(true);

@@ -11,11 +11,11 @@ import android.view.Window;
 import android.view.WindowManager;
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion;
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.code.CodeEditorPreferences;
+import pro.sketchware.activities.editor.code.EditorUtils;
 import pro.sketchware.core.block.view.FieldBlockView;
 import pro.sketchware.core.codegen.ComponentCodeGenerator;
 import pro.sketchware.databinding.CodeEditorHsAsdBinding;
-import pro.sketchware.lib.code_editor.CodeEditorPreferences;
-import pro.sketchware.lib.code_editor.EditorUtils;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 

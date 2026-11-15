@@ -60,7 +60,8 @@ Where things live now (high level):
   - pro.sketchware.core.project.*           ProjectDataStore, ProjectFileManager, LibraryManager, ResourceManager, SketchwarePaths
   - pro.sketchware.library.*                Built-in libraries, local library, dependency resolver
   - pro.sketchware.util.*                   Shared utilities
-  - pro.sketchware.widgets.* / lib.*        Custom views and editor-feature scaffolding
+  - pro.sketchware.widgets.*                Custom views
+  - pro.sketchware.activities.editor.code.* Source editor and syntax highlighting
   - pro.sketchware.third_party.kellinwood.* Vendored ZipSigner sources
 
 For the authoritative, up-to-date map please read:
