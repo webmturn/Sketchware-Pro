@@ -1,6 +1,4 @@
-package pro.sketchware.dialogs;
-
-import pro.sketchware.util.UIHelper;
+package pro.sketchware.activities.design;
 
 import static pro.sketchware.core.build.BuildSettings.SETTING_ANDROID_JAR_PATH;
 import static pro.sketchware.core.build.BuildSettings.SETTING_CLASSPATH;
@@ -22,17 +20,14 @@ import android.view.ViewGroup;
 import android.widget.CompoundButton;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-
 import androidx.annotation.NonNull;
-
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
-
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
-
+import pro.sketchware.R;
 import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.databinding.ProjectConfigLayoutBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.UIHelper;
 
 public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
     public static final String TAG = BuildSettingsBottomSheet.class.getSimpleName();
@@ -59,7 +54,13 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
     }
 
     public static String[] getAvailableJavaVersions() {
-        return new String[]{SETTING_JAVA_VERSION_1_7, SETTING_JAVA_VERSION_1_8, SETTING_JAVA_VERSION_1_9, SETTING_JAVA_VERSION_10, SETTING_JAVA_VERSION_11,};
+        return new String[] {
+            SETTING_JAVA_VERSION_1_7,
+            SETTING_JAVA_VERSION_1_8,
+            SETTING_JAVA_VERSION_1_9,
+            SETTING_JAVA_VERSION_10,
+            SETTING_JAVA_VERSION_11,
+        };
     }
 
     public static void handleJavaVersionChange(String choice) {
@@ -87,7 +88,8 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
     }
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+    public View onCreateView(
+            @NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         binding = ProjectConfigLayoutBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -106,21 +108,25 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
         binding.noHttpLegacy.setOnClickListener(v -> binding.cbNoHttpLegacy.performClick());
         binding.enableLogcat.setOnClickListener(v -> binding.cbEnableLogcat.performClick());
 
-        binding.tilAndroidJar.getEditText().setText(projectSettings.getValue(SETTING_ANDROID_JAR_PATH, ""));
+        binding.tilAndroidJar
+                .getEditText()
+                .setText(projectSettings.getValue(SETTING_ANDROID_JAR_PATH, ""));
         binding.tilClasspath.getEditText().setText(projectSettings.getValue(SETTING_CLASSPATH, ""));
 
-        setRadioGroupOptions(binding.rgDexer, new String[]{"Dx", "D8"}, SETTING_DEXER, "Dx");
-        setRadioGroupOptions(binding.rgJavaVersion, getAvailableJavaVersions(), SETTING_JAVA_VERSION, "1.7");
+        setRadioGroupOptions(binding.rgDexer, new String[] {"Dx", "D8"}, SETTING_DEXER, "Dx");
+        setRadioGroupOptions(
+                binding.rgJavaVersion, getAvailableJavaVersions(), SETTING_JAVA_VERSION, "1.7");
 
         setCheckboxValue(binding.cbNoWarnings, SETTING_NO_WARNINGS, true);
         setCheckboxValue(binding.cbNoHttpLegacy, SETTING_NO_HTTP_LEGACY, false);
         setCheckboxValue(binding.cbEnableLogcat, SETTING_ENABLE_LOGCAT, true);
 
         binding.btnCancel.setOnClickListener(v -> dismiss());
-        binding.btnSave.setOnClickListener(v -> {
-            projectSettings.setValues(UIHelper.collectTaggedViewValues(views));
-            dismiss();
-        });
+        binding.btnSave.setOnClickListener(
+                v -> {
+                    projectSettings.setValues(UIHelper.collectTaggedViewValues(views));
+                    dismiss();
+                });
     }
 
     @Override
@@ -147,7 +153,8 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
         views[VIEW_NO_WARNINGS] = binding.cbNoWarnings;
     }
 
-    private void setRadioGroupOptions(RadioGroup radioGroup, String[] options, String key, String defaultValue) {
+    private void setRadioGroupOptions(
+            RadioGroup radioGroup, String[] options, String key, String defaultValue) {
         radioGroup.removeAllViews();
         String value = projectSettings.getValue(key, defaultValue);
         for (String option : options) {
@@ -158,12 +165,13 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
             if (value.equals(option)) {
                 radioButton.setChecked(true);
             }
-            radioButton.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (!isChecked) return;
-                if (key.equals(SETTING_JAVA_VERSION)) {
-                    handleJavaVersionChange(option);
-                }
-            });
+            radioButton.setOnCheckedChangeListener(
+                    (buttonView, isChecked) -> {
+                        if (!isChecked) return;
+                        if (key.equals(SETTING_JAVA_VERSION)) {
+                            handleJavaVersionChange(option);
+                        }
+                    });
             radioGroup.addView(radioButton);
         }
     }
@@ -172,12 +180,14 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
         String value = projectSettings.getValue(key, defaultValue ? "true" : "false");
         checkBox.setChecked(value.equals("true"));
 
-        checkBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                if (key.equals(SETTING_NO_HTTP_LEGACY)) {
-                    SketchwareUtil.toast(Helper.getResString(R.string.toast_no_http_legacy_warning));
-                }
-            }
-        });
+        checkBox.setOnCheckedChangeListener(
+                (buttonView, isChecked) -> {
+                    if (isChecked) {
+                        if (key.equals(SETTING_NO_HTTP_LEGACY)) {
+                            SketchwareUtil.toast(
+                                    Helper.getResString(R.string.toast_no_http_legacy_warning));
+                        }
+                    }
+                });
     }
 }

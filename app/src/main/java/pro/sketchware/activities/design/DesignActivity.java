@@ -58,6 +58,7 @@ import pro.sketchware.activities.debug.RemoteDebugActivity;
 import pro.sketchware.activities.design.fragments.ComponentListFragment;
 import pro.sketchware.activities.design.fragments.EventListFragment;
 import pro.sketchware.activities.design.fragments.ViewEditorFragment;
+import pro.sketchware.activities.editor.EditorFragmentFactory;
 import pro.sketchware.activities.editor.LogReaderActivity;
 import pro.sketchware.activities.editor.ManageAssetsActivity;
 import pro.sketchware.activities.editor.ManageJavaActivity;
@@ -94,7 +95,6 @@ import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.settings.ApplicationSettings;
-import pro.sketchware.dialogs.BuildSettingsBottomSheet;
 import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
@@ -558,6 +558,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     @Override
     public void onCreate(Bundle savedInstanceState) {
         enableEdgeToEdgeNoContrast();
+        getSupportFragmentManager().setFragmentFactory(new EditorFragmentFactory());
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher()
                 .addCallback(

@@ -25,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.viewpager.widget.ViewPager;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.textfield.TextInputLayout;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -35,12 +36,13 @@ import pro.sketchware.R;
 import pro.sketchware.activities.design.fragments.ComponentListFragment;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.component.AddComponentBottomSheet;
+import pro.sketchware.activities.editor.component.InnerAddComponentBottomSheet;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
+import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.dialogs.InnerAddComponentBottomSheet;
 import pro.sketchware.util.locale.LanguageOverrideManager;
 
 @RunWith(AndroidJUnit4.class)
@@ -666,6 +668,93 @@ public class ComponentCreationLifecycleTest {
                                             .toString()));
             host.save(NAME);
             host.assertCreatedAndClosed();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void designerRestoresComponentInputSavedUnderItsOldPackage() throws Exception {
+        assertLegacyComponentInputRestores(false);
+    }
+
+    @Test(timeout = 30000)
+    public void logicEditorRestoresComponentInputSavedUnderItsOldPackage() throws Exception {
+        assertLegacyComponentInputRestores(true);
+    }
+
+    private static void assertLegacyComponentInputRestores(boolean logicEditor) throws Exception {
+        try (Host host = new Host(logicEditor)) {
+            host.openSelector();
+            String oldTag = pro.sketchware.dialogs.InnerAddComponentBottomSheet.class.getName();
+            host.onActivity(
+                    activity -> {
+                        Bundle args = arguments(host.fixture.id);
+                        args.putParcelable(
+                                "component_bean",
+                                new ComponentBean(ComponentBean.COMPONENT_TYPE_INTENT));
+                        var legacy = new pro.sketchware.dialogs.InnerAddComponentBottomSheet();
+                        legacy.setArguments(args);
+                        legacy.showNow(activity.getSupportFragmentManager(), oldTag);
+                        ((EditText) legacy.requireView().findViewById(R.id.ed_input)).setText(NAME);
+                    });
+            host.recreate();
+            host.onActivity(
+                    activity -> {
+                        Fragment restored =
+                                activity.getSupportFragmentManager().findFragmentByTag(oldTag);
+                        assertNotNull(restored);
+                        assertEquals(InnerAddComponentBottomSheet.class, restored.getClass());
+                        assertEquals(
+                                NAME,
+                                ((EditText) restored.requireView().findViewById(R.id.ed_input))
+                                        .getText()
+                                        .toString());
+                    });
+            host.openInput();
+            host.onActivity(
+                    activity ->
+                            assertEquals(
+                                    1L,
+                                    activity.getSupportFragmentManager().getFragments().stream()
+                                            .filter(InnerAddComponentBottomSheet.class::isInstance)
+                                            .count()));
+            host.save(NAME);
+            host.assertCreatedAndClosed();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void designerRestoresBuildSettingsSavedUnderItsOldPackage() throws Exception {
+        try (Host host = new Host(false)) {
+            String classpath = "old-state.jar";
+            new BuildSettings(host.fixture.id).setValue(BuildSettings.SETTING_CLASSPATH, classpath);
+            host.onActivity(
+                    activity -> {
+                        var legacy = new pro.sketchware.dialogs.BuildSettingsBottomSheet();
+                        Bundle args = new Bundle();
+                        args.putString("sc_id", host.fixture.id);
+                        legacy.setArguments(args);
+                        legacy.showNow(
+                                activity.getSupportFragmentManager(), BuildSettingsBottomSheet.TAG);
+                    });
+            host.recreate();
+            String updated = "updated.jar";
+            host.onActivity(
+                    activity -> {
+                        Fragment restored =
+                                activity.getSupportFragmentManager()
+                                        .findFragmentByTag(BuildSettingsBottomSheet.TAG);
+                        assertNotNull(restored);
+                        assertEquals(BuildSettingsBottomSheet.class, restored.getClass());
+                        TextInputLayout input =
+                                restored.requireView().findViewById(R.id.til_classpath);
+                        assertEquals(classpath, input.getEditText().getText().toString());
+                        input.getEditText().setText(updated);
+                        restored.requireView().findViewById(R.id.btn_save).performClick();
+                    });
+            assertEquals(
+                    updated,
+                    new BuildSettings(host.fixture.id)
+                            .getValue(BuildSettings.SETTING_CLASSPATH, ""));
         }
     }
 

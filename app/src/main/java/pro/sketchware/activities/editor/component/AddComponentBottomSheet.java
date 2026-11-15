@@ -24,7 +24,6 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.project.ComponentsHandler;
 import pro.sketchware.databinding.ComponentAddItemBinding;
 import pro.sketchware.databinding.LogicAddComponentBinding;
-import pro.sketchware.dialogs.InnerAddComponentBottomSheet;
 import pro.sketchware.util.Helper;
 
 public class AddComponentBottomSheet extends BottomSheetDialogFragment {
@@ -309,10 +308,10 @@ public class AddComponentBottomSheet extends BottomSheetDialogFragment {
 
     private void showAddComponentDialog(ComponentBean componentBean) {
         if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
-        String tag = InnerAddComponentBottomSheet.class.getName();
-        if (getParentFragmentManager().findFragmentByTag(tag) != null) return;
+        if (getParentFragmentManager().findFragmentByTag(InnerAddComponentBottomSheet.TAG) != null)
+            return;
         InnerAddComponentBottomSheet.newInstance(sc_id, projectFileBean, componentBean)
-                .showNow(getParentFragmentManager(), tag);
+                .showNow(getParentFragmentManager(), InnerAddComponentBottomSheet.TAG);
     }
 
     private record ComponentOption(@StringRes int title, @Nullable ComponentBean component) {}

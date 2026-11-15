@@ -2522,6 +2522,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        getSupportFragmentManager().setFragmentFactory(new EditorFragmentFactory());
         super.onCreate(savedInstanceState);
         lastSelectedPaletteColor = ContextCompat.getColor(this, R.color.palette_variable);
         getOnBackPressedDispatcher()
