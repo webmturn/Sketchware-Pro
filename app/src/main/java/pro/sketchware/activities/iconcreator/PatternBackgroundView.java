@@ -1,5 +1,4 @@
-package pro.sketchware.lib.iconcreator;
-
+package pro.sketchware.activities.iconcreator;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -14,11 +13,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.VectorDrawable;
 import android.util.AttributeSet;
 import android.view.View;
-
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
-
 import pro.sketchware.R;
 
 public class PatternBackgroundView extends View {
@@ -31,7 +28,6 @@ public class PatternBackgroundView extends View {
     private float rotationDegrees = 0.0f;
     private int opacity = 200;
     private Bitmap patternBitmap;
-
 
     public PatternBackgroundView(Context context) {
         super(context);
@@ -48,7 +44,8 @@ public class PatternBackgroundView extends View {
 
         paint = new Paint();
         paint.setAlpha(opacity);
-        bitmapShader = new BitmapShader(patternBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        bitmapShader =
+                new BitmapShader(patternBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         paint.setShader(bitmapShader);
 
         matrix = new Matrix();
@@ -73,7 +70,8 @@ public class PatternBackgroundView extends View {
 
     public void setPattern(Bitmap bitmap) {
         patternBitmap = bitmap;
-        bitmapShader = new BitmapShader(patternBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        bitmapShader =
+                new BitmapShader(patternBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         paint.setShader(bitmapShader);
 
         invalidate();

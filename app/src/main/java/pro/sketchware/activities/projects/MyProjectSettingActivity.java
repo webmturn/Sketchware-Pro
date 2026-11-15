@@ -1,9 +1,5 @@
 package pro.sketchware.activities.projects;
 
-import pro.sketchware.core.settings.ApplicationSettings;
-
-
-import android.util.Log;
 import static pro.sketchware.core.project.ProjectThemeColors.getDefaultColor;
 
 import android.content.Context;
@@ -11,24 +7,20 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.TextView;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.transition.AutoTransition;
 import androidx.transition.TransitionManager;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.widgets.ColorPickerDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -36,39 +28,53 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.util.DeviceUtil;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.core.validation.VariableNameValidator;
-import pro.sketchware.core.validation.ProjectVersionCode;
-import pro.sketchware.core.project.ProjectListManager;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.beans.ProjectLibraryBean;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.util.format.DateTimeUtil;
-import pro.sketchware.util.io.EncryptedFileUtil;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.MapValueHelper;
-import pro.sketchware.core.project.ProjectSettings;
-import pro.sketchware.util.Helper;
-import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.iconcreator.IconCreatorActivity;
-import pro.sketchware.dialogs.VersionDialog;
-import pro.sketchware.databinding.MyprojectSettingBinding;
+import pro.sketchware.beans.ProjectLibraryBean;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectListManager;
+import pro.sketchware.core.project.ProjectSettings;
+import pro.sketchware.core.project.ProjectThemeColors;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.core.validation.AppNameValidator;
 import pro.sketchware.core.validation.PackageNameValidator;
+import pro.sketchware.core.validation.ProjectVersionCode;
+import pro.sketchware.core.validation.VariableNameValidator;
+import pro.sketchware.databinding.MyprojectSettingBinding;
+import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.MapValueHelper;
+import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.ViewUtil;
+import pro.sketchware.util.format.DateTimeUtil;
+import pro.sketchware.util.io.EncryptedFileUtil;
+import pro.sketchware.widgets.ColorPickerDialog;
 
-public class MyProjectSettingActivity extends BaseAppCompatActivity implements View.OnClickListener {
+public class MyProjectSettingActivity extends BaseAppCompatActivity
+        implements View.OnClickListener {
 
     private ActivityResultLauncher<Intent> openIconCreator;
-    private final String[] themeColorKeys = {"color_accent", "color_primary", "color_primary_dark", "color_control_highlight", "color_control_normal"};
-    private final String[] themeColorLabels = {"colorAccent", "colorPrimary", "colorPrimaryDark", "colorControlHighlight", "colorControlNormal"};
+    private final String[] themeColorKeys = {
+        "color_accent",
+        "color_primary",
+        "color_primary_dark",
+        "color_control_highlight",
+        "color_control_normal"
+    };
+    private final String[] themeColorLabels = {
+        "colorAccent",
+        "colorPrimary",
+        "colorPrimaryDark",
+        "colorControlHighlight",
+        "colorControlNormal"
+    };
     private final int[] projectThemeColors = new int[themeColorKeys.length];
     public MyprojectSettingBinding binding;
     private PackageNameValidator projectPackageNameValidator;
@@ -98,22 +104,25 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        openIconCreator = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                        Intent data = result.getData();
-                        if (data.getParcelableExtra("appIco") != null) {
-                            icon = data.getParcelableExtra("appIco");
-                            isIconAdaptive = data.getBooleanExtra("isIconAdaptive", false);
-                            binding.appIcon.setImageBitmap(icon);
-                            projectHasCustomIcon = true;
-                        }
-                    }
-                });
+        openIconCreator =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                                Intent data = result.getData();
+                                if (data.getParcelableExtra("appIco") != null) {
+                                    icon = data.getParcelableExtra("appIco");
+                                    isIconAdaptive = data.getBooleanExtra("isIconAdaptive", false);
+                                    binding.appIcon.setImageBitmap(icon);
+                                    projectHasCustomIcon = true;
+                                }
+                            }
+                        });
         binding = MyprojectSettingBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        binding.toolbar.setNavigationOnClickListener(arg0 -> getOnBackPressedDispatcher().onBackPressed());
+        binding.toolbar.setNavigationOnClickListener(
+                arg0 -> getOnBackPressedDispatcher().onBackPressed());
 
         if (!isStoragePermissionGranted()) finish();
 
@@ -122,7 +131,6 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
 
         binding.verCode.setSelected(true);
         binding.verName.setSelected(true);
-
 
         binding.appIconLayout.setOnClickListener(this);
         binding.verCodeHolder.setOnClickListener(this);
@@ -133,19 +141,28 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
 
         initializeThemePresets();
 
-        binding.tilAppName.setHint(Helper.getResString(R.string.myprojects_settings_hint_enter_application_name));
-        binding.tilPackageName.setHint(Helper.getResString(R.string.myprojects_settings_hint_enter_package_name));
-        binding.tilProjectName.setHint(Helper.getResString(R.string.myprojects_settings_hint_enter_project_name));
+        binding.tilAppName.setHint(
+                Helper.getResString(R.string.myprojects_settings_hint_enter_application_name));
+        binding.tilPackageName.setHint(
+                Helper.getResString(R.string.myprojects_settings_hint_enter_package_name));
+        binding.tilProjectName.setHint(
+                Helper.getResString(R.string.myprojects_settings_hint_enter_project_name));
 
         projectAppNameValidator = new AppNameValidator(getApplicationContext(), binding.tilAppName);
-        projectPackageNameValidator = new PackageNameValidator(getApplicationContext(), binding.tilPackageName);
-        projectNameValidator = new VariableNameValidator(getApplicationContext(), binding.tilProjectName);
-        binding.etPackageName.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !shownPackageNameChangeWarning
-                    && !Helper.getText(binding.etPackageName).trim().equals("com.my.newproject")) {
-                showPackageNameChangeWarning();
-            }
-        });
+        projectPackageNameValidator =
+                new PackageNameValidator(getApplicationContext(), binding.tilPackageName);
+        projectNameValidator =
+                new VariableNameValidator(getApplicationContext(), binding.tilProjectName);
+        binding.etPackageName.setOnFocusChangeListener(
+                (v, hasFocus) -> {
+                    if (hasFocus
+                            && !shownPackageNameChangeWarning
+                            && !Helper.getText(binding.etPackageName)
+                                    .trim()
+                                    .equals("com.my.newproject")) {
+                        showPackageNameChangeWarning();
+                    }
+                });
 
         projectThemeColors[0] = getDefaultColor(ProjectThemeColors.COLOR_ACCENT);
         projectThemeColors[1] = getDefaultColor(ProjectThemeColors.COLOR_PRIMARY);
@@ -158,11 +175,12 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
             colorView.name.setText(themeColorLabels[i]);
             colorView.color.setBackgroundColor(Color.WHITE);
             binding.layoutThemeColors.addView(colorView);
-            colorView.setOnClickListener(v -> {
-                if (!UIHelper.isClickThrottled()) {
-                    pickColor(v, (Integer) v.getTag());
-                }
-            });
+            colorView.setOnClickListener(
+                    v -> {
+                        if (!UIHelper.isClickThrottled()) {
+                            pickColor(v, (Integer) v.getTag());
+                        }
+                    });
         }
         if (updatingExistingProject) {
             /* Set the dialog's title & save button label */
@@ -172,17 +190,24 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
             binding.etProjectName.setText(MapValueHelper.getString(metadata, "my_ws_name"));
             binding.etAppName.setText(MapValueHelper.getString(metadata, "my_app_name"));
             binding.okButton.setText(Helper.getResString(R.string.project_save_changes));
-            projectVersionCode = ProjectVersionCode.clampForPicker(MapValueHelper.getString(metadata, "sc_ver_code"));
+            projectVersionCode =
+                    ProjectVersionCode.clampForPicker(
+                            MapValueHelper.getString(metadata, "sc_ver_code"));
             parseVersion(MapValueHelper.getString(metadata, "sc_ver_name"));
             binding.verCode.setText(MapValueHelper.getString(metadata, "sc_ver_code"));
             binding.verName.setText(MapValueHelper.getString(metadata, "sc_ver_name"));
             projectHasCustomIcon = MapValueHelper.get(metadata, "custom_icon");
             if (projectHasCustomIcon) {
-                binding.appIcon.setImageURI(FileProvider.getUriForFile(getApplicationContext(), getApplicationContext().getPackageName() + ".provider", getCustomIcon()));
+                binding.appIcon.setImageURI(
+                        FileProvider.getUriForFile(
+                                getApplicationContext(),
+                                getApplicationContext().getPackageName() + ".provider",
+                                getCustomIcon()));
             }
 
             for (int i = 0; i < themeColorKeys.length; i++) {
-                projectThemeColors[i] = MapValueHelper.get(metadata, themeColorKeys[i], projectThemeColors[i]);
+                projectThemeColors[i] =
+                        MapValueHelper.get(metadata, themeColorKeys[i], projectThemeColors[i]);
             }
         } else {
             /* Set the dialog's title & create button label */
@@ -211,7 +236,11 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
             binding.verName.setText(newProjectVersionName);
             projectHasCustomIcon = getIntent().getBooleanExtra("custom_icon", false);
             if (projectHasCustomIcon) {
-                binding.appIcon.setImageURI(FileProvider.getUriForFile(getApplicationContext(), getApplicationContext().getPackageName() + ".provider", getCustomIcon()));
+                binding.appIcon.setImageURI(
+                        FileProvider.getUriForFile(
+                                getApplicationContext(),
+                                getApplicationContext().getPackageName() + ".provider",
+                                getCustomIcon()));
             }
         }
         syncThemeColors();
@@ -241,11 +270,17 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
                 binding.imgColorGuide.setVisibility(View.VISIBLE);
             }
         } else if (id == R.id.ver_code_holder || id == R.id.ver_name_holder) {
-            if (ApplicationSettings.isSettingEnabled(ApplicationSettings.SETTING_USE_NEW_VERSION_CONTROL)) {
-                new VersionDialog(this, Helper.getText(binding.verCode), Helper.getText(binding.verName), (versionCode, versionName) -> {
-                    binding.verCode.setText(versionCode);
-                    binding.verName.setText(versionName);
-                }).show();
+            if (ApplicationSettings.isSettingEnabled(
+                    ApplicationSettings.SETTING_USE_NEW_VERSION_CONTROL)) {
+                new VersionDialog(
+                                this,
+                                Helper.getText(binding.verCode),
+                                Helper.getText(binding.verName),
+                                (versionCode, versionName) -> {
+                                    binding.verCode.setText(versionCode);
+                                    binding.verName.setText(versionName);
+                                })
+                        .show();
             } else {
                 showOldVersionControlDialog();
             }
@@ -283,9 +318,17 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setIcon(R.drawable.numbers_48);
         dialog.setTitle(Helper.getResString(R.string.myprojects_settings_version_control_title));
-        View view = ViewUtil.inflateLayout(getApplicationContext(), R.layout.property_popup_version_control);
-        ((TextView) view.findViewById(R.id.tv_code)).setText(Helper.getResString(R.string.myprojects_settings_version_control_title_code));
-        ((TextView) view.findViewById(R.id.tv_name)).setText(Helper.getResString(R.string.myprojects_settings_version_control_title_name));
+        View view =
+                ViewUtil.inflateLayout(
+                        getApplicationContext(), R.layout.property_popup_version_control);
+        ((TextView) view.findViewById(R.id.tv_code))
+                .setText(
+                        Helper.getResString(
+                                R.string.myprojects_settings_version_control_title_code));
+        ((TextView) view.findViewById(R.id.tv_name))
+                .setText(
+                        Helper.getResString(
+                                R.string.myprojects_settings_version_control_title_name));
 
         NumberPicker versionCodePicker = view.findViewById(R.id.version_code);
         NumberPicker versionNameFirstPartPicker = view.findViewById(R.id.version_name1);
@@ -299,64 +342,83 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
         int versionCodeMinimum = Math.max(ProjectVersionCode.MIN, versionCode - 5);
         int versionNameFirstPartMinimum = 1;
         versionCodePicker.setMinValue(versionCodeMinimum);
-        versionCodePicker.setMaxValue((int) Math.min(ProjectVersionCode.MAX, (long) versionCode + 5));
+        versionCodePicker.setMaxValue(
+                (int) Math.min(ProjectVersionCode.MAX, (long) versionCode + 5));
         versionCodePicker.setValue(versionCode);
 
         String[] split = Helper.getText(binding.verName).split("\\.", -1);
-        AtomicInteger projectNewVersionNameFirstPart = new AtomicInteger(Math.max(1, parseInt(split[0], 1)));
-        AtomicInteger projectNewVersionNameSecondPart = new AtomicInteger(Math.max(0,
-                parseInt(split.length > 1 ? split[1] : "0", 0)));
+        AtomicInteger projectNewVersionNameFirstPart =
+                new AtomicInteger(Math.max(1, parseInt(split[0], 1)));
+        AtomicInteger projectNewVersionNameSecondPart =
+                new AtomicInteger(Math.max(0, parseInt(split.length > 1 ? split[1] : "0", 0)));
         if (projectNewVersionNameFirstPart.get() - 5 > 0) {
             versionNameFirstPartMinimum = projectNewVersionNameFirstPart.get() - 5;
         }
         versionNameFirstPartPicker.setMinValue(versionNameFirstPartMinimum);
-        versionNameFirstPartPicker.setMaxValue((int) Math.min(Integer.MAX_VALUE,
-                (long) projectNewVersionNameFirstPart.get() + 5));
+        versionNameFirstPartPicker.setMaxValue(
+                (int) Math.min(Integer.MAX_VALUE, (long) projectNewVersionNameFirstPart.get() + 5));
         versionNameFirstPartPicker.setValue(projectNewVersionNameFirstPart.get());
 
-        versionNameSecondPartPicker.setMinValue(Math.max(projectNewVersionNameSecondPart.get() - 20, 0));
-        versionNameSecondPartPicker.setMaxValue((int) Math.min(Integer.MAX_VALUE,
-                (long) projectNewVersionNameSecondPart.get() + 20));
+        versionNameSecondPartPicker.setMinValue(
+                Math.max(projectNewVersionNameSecondPart.get() - 20, 0));
+        versionNameSecondPartPicker.setMaxValue(
+                (int)
+                        Math.min(
+                                Integer.MAX_VALUE,
+                                (long) projectNewVersionNameSecondPart.get() + 20));
         versionNameSecondPartPicker.setValue(projectNewVersionNameSecondPart.get());
         dialog.setView(view);
 
-        versionCodePicker.setOnValueChangedListener((picker, oldVal, newVal) -> {
-            if (oldVal > newVal && newVal < projectVersionCode) {
-                picker.setValue(projectVersionCode);
-            }
-        });
-        versionNameFirstPartPicker.setOnValueChangedListener((picker, oldVal, newVal) -> {
-            projectNewVersionNameFirstPart.set(newVal);
-            if (oldVal > newVal) {
-                if (newVal < projectVersionNameFirstPart) {
-                    versionCodePicker.setValue(projectVersionNameFirstPart);
-                }
-                if (projectNewVersionNameFirstPart.get() == projectVersionNameFirstPart || projectNewVersionNameSecondPart.get() <= projectVersionNameSecondPart) {
-                    versionNameSecondPartPicker.setValue(projectVersionNameSecondPart);
-                    projectNewVersionNameSecondPart.set(projectVersionNameSecondPart);
-                }
-            }
-        });
-        versionNameSecondPartPicker.setOnValueChangedListener((picker, oldVal, newVal) -> {
-            projectNewVersionNameSecondPart.set(newVal);
-            if (oldVal > newVal && newVal < projectVersionNameSecondPart && projectNewVersionNameFirstPart.get() < projectVersionNameFirstPart) {
-                picker.setValue(projectVersionNameSecondPart);
-            }
-        });
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
-            if (!UIHelper.isClickThrottled()) {
-                binding.verCode.setText(String.valueOf(versionCodePicker.getValue()));
-                binding.verName.setText(projectNewVersionNameFirstPart + "." + projectNewVersionNameSecondPart);
-                v.dismiss();
-            }
-        });
+        versionCodePicker.setOnValueChangedListener(
+                (picker, oldVal, newVal) -> {
+                    if (oldVal > newVal && newVal < projectVersionCode) {
+                        picker.setValue(projectVersionCode);
+                    }
+                });
+        versionNameFirstPartPicker.setOnValueChangedListener(
+                (picker, oldVal, newVal) -> {
+                    projectNewVersionNameFirstPart.set(newVal);
+                    if (oldVal > newVal) {
+                        if (newVal < projectVersionNameFirstPart) {
+                            versionCodePicker.setValue(projectVersionNameFirstPart);
+                        }
+                        if (projectNewVersionNameFirstPart.get() == projectVersionNameFirstPart
+                                || projectNewVersionNameSecondPart.get()
+                                        <= projectVersionNameSecondPart) {
+                            versionNameSecondPartPicker.setValue(projectVersionNameSecondPart);
+                            projectNewVersionNameSecondPart.set(projectVersionNameSecondPart);
+                        }
+                    }
+                });
+        versionNameSecondPartPicker.setOnValueChangedListener(
+                (picker, oldVal, newVal) -> {
+                    projectNewVersionNameSecondPart.set(newVal);
+                    if (oldVal > newVal
+                            && newVal < projectVersionNameSecondPart
+                            && projectNewVersionNameFirstPart.get() < projectVersionNameFirstPart) {
+                        picker.setValue(projectVersionNameSecondPart);
+                    }
+                });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_save),
+                (v, which) -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        binding.verCode.setText(String.valueOf(versionCodePicker.getValue()));
+                        binding.verName.setText(
+                                projectNewVersionNameFirstPart
+                                        + "."
+                                        + projectNewVersionNameSecondPart);
+                        v.dismiss();
+                    }
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
         dialog.show();
     }
 
     private void syncThemeColors() {
         for (int i = 0; i < projectThemeColors.length; i++) {
-            ((ThemeColorView) binding.layoutThemeColors.getChildAt(i)).color.setBackgroundColor(projectThemeColors[i]);
+            ((ThemeColorView) binding.layoutThemeColors.getChildAt(i))
+                    .color.setBackgroundColor(projectThemeColors[i]);
         }
     }
 
@@ -371,22 +433,24 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
     }
 
     private void pickColor(View anchorView, int colorIndex) {
-        ColorPickerDialog colorPickerDialog = new ColorPickerDialog(this, projectThemeColors[colorIndex], false, false);
-        colorPickerDialog.setColorPickerCallback(new ColorPickerDialog.OnColorPickedListener() {
-            @Override
-            public void onColorPicked(int color) {
-                projectThemeColors[colorIndex] = color;
-                syncThemeColors();
-                themePresetAdapter.unselectThePreviousTheme(-1);
-            }
+        ColorPickerDialog colorPickerDialog =
+                new ColorPickerDialog(this, projectThemeColors[colorIndex], false, false);
+        colorPickerDialog.setColorPickerCallback(
+                new ColorPickerDialog.OnColorPickedListener() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        projectThemeColors[colorIndex] = color;
+                        syncThemeColors();
+                        themePresetAdapter.unselectThePreviousTheme(-1);
+                    }
 
-            @Override
-            public void onResourceColorPicked(String resourceName, int color) {
-                projectThemeColors[colorIndex] = color;
-                syncThemeColors();
-                themePresetAdapter.unselectThePreviousTheme(-1);
-            }
-        });
+                    @Override
+                    public void onResourceColorPicked(String resourceName, int color) {
+                        projectThemeColors[colorIndex] = color;
+                        syncThemeColors();
+                        themePresetAdapter.unselectThePreviousTheme(-1);
+                    }
+                });
         colorPickerDialog.showAtLocation(anchorView, Gravity.CENTER, 0, 0);
     }
 
@@ -395,11 +459,13 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
         dialog.setTitle(Helper.getResString(R.string.common_word_settings));
         dialog.setIcon(R.drawable.default_icon);
         dialog.setMessage(Helper.getResString(R.string.myprojects_settings_confirm_reset_icon));
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_reset), (v, which) -> {
-            binding.appIcon.setImageResource(R.drawable.default_icon);
-            projectHasCustomIcon = false;
-            v.dismiss();
-        });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_reset),
+                (v, which) -> {
+                    binding.appIcon.setImageResource(R.drawable.default_icon);
+                    projectHasCustomIcon = false;
+                    v.dismiss();
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
         dialog.show();
     }
@@ -409,19 +475,33 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
     }
 
     private String getCustomIconPath() {
-        return SketchwarePaths.getIconsPath() + File.separator + sc_id + File.separator + "icon.png";
+        return SketchwarePaths.getIconsPath()
+                + File.separator
+                + sc_id
+                + File.separator
+                + "icon.png";
     }
 
     private String getTempIconsFolderPath(String foldername) {
-        return SketchwarePaths.getIconsPath() + File.separator + sc_id + File.separator + foldername;
+        return SketchwarePaths.getIconsPath()
+                + File.separator
+                + sc_id
+                + File.separator
+                + foldername;
     }
 
     private String getIconsFolderPath() {
-        return SketchwarePaths.getIconsPath() + File.separator + sc_id + File.separator + "mipmaps" + File.separator;
+        return SketchwarePaths.getIconsPath()
+                + File.separator
+                + sc_id
+                + File.separator
+                + "mipmaps"
+                + File.separator;
     }
 
     private boolean isInputValid() {
-        if (!projectPackageNameValidator.isValid() || !projectNameValidator.isValid()
+        if (!projectPackageNameValidator.isValid()
+                || !projectNameValidator.isValid()
                 || !projectAppNameValidator.isValid()) return false;
         int versionCode = ProjectVersionCode.parse(Helper.getText(binding.verCode));
         if (versionCode == 0) {
@@ -435,9 +515,13 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
     private void showPackageNameChangeWarning() {
         shownPackageNameChangeWarning = true;
         String message = Helper.getResString(R.string.myprojects_settings_message_package_rename);
-        if (updatingExistingProject && ProjectLibraryBean.LIB_USE_Y.equals(
-                ProjectDataManager.getLibraryManager(sc_id).getFirebaseDB().useYn)) {
-            message += "\n\n" + Helper.getResString(R.string.myprojects_settings_message_package_rename_firebase);
+        if (updatingExistingProject
+                && ProjectLibraryBean.LIB_USE_Y.equals(
+                        ProjectDataManager.getLibraryManager(sc_id).getFirebaseDB().useYn)) {
+            message +=
+                    "\n\n"
+                            + Helper.getResString(
+                                    R.string.myprojects_settings_message_package_rename_firebase);
         }
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setTitle(Helper.getResString(R.string.common_word_warning));
@@ -464,18 +548,22 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
     private void initializeThemePresets() {
         List<ThemeManager.ThemePreset> themePresets = Arrays.asList(ThemeManager.getThemePresets());
 
-        themePresetAdapter = new ThemePresetAdapter(this, themePresets, (theme, position) -> applyTheme(theme));
+        themePresetAdapter =
+                new ThemePresetAdapter(this, themePresets, (theme, position) -> applyTheme(theme));
 
-        binding.btnGenerateRandomTheme.setOnClickListener(v -> {
-            themePresetAdapter.unselectThePreviousTheme(-1);
-            generateRandomTheme();
-        });
+        binding.btnGenerateRandomTheme.setOnClickListener(
+                v -> {
+                    themePresetAdapter.unselectThePreviousTheme(-1);
+                    generateRandomTheme();
+                });
 
-        binding.btnReset.setOnClickListener(v -> {
-            applyTheme(ThemeManager.getDefault());
-        });
+        binding.btnReset.setOnClickListener(
+                v -> {
+                    applyTheme(ThemeManager.getDefault());
+                });
 
-        LinearLayoutManager layoutManager = new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false);
+        LinearLayoutManager layoutManager =
+                new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false);
         binding.layoutThemePresets.setLayoutManager(layoutManager);
 
         binding.layoutThemePresets.setAdapter(themePresetAdapter);
@@ -509,8 +597,12 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
             var activity = this.activity.get();
             if (activity == null) return;
             activity.showLoadingDialog();
-            BackgroundTasks.runSerial(TaskHost.of(activity), "MyProjectSettingActivity$SaveProjectAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
+            BackgroundTasks.runSerial(
+                    TaskHost.of(activity),
+                    "MyProjectSettingActivity$SaveProjectAsyncTask",
+                    this::doWork,
+                    this::onSuccess,
+                    this::onError);
         }
 
         private void onSuccess() {
@@ -538,7 +630,9 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
                 data.put("isIconAdaptive", activity.isIconAdaptive);
                 data.put("sc_ver_code", Helper.getText(activity.binding.verCode));
                 data.put("sc_ver_name", Helper.getText(activity.binding.verName));
-                data.put("sketchware_ver", DeviceUtil.getVersionCode(activity.getApplicationContext()));
+                data.put(
+                        "sketchware_ver",
+                        DeviceUtil.getVersionCode(activity.getApplicationContext()));
                 for (int i = 0; i < activity.themeColorKeys.length; i++) {
                     data.put(activity.themeColorKeys[i], activity.projectThemeColors[i]);
                 }
@@ -550,40 +644,53 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
                 data.put("isIconAdaptive", activity.isIconAdaptive);
                 data.put("sc_ver_code", Helper.getText(activity.binding.verCode));
                 data.put("sc_ver_name", Helper.getText(activity.binding.verName));
-                data.put("sketchware_ver", DeviceUtil.getVersionCode(activity.getApplicationContext()));
+                data.put(
+                        "sketchware_ver",
+                        DeviceUtil.getVersionCode(activity.getApplicationContext()));
                 for (int i = 0; i < activity.themeColorKeys.length; i++) {
                     data.put(activity.themeColorKeys[i], activity.projectThemeColors[i]);
                 }
                 ProjectListManager.saveProject(activity.sc_id, data);
                 updateProjectResourcesContents(data);
-                SketchwarePaths.clearPreferenceData(activity.getApplicationContext(), activity.sc_id);
-                new EncryptedFileUtil().deleteDirectoryByPath(SketchwarePaths.getDataPath(activity.sc_id));
+                SketchwarePaths.clearPreferenceData(
+                        activity.getApplicationContext(), activity.sc_id);
+                new EncryptedFileUtil()
+                        .deleteDirectoryByPath(SketchwarePaths.getDataPath(activity.sc_id));
                 ProjectSettings projectSettings = new ProjectSettings(activity.sc_id);
-                projectSettings.setValue(ProjectSettings.SETTING_NEW_XML_COMMAND, ProjectSettings.SETTING_GENERIC_VALUE_TRUE);
-                projectSettings.setValue(ProjectSettings.SETTING_ENABLE_VIEWBINDING, ProjectSettings.SETTING_GENERIC_VALUE_TRUE);
-
+                projectSettings.setValue(
+                        ProjectSettings.SETTING_NEW_XML_COMMAND,
+                        ProjectSettings.SETTING_GENERIC_VALUE_TRUE);
+                projectSettings.setValue(
+                        ProjectSettings.SETTING_ENABLE_VIEWBINDING,
+                        ProjectSettings.SETTING_GENERIC_VALUE_TRUE);
             }
             try {
                 FileUtil.deleteFile(activity.getTempIconsFolderPath("mipmaps" + File.separator));
-                FileUtil.copyDirectory(new File(activity.getTempIconsFolderPath("temp_icons" + File.separator)), new File(activity.getIconsFolderPath()));
+                FileUtil.copyDirectory(
+                        new File(activity.getTempIconsFolderPath("temp_icons" + File.separator)),
+                        new File(activity.getIconsFolderPath()));
                 FileUtil.deleteFile(activity.getTempIconsFolderPath("temp_icons" + File.separator));
             } catch (IOException e) {
                 Log.e("MyProjectSettingActivity", e.getMessage(), e);
             }
-
         }
 
         private void updateProjectResourcesContents(HashMap<String, Object> data) {
             var activity = this.activity.get();
             if (activity == null) return;
-            String stringsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "strings.xml");
-            String colorsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "colors.xml");
+            String stringsFilePath =
+                    SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "strings.xml");
+            String colorsFilePath =
+                    SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "colors.xml");
             Object appNameValue = data.get("my_app_name");
             String newAppName = appNameValue != null ? appNameValue.toString() : "";
 
             if (FileUtil.isExistFile(stringsFilePath)) {
                 String xmlContent = FileUtil.readFile(stringsFilePath);
-                xmlContent = xmlContent.replaceAll("(<string\\s+name=\"app_name\">)(.*?)(</string>)", "$1" + newAppName + "$3");
+                xmlContent =
+                        xmlContent.replaceAll(
+                                "(<string\\s+name=\"app_name\">)(.*?)(</string>)",
+                                "$1" + newAppName + "$3");
                 FileUtil.writeFile(stringsFilePath, xmlContent);
             }
 
@@ -591,12 +698,15 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
                 String xmlContent = FileUtil.readFile(colorsFilePath);
                 for (int i = 0; i < activity.themeColorKeys.length; i++) {
                     String colorName = activity.themeColorLabels[i];
-                    String newColor = String.format("#%06X", (0xFFFFFF & activity.projectThemeColors[i]));
-                    xmlContent = xmlContent.replaceAll("(<color\\s+name=\"" + colorName + "\">)(.*?)(</color>)", "$1" + newColor + "$3");
+                    String newColor =
+                            String.format("#%06X", (0xFFFFFF & activity.projectThemeColors[i]));
+                    xmlContent =
+                            xmlContent.replaceAll(
+                                    "(<color\\s+name=\"" + colorName + "\">)(.*?)(</color>)",
+                                    "$1" + newColor + "$3");
                 }
                 FileUtil.writeFile(colorsFilePath, xmlContent);
             }
-
         }
 
         private void onError(Throwable error) {
@@ -611,9 +721,11 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity implements V
             if (errorMessage == null || errorMessage.isEmpty()) {
                 return Helper.getResString(R.string.common_error_an_error_occurred);
             }
-            return Helper.getResString(R.string.common_error_an_error_occurred) + "[" + errorMessage + "]";
+            return Helper.getResString(R.string.common_error_an_error_occurred)
+                    + "["
+                    + errorMessage
+                    + "]";
         }
-
     }
 
     private static class ThemeColorView extends LinearLayout {

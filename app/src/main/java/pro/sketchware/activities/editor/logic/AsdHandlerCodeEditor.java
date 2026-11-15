@@ -1,11 +1,9 @@
-package pro.sketchware.dialogs;
-
+package pro.sketchware.activities.editor.logic;
 
 import android.util.Log;
 import android.view.View;
-
-import pro.sketchware.core.block.view.FieldBlockView;
 import io.github.rosemoe.sora.widget.CodeEditor;
+import pro.sketchware.core.block.view.FieldBlockView;
 
 public class AsdHandlerCodeEditor implements View.OnClickListener {
 
@@ -15,7 +13,12 @@ public class AsdHandlerCodeEditor implements View.OnClickListener {
     private final CodeEditor codeEditor;
     private final FieldBlockView fieldBlockView;
 
-    public AsdHandlerCodeEditor(FieldValueSetter fieldValueSetter, boolean enteringNumber, FieldBlockView fieldBlockView, AsdDialog asdDialog, CodeEditor codeEditor) {
+    public AsdHandlerCodeEditor(
+            FieldValueSetter fieldValueSetter,
+            boolean enteringNumber,
+            FieldBlockView fieldBlockView,
+            AsdDialog asdDialog,
+            CodeEditor codeEditor) {
         this.fieldValueSetter = fieldValueSetter;
         this.enteringNumber = enteringNumber;
         this.fieldBlockView = fieldBlockView;

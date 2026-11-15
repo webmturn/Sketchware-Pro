@@ -1,20 +1,17 @@
-package pro.sketchware.dialogs;
+package pro.sketchware.activities.export;
 
 import android.app.Activity;
 import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.widget.ArrayAdapter;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.io.File;
 import java.util.LinkedList;
-
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.DialogKeystoreCredentialsBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 
 public class GetKeyStoreCredentialsDialog {
@@ -24,13 +21,16 @@ public class GetKeyStoreCredentialsDialog {
     private CredentialsReceiver receiver;
     private SigningMode mode;
 
-    public GetKeyStoreCredentialsDialog(Activity activity, int iconResourceId, String title, String noticeText) {
+    public GetKeyStoreCredentialsDialog(
+            Activity activity, int iconResourceId, String title, String noticeText) {
         dialog = new MaterialAlertDialogBuilder(activity);
         dialog.setIcon(iconResourceId);
         dialog.setTitle(title);
         dialog.setMessage(noticeText);
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_next), (dialog1, which) -> onNextButtonClick(dialog1));
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_next),
+                (dialog1, which) -> onNextButtonClick(dialog1));
 
         binding = DialogKeystoreCredentialsBinding.inflate(LayoutInflater.from(activity));
         dialog.setView(binding.getRoot());
@@ -40,12 +40,15 @@ public class GetKeyStoreCredentialsDialog {
 
     private void setupSpinner(Activity activity) {
         String[] dropdownItems = getDropdownItems();
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, dropdownItems);
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(
+                        activity, android.R.layout.simple_spinner_dropdown_item, dropdownItems);
         binding.actSigningMode.setAdapter(adapter);
-        binding.actSigningMode.setOnItemClickListener((parent, view, position, id) -> {
-            mode = SigningMode.values()[position];
-            updateInputFieldsState();
-        });
+        binding.actSigningMode.setOnItemClickListener(
+                (parent, view, position, id) -> {
+                    mode = SigningMode.values()[position];
+                    updateInputFieldsState();
+                });
     }
 
     private String[] getDropdownItems() {
@@ -68,12 +71,12 @@ public class GetKeyStoreCredentialsDialog {
             if (new File(SketchwarePaths.getKeystoreFilePath()).exists()) {
                 if (validateInputs()) {
                     dialogInterface.dismiss();
-                    receiver.gotCredentials(new Credentials(
-                            Helper.getText(binding.etSigningAlgorithm),
-                            Helper.getText(binding.etPassword),
-                            Helper.getText(binding.etAlias),
-                            Helper.getText(binding.etPassword)
-                    ));
+                    receiver.gotCredentials(
+                            new Credentials(
+                                    Helper.getText(binding.etSigningAlgorithm),
+                                    Helper.getText(binding.etPassword),
+                                    Helper.getText(binding.etAlias),
+                                    Helper.getText(binding.etPassword)));
                 }
             } else {
                 SketchwareUtil.toastError(Helper.getResString(R.string.error_keystore_not_found));
@@ -105,7 +108,8 @@ public class GetKeyStoreCredentialsDialog {
         }
 
         if (TextUtils.isEmpty(binding.etSigningAlgorithm.getText())) {
-            binding.tilSigningAlgorithm.setError(Helper.getResString(R.string.error_algorithm_empty));
+            binding.tilSigningAlgorithm.setError(
+                    Helper.getResString(R.string.error_algorithm_empty));
             isValid = false;
         } else {
             binding.tilSigningAlgorithm.setError(null);
@@ -137,8 +141,8 @@ public class GetKeyStoreCredentialsDialog {
 
     public interface CredentialsReceiver {
         /**
-         * @param credentials The {@link Credentials} object made from user input.
-         *                    May be null. In that case, the user disabled signing the file.
+         * @param credentials The {@link Credentials} object made from user input. May be null. In
+         *     that case, the user disabled signing the file.
          */
         void gotCredentials(Credentials credentials);
     }
@@ -152,8 +156,8 @@ public class GetKeyStoreCredentialsDialog {
         private final String signingAlgorithm;
 
         /**
-         * Constructs a credentials holder configured to sign with testkey,
-         * meaning that no key store, aliases, and passwords were entered.
+         * Constructs a credentials holder configured to sign with testkey, meaning that no key
+         * store, aliases, and passwords were entered.
          */
         public Credentials(String signingAlgorithm) {
             signWithTestkey = true;
@@ -164,9 +168,14 @@ public class GetKeyStoreCredentialsDialog {
         }
 
         /**
-         * Constructs a credentials holder configured to sign with a private key taken from a key store.
+         * Constructs a credentials holder configured to sign with a private key taken from a key
+         * store.
          */
-        public Credentials(String signingAlgorithm, String keyPassword, String keyAlias, String keyStorePassword) {
+        public Credentials(
+                String signingAlgorithm,
+                String keyPassword,
+                String keyAlias,
+                String keyStorePassword) {
             signWithTestkey = false;
             this.keyStorePassword = keyStorePassword;
             this.keyAlias = keyAlias;

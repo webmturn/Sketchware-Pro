@@ -1,4 +1,4 @@
-package pro.sketchware.widgets;
+package pro.sketchware.activities.editor.manifest;
 
 import android.content.Context;
 import android.view.LayoutInflater;
@@ -7,7 +7,6 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
-
 import pro.sketchware.databinding.CustomViewAttributeBinding;
 
 public class CustomAttributeView extends FrameLayout {
@@ -17,7 +16,9 @@ public class CustomAttributeView extends FrameLayout {
     public CustomAttributeView(Context context) {
         super(context);
         binding = CustomViewAttributeBinding.inflate(LayoutInflater.from(context), this, true);
-        setLayoutParams(new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setLayoutParams(
+                new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     @Override

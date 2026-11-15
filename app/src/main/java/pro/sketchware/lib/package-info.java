@@ -2,15 +2,13 @@
  * Internal infrastructure for editor subsystems.
  *
  * <p>This package holds shared building blocks used <em>inside</em> specific editor features (code
- * editor, syntax highlighter, icon creator), <em>not</em> general-purpose UI controls.
+ * editor and syntax highlighter).
  *
  * <h2>Boundary vs other packages</h2>
  *
  * <ul>
  *   <li>{@code pro.sketchware.lib} (this package) — editor-feature-internal scaffolding. Examples:
- *       {@code code_editor/CodeEditorPreferences}, {@code highlighter/SyntaxScheme}, {@code
- *       iconcreator/PatternBackgroundView}. Classes here are typically referenced only by their
- *       owning feature.
+ *       {@code code_editor/CodeEditorPreferences} and {@code highlighter/SyntaxScheme}.
  *   <li>{@link pro.sketchware.widgets} — general-purpose widgets that can be referenced directly by
  *       FQN tag in {@code res/layout/*.xml} (e.g. {@code CircleImageView}, {@code
  *       EasyDeleteEditText}). Concrete classes intended to be instantiated.
@@ -20,7 +18,6 @@
  *
  * <h2>When to add a class here</h2>
  *
- * If the class only makes sense inside a single editor subsystem and is not consumed via XML layout
- * tags, this package is the right home. Otherwise prefer {@code widgets/} or {@code widgets/base/}.
+ * Keep shared source editor and syntax highlighting helpers here.
  */
 package pro.sketchware.lib;

@@ -3,7 +3,6 @@ package pro.sketchware.activities.editor.manifest;
 import static pro.sketchware.util.GsonUtils.getGson;
 
 import android.annotation.SuppressLint;
-import com.google.gson.JsonSyntaxException;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Menu;
@@ -11,38 +10,32 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
-
-import pro.sketchware.activities.editor.manage.library.LibraryCategoryView;
-import pro.sketchware.activities.editor.manage.library.LibraryItemView;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
-
+import com.google.gson.JsonSyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
-
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.code.SrcCodeEditor;
+import pro.sketchware.activities.editor.manage.library.LibraryCategoryView;
+import pro.sketchware.activities.editor.manage.library.LibraryItemView;
+import pro.sketchware.activities.editor.view.CodeViewerActivity;
 import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.build.ProjectFilePaths;
+import pro.sketchware.core.codegen.AndroidManifestInjector;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.core.build.ProjectFilePaths;
-import pro.sketchware.activities.editor.code.SrcCodeEditor;
-import pro.sketchware.util.Helper;
-import pro.sketchware.core.codegen.AndroidManifestInjector;
-import pro.sketchware.util.LogUtil;
-import pro.sketchware.widgets.CustomAttributeView;
-import pro.sketchware.R;
-import pro.sketchware.activities.editor.view.CodeViewerActivity;
 import pro.sketchware.databinding.AndroidManifestInjectionBinding;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.ViewUtil;
 
 @SuppressLint("SetTextI18n")
 public class AndroidManifestInjection extends BaseAppCompatActivity {
@@ -131,37 +124,73 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         basicCategoryView.setTitle(null);
         options.add(basicCategoryView);
 
-        basicCategoryView.addLibraryItem(createOption(Helper.getResString(R.string.manifest_option_application), Helper.getResString(R.string.manifest_option_application_desc), R.drawable.ic_mtrl_settings_applications, v -> {
-            Intent intent = new Intent();
-            intent.setClass(getApplicationContext(), AndroidManifestInjectionDetails.class);
-            intent.putExtra("sc_id", sc_id);
-            intent.putExtra("file_name", currentActivityName);
-            intent.putExtra("type", "application");
-            startActivity(intent);
-        }), true);
-        basicCategoryView.addLibraryItem(createOption(Helper.getResString(R.string.manifest_option_permissions), Helper.getResString(R.string.manifest_option_permissions_desc), R.drawable.ic_mtrl_shield_check, v -> {
-            Intent intent = new Intent();
-            intent.setClass(getApplicationContext(), AndroidManifestInjectionDetails.class);
-            intent.putExtra("sc_id", sc_id);
-            intent.putExtra("file_name", currentActivityName);
-            intent.putExtra("type", "permission");
-            startActivity(intent);
-        }), true);
-        basicCategoryView.addLibraryItem(createOption(Helper.getResString(R.string.manifest_option_launcher_activity), Helper.getResString(R.string.manifest_option_launcher_activity_desc), R.drawable.ic_mtrl_login, v -> showLauncherActDialog(AndroidManifestInjector.getLauncherActivity(sc_id))), true);
-        basicCategoryView.addLibraryItem(createOption(Helper.getResString(R.string.manifest_option_all_activities), Helper.getResString(R.string.manifest_option_all_activities_desc), R.drawable.ic_mtrl_frame_source, v -> {
-            Intent intent = new Intent();
-            intent.setClass(getApplicationContext(), AndroidManifestInjectionDetails.class);
-            intent.putExtra("sc_id", sc_id);
-            intent.putExtra("file_name", currentActivityName);
-            intent.putExtra("type", "all");
-            startActivity(intent);
-        }), true);
-        basicCategoryView.addLibraryItem(createOption(Helper.getResString(R.string.manifest_option_app_components), Helper.getResString(R.string.manifest_option_app_components_desc), R.drawable.ic_mtrl_component, v -> showAppComponentDialog()), false);
+        basicCategoryView.addLibraryItem(
+                createOption(
+                        Helper.getResString(R.string.manifest_option_application),
+                        Helper.getResString(R.string.manifest_option_application_desc),
+                        R.drawable.ic_mtrl_settings_applications,
+                        v -> {
+                            Intent intent = new Intent();
+                            intent.setClass(
+                                    getApplicationContext(), AndroidManifestInjectionDetails.class);
+                            intent.putExtra("sc_id", sc_id);
+                            intent.putExtra("file_name", currentActivityName);
+                            intent.putExtra("type", "application");
+                            startActivity(intent);
+                        }),
+                true);
+        basicCategoryView.addLibraryItem(
+                createOption(
+                        Helper.getResString(R.string.manifest_option_permissions),
+                        Helper.getResString(R.string.manifest_option_permissions_desc),
+                        R.drawable.ic_mtrl_shield_check,
+                        v -> {
+                            Intent intent = new Intent();
+                            intent.setClass(
+                                    getApplicationContext(), AndroidManifestInjectionDetails.class);
+                            intent.putExtra("sc_id", sc_id);
+                            intent.putExtra("file_name", currentActivityName);
+                            intent.putExtra("type", "permission");
+                            startActivity(intent);
+                        }),
+                true);
+        basicCategoryView.addLibraryItem(
+                createOption(
+                        Helper.getResString(R.string.manifest_option_launcher_activity),
+                        Helper.getResString(R.string.manifest_option_launcher_activity_desc),
+                        R.drawable.ic_mtrl_login,
+                        v ->
+                                showLauncherActDialog(
+                                        AndroidManifestInjector.getLauncherActivity(sc_id))),
+                true);
+        basicCategoryView.addLibraryItem(
+                createOption(
+                        Helper.getResString(R.string.manifest_option_all_activities),
+                        Helper.getResString(R.string.manifest_option_all_activities_desc),
+                        R.drawable.ic_mtrl_frame_source,
+                        v -> {
+                            Intent intent = new Intent();
+                            intent.setClass(
+                                    getApplicationContext(), AndroidManifestInjectionDetails.class);
+                            intent.putExtra("sc_id", sc_id);
+                            intent.putExtra("file_name", currentActivityName);
+                            intent.putExtra("type", "all");
+                            startActivity(intent);
+                        }),
+                true);
+        basicCategoryView.addLibraryItem(
+                createOption(
+                        Helper.getResString(R.string.manifest_option_app_components),
+                        Helper.getResString(R.string.manifest_option_app_components_desc),
+                        R.drawable.ic_mtrl_component,
+                        v -> showAppComponentDialog()),
+                false);
 
         options.forEach(binding.cards::addView);
     }
 
-    private LibraryItemView createOption(String title, String description, int icon, View.OnClickListener onClick) {
+    private LibraryItemView createOption(
+            String title, String description, int icon, View.OnClickListener onClick) {
         var card = new LibraryItemView(this);
         makeup(card, icon, title, description);
         card.setOnClickListener(onClick);
@@ -193,32 +222,54 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         View view = ViewUtil.inflateLayout(this, R.layout.dialog_add_custom_activity);
         TextInputEditText input = view.findViewById(R.id.activity_name_input);
         input.setText(initialName);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setIcon(launcher ? R.drawable.ic_mtrl_lifecycle : R.drawable.ic_mtrl_add)
-                .setTitle(launcher ? R.string.change_launcher_activity_dialog_title : R.string.common_word_add_activtiy)
-                .setView(view)
-                .setPositiveButton(R.string.common_word_save, null)
-                .setNegativeButton(R.string.common_word_cancel, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String name = Helper.getText(input).trim();
-            if (name.isEmpty()) {
-                input.setError(getString(R.string.error_enter_activity_name));
-                return;
-            }
-            if (launcher) {
-                AndroidManifestInjector.setLauncherActivity(sc_id, name);
-            } else {
-                for (HashMap<String, Object> item : activitiesListMap) {
-                    if (name.equals(item.get("act_name"))) {
-                        input.setError(getString(R.string.manifest_activity_exists));
-                        return;
-                    }
-                }
-                if (!addNewActivity(name)) return;
-            }
-            SketchwareUtil.toast(getString(launcher ? R.string.common_word_saved : R.string.toast_new_activity_added));
-            dialog.dismiss();
-        }));
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setIcon(launcher ? R.drawable.ic_mtrl_lifecycle : R.drawable.ic_mtrl_add)
+                        .setTitle(
+                                launcher
+                                        ? R.string.change_launcher_activity_dialog_title
+                                        : R.string.common_word_add_activtiy)
+                        .setView(view)
+                        .setPositiveButton(R.string.common_word_save, null)
+                        .setNegativeButton(R.string.common_word_cancel, null)
+                        .create();
+        dialog.setOnShowListener(
+                ignored ->
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setOnClickListener(
+                                        v -> {
+                                            String name = Helper.getText(input).trim();
+                                            if (name.isEmpty()) {
+                                                input.setError(
+                                                        getString(
+                                                                R.string
+                                                                        .error_enter_activity_name));
+                                                return;
+                                            }
+                                            if (launcher) {
+                                                AndroidManifestInjector.setLauncherActivity(
+                                                        sc_id, name);
+                                            } else {
+                                                for (HashMap<String, Object> item :
+                                                        activitiesListMap) {
+                                                    if (name.equals(item.get("act_name"))) {
+                                                        input.setError(
+                                                                getString(
+                                                                        R.string
+                                                                                .manifest_activity_exists));
+                                                        return;
+                                                    }
+                                                }
+                                                if (!addNewActivity(name)) return;
+                                            }
+                                            SketchwareUtil.toast(
+                                                    getString(
+                                                            launcher
+                                                                    ? R.string.common_word_saved
+                                                                    : R.string
+                                                                            .toast_new_activity_added));
+                                            dialog.dismiss();
+                                        }));
         dialog.show();
     }
 
@@ -240,7 +291,9 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         {
             HashMap<String, Object> _item = new HashMap<>();
             _item.put("name", componentName);
-            _item.put("value", "android:configChanges=\"orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout\"");
+            _item.put(
+                    "value",
+                    "android:configChanges=\"orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout\"");
 
             data.add(_item);
         }
@@ -306,7 +359,9 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
                 if (rawName != null) {
                     String name = rawName.toString();
                     if (!temp.contains(name)) {
-                        if (!"_application_attrs".equals(name) && !"_apply_for_all_activities".equals(name) && !"_application_permissions".equals(name)) {
+                        if (!"_application_attrs".equals(name)
+                                && !"_apply_for_all_activities".equals(name)
+                                && !"_application_permissions".equals(name)) {
                             temp.add(name);
                         }
                     }
@@ -382,7 +437,9 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(Menu.NONE, 1, Menu.NONE, Helper.getResString(R.string.manifest_show_source)).setIcon(getDrawable(R.drawable.ic_mtrl_code)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        menu.add(Menu.NONE, 1, Menu.NONE, Helper.getResString(R.string.manifest_show_source))
+                .setIcon(getDrawable(R.drawable.ic_mtrl_code))
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
     }
 
@@ -398,19 +455,30 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
     private void showQuickManifestSourceDialog() {
         showLoadingDialog();
-        BackgroundTasks.callIoIfAlive(TaskHost.of(this), "AndroidManifestInjection", () ->
-                new ProjectFilePaths(getApplicationContext(), sc_id).getFileSrc(
-                        "AndroidManifest.xml",
-                        ProjectDataManager.getFileManager(sc_id),
-                        ProjectDataManager.getProjectDataManager(sc_id),
-                        ProjectDataManager.getLibraryManager(sc_id)), source -> {
-            dismissLoadingDialog();
-            var intent = new Intent(this, CodeViewerActivity.class);
-            intent.putExtra("code", !source.isEmpty() ? source : Helper.getResString(R.string.manifest_source_generation_failed));
-            intent.putExtra("sc_id", sc_id);
-            intent.putExtra("scheme", CodeViewerActivity.SCHEME_XML);
-            startActivity(intent);
-        }, error -> dismissLoadingDialog());
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(this),
+                "AndroidManifestInjection",
+                () ->
+                        new ProjectFilePaths(getApplicationContext(), sc_id)
+                                .getFileSrc(
+                                        "AndroidManifest.xml",
+                                        ProjectDataManager.getFileManager(sc_id),
+                                        ProjectDataManager.getProjectDataManager(sc_id),
+                                        ProjectDataManager.getLibraryManager(sc_id)),
+                source -> {
+                    dismissLoadingDialog();
+                    var intent = new Intent(this, CodeViewerActivity.class);
+                    intent.putExtra(
+                            "code",
+                            !source.isEmpty()
+                                    ? source
+                                    : Helper.getResString(
+                                            R.string.manifest_source_generation_failed));
+                    intent.putExtra("sc_id", sc_id);
+                    intent.putExtra("scheme", CodeViewerActivity.SCHEME_XML);
+                    startActivity(intent);
+                },
+                error -> dismissLoadingDialog());
     }
 
     private void makeup(LibraryItemView parent, int icon, String title, String description) {
@@ -447,31 +515,47 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
             CustomAttributeView attributeView = new CustomAttributeView(parent.getContext());
 
             attributeView.getImageView().setVisibility(View.GONE);
-            attributeView.getTextView().setText((String) activitiesListMap.get(position).get("act_name"));
-            attributeView.setOnClickListener(v -> {
-                Intent intent = new Intent();
-                intent.setClass(getApplicationContext(), AndroidManifestInjectionDetails.class);
-                intent.putExtra("sc_id", sc_id);
-                intent.putExtra("file_name", (String) _data.get(position).get("act_name"));
-                intent.putExtra("type", "activity");
-                startActivity(intent);
-            });
-            attributeView.setOnLongClickListener(v -> {
-                {
-                    MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(AndroidManifestInjection.this);
-                    dialog.setIcon(R.drawable.icon_delete);
-                    dialog.setTitle(Helper.getResString(R.string.delete_custom_activity_dialog_title));
-                    dialog.setMessage(Helper.getResString(R.string.delete_custom_activity_dialog_message).replace("%1$s", (String) _data.get(position).get("act_name")));
-
-                    dialog.setPositiveButton(Helper.getResString(R.string.common_word_delete), (v1, which) -> {
-                        deleteActivity(position);
-                        v1.dismiss();
+            attributeView
+                    .getTextView()
+                    .setText((String) activitiesListMap.get(position).get("act_name"));
+            attributeView.setOnClickListener(
+                    v -> {
+                        Intent intent = new Intent();
+                        intent.setClass(
+                                getApplicationContext(), AndroidManifestInjectionDetails.class);
+                        intent.putExtra("sc_id", sc_id);
+                        intent.putExtra("file_name", (String) _data.get(position).get("act_name"));
+                        intent.putExtra("type", "activity");
+                        startActivity(intent);
                     });
-                    dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-                    dialog.show();
-                }
-                return true;
-            });
+            attributeView.setOnLongClickListener(
+                    v -> {
+                        {
+                            MaterialAlertDialogBuilder dialog =
+                                    new MaterialAlertDialogBuilder(AndroidManifestInjection.this);
+                            dialog.setIcon(R.drawable.icon_delete);
+                            dialog.setTitle(
+                                    Helper.getResString(
+                                            R.string.delete_custom_activity_dialog_title));
+                            dialog.setMessage(
+                                    Helper.getResString(
+                                                    R.string.delete_custom_activity_dialog_message)
+                                            .replace(
+                                                    "%1$s",
+                                                    (String) _data.get(position).get("act_name")));
+
+                            dialog.setPositiveButton(
+                                    Helper.getResString(R.string.common_word_delete),
+                                    (v1, which) -> {
+                                        deleteActivity(position);
+                                        v1.dismiss();
+                                    });
+                            dialog.setNegativeButton(
+                                    Helper.getResString(R.string.common_word_cancel), null);
+                            dialog.show();
+                        }
+                        return true;
+                    });
 
             return attributeView;
         }

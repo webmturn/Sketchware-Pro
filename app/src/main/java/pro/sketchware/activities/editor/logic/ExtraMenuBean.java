@@ -1,7 +1,5 @@
 package pro.sketchware.activities.editor.logic;
 
-import pro.sketchware.core.settings.ApplicationSettings;
-
 import static android.text.TextUtils.isEmpty;
 import static pro.sketchware.util.SketchwareUtil.dpToPx;
 
@@ -14,40 +12,37 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.TextView;
-
-import pro.sketchware.beans.AdTestDeviceBean;
-import pro.sketchware.beans.AdUnitBean;
-import pro.sketchware.beans.ComponentBean;
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.activities.editor.LogicEditorActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
-
+import dev.pranav.filepicker.FilePickerCallback;
+import dev.pranav.filepicker.FilePickerDialogFragment;
+import dev.pranav.filepicker.FilePickerOptions;
+import dev.pranav.filepicker.SelectionMode;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import pro.sketchware.core.block.view.FieldBlockView;
-import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.ViewUtil;
-import dev.pranav.filepicker.FilePickerCallback;
-import dev.pranav.filepicker.FilePickerDialogFragment;
-import dev.pranav.filepicker.FilePickerOptions;
-import dev.pranav.filepicker.SelectionMode;
-import pro.sketchware.util.Helper;
-import pro.sketchware.dialogs.AsdDialog;
 import pro.sketchware.R;
-import pro.sketchware.core.resources.StringResourceResolver;
-import pro.sketchware.util.BaseTextWatcher;
-import pro.sketchware.lib.highlighter.SimpleHighlighter;
+import pro.sketchware.activities.editor.LogicEditorActivity;
+import pro.sketchware.beans.AdTestDeviceBean;
+import pro.sketchware.beans.AdUnitBean;
+import pro.sketchware.beans.ComponentBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.core.block.view.FieldBlockView;
+import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.FileResConfig;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.resources.StringResourceResolver;
+import pro.sketchware.core.settings.ApplicationSettings;
+import pro.sketchware.lib.highlighter.SimpleHighlighter;
+import pro.sketchware.util.BaseTextWatcher;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.ViewUtil;
 
 public class ExtraMenuBean {
 
@@ -62,11 +57,71 @@ public class ExtraMenuBean {
     public static final int LIST_TYPE_MAP = 3;
     public static final int LIST_TYPE_STRING = 2;
 
-    public static final String[] adSize = {"AUTO_HEIGHT", "BANNER", "FLUID", "FULL_BANNER", "FULL_WIDTH", "INVALID", "LARGE_BANNER", "LEADERBOARD", "MEDIUM_RECTANGLE", "SEARCH", "SMART_BANNER", "WIDE_SKYSCRAPER"};
-    public static final String[] intentKey = {"EXTRA_ALLOW_MULTIPLE", "EXTRA_EMAIL", "EXTRA_INDEX", "EXTRA_INTENT", "EXTRA_PHONE_NUMBER", "EXTRA_STREAM", "EXTRA_SUBJECT", "EXTRA_TEXT", "EXTRA_TITLE"};
-    public static final String[] pixelFormat = {"OPAQUE", "RGBA_1010102", "RGBA_8888", "RGBA_F16", "RGBX_8888", "RGB_565", "RGB_888", "TRANSLUCENT", "TRANSPARENT", "UNKNOWN"};
-    public static final String[] patternFlags = {"CANON_EQ", "CASE_INSENSITIVE", "COMMENTS", "DOTALL", "LITERAL", "MULTILINE", "UNICODE_CASE", "UNIX_LINES"};
-    public static final String[] permission = {"CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "RECORD_AUDIO", "READ_CONTACTS", "WRITE_CONTACTS", "READ_SMS", "SEND_SMS", "READ_PHONE_STATE", "CALL_PHONE", "READ_CALENDAR", "WRITE_CALENDAR", "BLUETOOTH", "BLUETOOTH_ADMIN"};
+    public static final String[] adSize = {
+        "AUTO_HEIGHT",
+        "BANNER",
+        "FLUID",
+        "FULL_BANNER",
+        "FULL_WIDTH",
+        "INVALID",
+        "LARGE_BANNER",
+        "LEADERBOARD",
+        "MEDIUM_RECTANGLE",
+        "SEARCH",
+        "SMART_BANNER",
+        "WIDE_SKYSCRAPER"
+    };
+    public static final String[] intentKey = {
+        "EXTRA_ALLOW_MULTIPLE",
+        "EXTRA_EMAIL",
+        "EXTRA_INDEX",
+        "EXTRA_INTENT",
+        "EXTRA_PHONE_NUMBER",
+        "EXTRA_STREAM",
+        "EXTRA_SUBJECT",
+        "EXTRA_TEXT",
+        "EXTRA_TITLE"
+    };
+    public static final String[] pixelFormat = {
+        "OPAQUE",
+        "RGBA_1010102",
+        "RGBA_8888",
+        "RGBA_F16",
+        "RGBX_8888",
+        "RGB_565",
+        "RGB_888",
+        "TRANSLUCENT",
+        "TRANSPARENT",
+        "UNKNOWN"
+    };
+    public static final String[] patternFlags = {
+        "CANON_EQ",
+        "CASE_INSENSITIVE",
+        "COMMENTS",
+        "DOTALL",
+        "LITERAL",
+        "MULTILINE",
+        "UNICODE_CASE",
+        "UNIX_LINES"
+    };
+    public static final String[] permission = {
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "RECORD_AUDIO",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
+        "READ_SMS",
+        "SEND_SMS",
+        "READ_PHONE_STATE",
+        "CALL_PHONE",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN"
+    };
 
     private final DefaultExtraMenuBean defaultExtraMenu;
     private final FileResConfig frc;
@@ -92,23 +147,24 @@ public class ExtraMenuBean {
         EditText searchInput = view.findViewById(R.id.searchInput);
         TextInputLayout textInputLayout = view.findViewById(R.id.searchInputLayout);
         textInputLayout.setVisibility(View.VISIBLE);
-        searchInput.addTextChangedListener(new BaseTextWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                String filterText = s.toString().toLowerCase();
-                for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                    View childView = viewGroup.getChildAt(i);
-                    if (childView instanceof TextView textView) {
-                        String itemText = Helper.getText(textView).toLowerCase();
-                        if (itemText.contains(filterText)) {
-                            textView.setVisibility(View.VISIBLE);
-                        } else {
-                            textView.setVisibility(View.GONE);
+        searchInput.addTextChangedListener(
+                new BaseTextWatcher() {
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        String filterText = s.toString().toLowerCase();
+                        for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                            View childView = viewGroup.getChildAt(i);
+                            if (childView instanceof TextView textView) {
+                                String itemText = Helper.getText(textView).toLowerCase();
+                                if (itemText.contains(filterText)) {
+                                    textView.setVisibility(View.VISIBLE);
+                                } else {
+                                    textView.setVisibility(View.GONE);
+                                }
+                            }
                         }
                     }
-                }
-            }
-        });
+                });
     }
 
     private void codeMenu(FieldBlockView menu) {
@@ -239,7 +295,8 @@ public class ExtraMenuBean {
     private void defaultMenus(FieldBlockView menu) {
         String menuName = menu.getMenuName();
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        View rootView = ViewUtil.inflateLayout(logicEditor, R.layout.property_popup_selector_single);
+        View rootView =
+                ViewUtil.inflateLayout(logicEditor, R.layout.property_popup_selector_single);
         ViewGroup viewGroup = rootView.findViewById(R.id.rg_content);
         ArrayList<String> menus = new ArrayList<>();
         String title;
@@ -298,12 +355,16 @@ public class ExtraMenuBean {
                 break;
 
             case "intentAction":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_intent_action);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_intent_action);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.INTENT_ACTIONS));
                 break;
 
             case "intentFlags":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_intent_flags);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_intent_flags);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.INTENT_FLAGS));
                 break;
 
@@ -313,7 +374,9 @@ public class ExtraMenuBean {
                 break;
 
             case "calendarField":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_calendar_field);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_calendar_field);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.CALENDAR_FIELDS));
                 break;
 
@@ -333,12 +396,17 @@ public class ExtraMenuBean {
                 break;
 
             case "firebaseauth":
-                title = Helper.getResString(R.string.logic_editor_component_firebaseauth_title_select_firebase_auth);
+                title =
+                        Helper.getResString(
+                                R.string
+                                        .logic_editor_component_firebaseauth_title_select_firebase_auth);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH);
                 break;
 
             case "firebasestorage":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_firebasestorage);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_firebasestorage);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FIREBASE_STORAGE);
                 break;
 
@@ -348,7 +416,9 @@ public class ExtraMenuBean {
                 break;
 
             case "mediaplayer":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_mediaplayer);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_mediaplayer);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_MEDIAPLAYER);
                 break;
 
@@ -358,17 +428,23 @@ public class ExtraMenuBean {
                 break;
 
             case "objectanimator":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_objectanimator);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_objectanimator);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_OBJECTANIMATOR);
                 break;
 
             case "aniRepeatMode":
-                title = Helper.getResString(R.string.logic_editor_title_select_animator_repeat_mode);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_animator_repeat_mode);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.REPEAT_MODES));
                 break;
 
             case "aniInterpolator":
-                title = Helper.getResString(R.string.logic_editor_title_select_animator_interpolator);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_animator_interpolator);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.INTERPOLATOR_TYPES));
                 break;
 
@@ -383,7 +459,9 @@ public class ExtraMenuBean {
                 break;
 
             case "animatorproperty":
-                title = Helper.getResString(R.string.logic_editor_title_select_animator_target_property);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_animator_target_property);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.ANIMATION_PROPERTIES));
                 break;
 
@@ -393,7 +471,9 @@ public class ExtraMenuBean {
                 break;
 
             case "interstitialad":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_interstitialad);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_interstitialad);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_INTERSTITIAL_AD);
                 break;
 
@@ -403,7 +483,9 @@ public class ExtraMenuBean {
                 break;
 
             case "filepicker":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_filepicker);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_filepicker);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FILE_PICKER);
                 break;
 
@@ -413,7 +495,9 @@ public class ExtraMenuBean {
                 break;
 
             case "requestnetwork":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_request_network);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_request_network);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_REQUEST_NETWORK);
                 break;
 
@@ -423,27 +507,37 @@ public class ExtraMenuBean {
                 break;
 
             case "requestType":
-                title = Helper.getResString(R.string.logic_editor_title_request_network_request_type);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_request_network_request_type);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.REQUEST_TYPES));
                 break;
 
             case "texttospeech":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_text_to_speech);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_text_to_speech);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_TEXT_TO_SPEECH);
                 break;
 
             case "speechtotext":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_speech_to_text);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_speech_to_text);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_SPEECH_TO_TEXT);
                 break;
 
             case "bluetoothconnect":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_bluetooth_connect);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_bluetooth_connect);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_BLUETOOTH_CONNECT);
                 break;
 
             case "locationmanager":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_location_manager);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_location_manager);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_LOCATION_MANAGER);
                 break;
 
@@ -493,27 +587,37 @@ public class ExtraMenuBean {
                 break;
 
             case "fragmentAdapter":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_fragment_adapter);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_fragment_adapter);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FRAGMENT_ADAPTER);
                 break;
 
             case "phoneauth":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_firebase_phone);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_firebase_phone);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_PHONE);
                 break;
 
             case "cloudmessage":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_cloud_message);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_cloud_message);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE);
                 break;
 
             case "googlelogin":
-                title = Helper.getResString(R.string.logic_editor_title_select_component_firebase_google);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_select_component_firebase_google);
                 menus = getComponentMenus(ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_GOOGLE_LOGIN);
                 break;
 
             case "providerType":
-                title = Helper.getResString(R.string.logic_editor_title_location_manager_provider_type);
+                title =
+                        Helper.getResString(
+                                R.string.logic_editor_title_location_manager_provider_type);
                 menus = new ArrayList<>(Arrays.asList(BlockConstants.LOCATION_PROVIDERS));
                 break;
 
@@ -544,7 +648,8 @@ public class ExtraMenuBean {
             case "activity":
                 ArrayList<String> activityMenu = new ArrayList<>();
                 title = Helper.getResString(R.string.logic_editor_title_select_activity);
-                for (ProjectFileBean projectFileBean : ProjectDataManager.getFileManager(sc_id).getActivities()) {
+                for (ProjectFileBean projectFileBean :
+                        ProjectDataManager.getFileManager(sc_id).getActivities()) {
                     activityMenu.add(projectFileBean.getActivityName());
                 }
                 for (String activity : activityMenu) {
@@ -573,7 +678,8 @@ public class ExtraMenuBean {
 
             case "customViews":
                 title = Helper.getResString(R.string.logic_editor_title_select_custom_view);
-                for (ProjectFileBean projectFileBean : ProjectDataManager.getFileManager(sc_id).getCustomViews()) {
+                for (ProjectFileBean projectFileBean :
+                        ProjectDataManager.getFileManager(sc_id).getCustomViews()) {
                     menus.add(projectFileBean.fileName);
                 }
                 break;
@@ -595,10 +701,12 @@ public class ExtraMenuBean {
             case "ResString":
                 title = Helper.getResString(R.string.logic_editor_title_select_res_string);
 
-                String filePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, "strings.xml");
+                String filePath =
+                        SketchwarePaths.getProjectResourceValuesFilePath(sc_id, "strings.xml");
                 ArrayList<HashMap<String, Object>> StringsListMap = new ArrayList<>();
                 StringResourceResolver stringResourceResolver = new StringResourceResolver();
-                stringResourceResolver.convertXmlStringsToListMap(FileUtil.readFileIfExist(filePath), StringsListMap);
+                stringResourceResolver.convertXmlStringsToListMap(
+                        FileUtil.readFileIfExist(filePath), StringsListMap);
 
                 if (!stringResourceResolver.isXmlStringsExist(StringsListMap, "app_name")) {
                     menus.add("R.string.app_name");
@@ -631,7 +739,8 @@ public class ExtraMenuBean {
             case "TestDevice":
                 dialog.setIcon(R.drawable.ic_test_device_48dp);
                 title = Helper.getResString(R.string.logic_editor_title_select_test_device);
-                for (AdTestDeviceBean testDevice : ProjectDataManager.getLibraryManager(sc_id).admob.testDevices) {
+                for (AdTestDeviceBean testDevice :
+                        ProjectDataManager.getLibraryManager(sc_id).admob.testDevices) {
                     menus.add(testDevice.deviceId);
                 }
                 break;
@@ -663,7 +772,8 @@ public class ExtraMenuBean {
 
             case "Variable":
                 title = Helper.getResString(R.string.logic_editor_title_select_variable);
-                for (Pair<Integer, String> integerStringPair : projectDataManager.getVariables(javaName)) {
+                for (Pair<Integer, String> integerStringPair :
+                        projectDataManager.getVariables(javaName)) {
                     String variable = integerStringPair.second;
                     String variableName = CustomVariableUtil.getVariableName(variable);
                     menus.add(variableName != null ? variableName : variable);
@@ -679,13 +789,17 @@ public class ExtraMenuBean {
 
             case "CustomVar":
                 title = Helper.getResString(R.string.logic_editor_title_select_custom_variable);
-                for (String s : projectDataManager.getVariableNamesByType(javaName, VARIABLE_TYPE_CUSTOM_LEGACY)) {
+                for (String s :
+                        projectDataManager.getVariableNamesByType(
+                                javaName, VARIABLE_TYPE_CUSTOM_LEGACY)) {
                     Matcher matcher = Pattern.compile("^(\\w+)[\\s]+(\\w+)").matcher(s);
                     while (matcher.find()) {
                         menus.add(matcher.group(2));
                     }
                 }
-                for (String variable : projectDataManager.getVariableNamesByType(javaName, VARIABLE_TYPE_CUSTOM_DECLARATION)) {
+                for (String variable :
+                        projectDataManager.getVariableNamesByType(
+                                javaName, VARIABLE_TYPE_CUSTOM_DECLARATION)) {
                     String variableName = CustomVariableUtil.getVariableName(variable);
                     menus.add(variableName != null ? variableName : variable);
                 }
@@ -712,25 +826,29 @@ public class ExtraMenuBean {
 
         dialog.setTitle(title);
         dialog.setView(rootView);
-        dialog.setPositiveButton(R.string.common_word_select, (v, which) -> {
-            for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                if (viewGroup.getChildAt(i) instanceof RadioButton rb) {
-                    if (rb.isChecked()) {
-                        logicEditor.setFieldValue(menu, Helper.getText(rb));
+        dialog.setPositiveButton(
+                R.string.common_word_select,
+                (v, which) -> {
+                    for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                        if (viewGroup.getChildAt(i) instanceof RadioButton rb) {
+                            if (rb.isChecked()) {
+                                logicEditor.setFieldValue(menu, Helper.getText(rb));
+                            }
+                        }
                     }
-                }
-            }
-            v.dismiss();
-        });
+                    v.dismiss();
+                });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
-        dialog.setNeutralButton(R.string.common_word_code_editor, (v, which) -> {
-            AsdDialog editor = new AsdDialog(logicEditor);
-            editor.setContent(menu.getArgValue().toString());
-            editor.show();
-            editor.setOnSaveClickListener(logicEditor, false, menu, editor);
-            editor.setOnCancelClickListener(editor);
-            v.dismiss();
-        });
+        dialog.setNeutralButton(
+                R.string.common_word_code_editor,
+                (v, which) -> {
+                    AsdDialog editor = new AsdDialog(logicEditor);
+                    editor.setContent(menu.getArgValue().toString());
+                    editor.show();
+                    editor.setOnSaveClickListener(logicEditor, false, menu, editor);
+                    editor.setOnCancelClickListener(editor);
+                    v.dismiss();
+                });
         dialog.show();
     }
 
@@ -762,23 +880,27 @@ public class ExtraMenuBean {
         edittext.setText(ss.getArgValue().toString());
         dialog.setView(root);
 
-        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
-            String content = Helper.getText(edittext);
-            if (!content.isEmpty() && content.charAt(0) == '@') {
-                content = " " + content;
-            }
-            logicEditor.setFieldValue(ss, content);
-            v.dismiss();
-        });
+        dialog.setPositiveButton(
+                R.string.common_word_save,
+                (v, which) -> {
+                    String content = Helper.getText(edittext);
+                    if (!content.isEmpty() && content.charAt(0) == '@') {
+                        content = " " + content;
+                    }
+                    logicEditor.setFieldValue(ss, content);
+                    v.dismiss();
+                });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
-        dialog.setNeutralButton(R.string.common_word_code_editor, (v, which) -> {
-            AsdDialog asdDialog = new AsdDialog(logicEditor);
-            asdDialog.setContent(Helper.getText(edittext));
-            asdDialog.show();
-            asdDialog.setOnSaveClickListener(logicEditor, false, ss, asdDialog);
-            asdDialog.setOnCancelClickListener(asdDialog);
-            v.dismiss();
-        });
+        dialog.setNeutralButton(
+                R.string.common_word_code_editor,
+                (v, which) -> {
+                    AsdDialog asdDialog = new AsdDialog(logicEditor);
+                    asdDialog.setContent(Helper.getText(edittext));
+                    asdDialog.show();
+                    asdDialog.setOnSaveClickListener(logicEditor, false, ss, asdDialog);
+                    asdDialog.setOnCancelClickListener(asdDialog);
+                    v.dismiss();
+                });
         dialog.show();
     }
 
@@ -800,13 +922,14 @@ public class ExtraMenuBean {
         String[] pathSegments = path.split("/");
         String splitter = pathSegments[pathSegments.length - 1];
         mOptions.setInitialDirectory(path);
-        FilePickerCallback callback = new FilePickerCallback() {
-            @Override
-            public void onFileSelected(File file) {
-                String[] parts = file.getAbsolutePath().split(splitter, 2);
-                logicEditor.setFieldValue(ss, parts.length > 1 ? parts[1] : "");
-            }
-        };
+        FilePickerCallback callback =
+                new FilePickerCallback() {
+                    @Override
+                    public void onFileSelected(File file) {
+                        String[] parts = file.getAbsolutePath().split(splitter, 2);
+                        logicEditor.setFieldValue(ss, parts.length > 1 ? parts[1] : "");
+                    }
+                };
         FilePickerDialogFragment fpd = new FilePickerDialogFragment(mOptions, callback);
         fpd.show(logicEditor.getSupportFragmentManager(), "filePicker");
     }
