@@ -1,20 +1,17 @@
 package pro.sketchware.activities.main.fragments.projects
 
-import pro.sketchware.R
-import android.annotation.SuppressLint
+import android.content.ContentResolver
 import android.content.Context
-import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedInputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.io.InputStream
+import pro.sketchware.R
 
 class SingleCopyTask(private val context: Context, private val callback: CallBackTask) {
 
@@ -34,75 +31,71 @@ class SingleCopyTask(private val context: Context, private val callback: CallBac
         }
     }
 
-    @SuppressLint("Range")
     private fun copyFileInBackground(uri: Uri): Triple<String, Boolean, String> {
-        var pathPlusName = ""
-        var errorReason = ""
-        var success = false
-
+        var pendingFile: File? = null
         try {
-            val folder = context.cacheDir
-            val returnCursor: Cursor? = context.contentResolver.query(uri, null, null, null, null)
-            val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-            val size = returnCursor?.use {
-                if (it.moveToFirst()) {
-                    when (uri.scheme) {
-                        "content" -> it.getLong(it.getColumnIndex(OpenableColumns.SIZE)).toInt()
-                        "file" -> File(uri.path!!).length().toInt()
-                        else -> -1
-                    }
-                } else -1
-            } ?: -1
+            val (displayName, size) = readMetadata(uri)
+            val fileName = (displayName ?: uri.lastPathSegment)
+                ?.substringAfterLast('/')
+                ?.takeUnless { it.isBlank() || it == "." || it == ".." || '\u0000' in it }
+                ?: "backup.swb"
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException(context.getString(R.string.copy_open_stream_failed))
+            val file = input.buffered().use { source ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var count = source.read(buffer)
+                if (count == -1) throw IOException(context.getString(R.string.copy_empty_file))
 
-            if (size == 0) throw IOException(context.getString(R.string.copy_empty_file))
-
-            pathPlusName = "${folder}/${getFileName(uri)}"
-            val file = File(pathPlusName)
-
-            val input = inputStream ?: throw IOException(context.getString(R.string.copy_open_stream_failed))
-            input.use {
-                BufferedInputStream(it).use { bis ->
-                    FileOutputStream(file).use { fos ->
-                        val data = ByteArray(1024)
-                        var total: Long = 0
-                        var count: Int
-                        while (bis.read(data).also { count = it } != -1) {
-                            total += count
-                            if (size != -1) {
-                                callback.onCopyProgressUpdate((total * 100 / size).toInt())
-                            }
-                            fos.write(data, 0, count)
+                // Keep the display name for the restore dialog and isolate imports with the same name.
+                val folder = Files.createTempDirectory(context.cacheDir.toPath(), "backup-import-")
+                val destination = folder.resolve(fileName).toFile()
+                pendingFile = destination
+                destination.outputStream().use { output ->
+                    var copied = 0L
+                    var lastProgress = -1
+                    while (count != -1) {
+                        output.write(buffer, 0, count)
+                        copied += count
+                        if (size != null && size > 0) {
+                            val progress = (copied * 100.0 / size).toInt().coerceAtMost(100)
+                            if (progress != lastProgress) callback.onCopyProgressUpdate(progress)
+                            lastProgress = progress
                         }
-                        fos.flush()
+                        count = source.read(buffer)
                     }
                 }
+                destination
             }
-            success = true
-        } catch (e: IOException) {
-            errorReason = e.message ?: context.getString(R.string.copy_unknown_error)
+            pendingFile = null
+            return Triple(file.absolutePath, true, "")
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            return Triple("", false, error.message ?: context.getString(R.string.copy_unknown_error))
+        } finally {
+            pendingFile?.let {
+                it.delete()
+                it.parentFile?.delete()
+            }
         }
-
-        return Triple(pathPlusName, success, errorReason)
     }
 
-    @SuppressLint("Range")
-    private fun getFileName(uri: Uri): String {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            val cursor = context.contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    result = it.getString(it.getColumnIndex(OpenableColumns.DISPLAY_NAME))
-                }
-            }
+    private fun readMetadata(uri: Uri): Pair<String?, Long?> {
+        if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            return null to uri.path?.let { File(it).length() }
         }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/') ?: -1
-            if (cut != -1) {
-                result = result?.substring(cut + 1)
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null to null
+
+        return context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            val name = if (nameIndex >= 0) cursor.getString(nameIndex) else null
+            val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                cursor.getLong(sizeIndex)
+            } else {
+                null
             }
-        }
-        return result ?: "unknown"
+            name to size
+        } ?: (null to null)
     }
 }
