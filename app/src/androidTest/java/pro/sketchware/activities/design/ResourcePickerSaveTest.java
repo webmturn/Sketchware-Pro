@@ -1,6 +1,7 @@
 package pro.sketchware.activities.design;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.waitUntil;
@@ -10,6 +11,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import androidx.core.content.FileProvider;
@@ -67,14 +69,71 @@ public class ResourcePickerSaveTest {
             scenario.onActivity(activity -> activity.dialogOkButton.performClick());
             var result = scenario.getResult();
             assertEquals(Activity.RESULT_OK, result.getResultCode());
-            ProjectResourceBean resource =
-                    result.getResultData().getParcelableExtra("resource_bean");
-            assertNotNull(resource);
+            ProjectResourceBean resource = readResource(result.getResultData(), "resource_bean");
             projectCopy = new File(resource.resFullName);
             assertEquals("jetbrainsmono_regular", resource.resName);
         } finally {
             if (projectCopy != null) Files.deleteIfExists(projectCopy.toPath());
         }
+    }
+
+    @Test(timeout = 30000)
+    public void replacingAFontDiscardsThePreviousSelectionWhileCopying() throws Exception {
+        File firstFont = directory.newFile("first_font.ttf");
+        try (var asset = context.getAssets().open("fonts/jetbrainsmono-regular.ttf")) {
+            Files.copy(asset, firstFont.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        File missingFont = new File(directory.getRoot(), "missing_font.ttf");
+        File nextFont = new File(directory.getRoot(), "next_font.ttf");
+        Files.copy(firstFont.toPath(), nextFont.toPath());
+        File projectCopy = null;
+        Intent intent =
+                new Intent(context, AddFontActivity.class)
+                        .putStringArrayListExtra("font_names", new ArrayList<>());
+        try (var scenario = ActivityScenario.<AddFontActivity>launchActivityForResult(intent)) {
+            scenario.onActivity(activity -> openPickedFile(activity, "loadFont", firstFont));
+            awaitFontCopy(scenario);
+            scenario.onActivity(
+                    activity -> {
+                        EditText input = activity.findViewById(R.id.ed_input);
+                        assertEquals("first_font", input.getText().toString());
+                        openPickedFile(activity, "loadFont", missingFont);
+                        assertFalse(activity.dialogOkButton.isEnabled());
+                        assertEquals(
+                                View.GONE,
+                                activity.findViewById(R.id.font_preview_view).getVisibility());
+                    });
+            awaitFontCopy(scenario);
+            scenario.onActivity(
+                    activity -> {
+                        activity.dialogOkButton.performClick();
+                        assertFalse(
+                                "The previous font must no longer be saved",
+                                activity.isFinishing());
+                        openPickedFile(activity, "loadFont", missingFont);
+                        openPickedFile(activity, "loadFont", nextFont);
+                    });
+            awaitFontCopy(scenario);
+            scenario.onActivity(activity -> activity.dialogOkButton.performClick());
+            var result = scenario.getResult();
+            assertEquals(Activity.RESULT_OK, result.getResultCode());
+            ProjectResourceBean resource = readResource(result.getResultData(), "resource_bean");
+            projectCopy = new File(resource.resFullName);
+            assertEquals("next_font", resource.resName);
+            assertTrue(projectCopy.isFile());
+        } finally {
+            if (projectCopy != null) Files.deleteIfExists(projectCopy.toPath());
+        }
+    }
+
+    private static void awaitFontCopy(ActivityScenario<AddFontActivity> scenario) throws Exception {
+        waitUntil(
+                () -> {
+                    boolean[] enabled = {false};
+                    scenario.onActivity(
+                            activity -> enabled[0] = activity.dialogOkButton.isEnabled());
+                    return enabled[0];
+                });
     }
 
     @Test(timeout = 30000)
@@ -106,9 +165,7 @@ public class ResourcePickerSaveTest {
                     });
             var result = scenario.getResult();
             assertEquals(Activity.RESULT_OK, result.getResultCode());
-            ProjectResourceBean sound =
-                    result.getResultData().getParcelableExtra("project_resource");
-            assertNotNull(sound);
+            ProjectResourceBean sound = readResource(result.getResultData(), "project_resource");
             projectCopy = new File(sound.resFullName);
             assertEquals(name, sound.resName);
             assertTrue(projectCopy.isFile());
@@ -120,6 +177,14 @@ public class ResourcePickerSaveTest {
                     });
             if (projectCopy != null) Files.deleteIfExists(projectCopy.toPath());
         }
+    }
+
+    private static ProjectResourceBean readResource(Intent result, String key) {
+        assertNotNull(result);
+        result.setExtrasClassLoader(ProjectResourceBean.class.getClassLoader());
+        ProjectResourceBean resource = result.getParcelableExtra(key);
+        assertNotNull(resource);
+        return resource;
     }
 
     private void openPickedFile(Activity activity, String loaderName, File file) {
