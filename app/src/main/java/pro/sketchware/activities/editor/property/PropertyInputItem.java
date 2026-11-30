@@ -34,6 +34,8 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
 import java.io.IOException;
 import java.io.StringReader;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -158,7 +160,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
     private float safeParseFloat(String val, float defaultValue) {
         if (val == null || val.isEmpty()) return defaultValue;
         try {
-            return Float.parseFloat(val);
+            float parsed = Float.parseFloat(val);
+            return Float.isFinite(parsed) ? parsed : defaultValue;
         } catch (NumberFormatException e) {
             return defaultValue;
         }
@@ -278,9 +281,14 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         float validCurrentValue = Math.max(minValue, Math.min(maxValue, currentValue));
         SliderAnimation valueAnimation = new SliderAnimation();
 
-        binding.slider.setValueFrom(minValue);
-        binding.slider.setValueTo(maxValue);
+        BigDecimal step = new BigDecimal(Float.toString(stepSize));
+        float sliderMin = roundToStep(minValue, step, RoundingMode.FLOOR);
+        float sliderMax = roundToStep(maxValue, step, RoundingMode.CEILING);
+        boolean hasSliderRange = sliderMax > sliderMin;
+        binding.slider.setValueFrom(sliderMin);
+        binding.slider.setValueTo(hasSliderRange ? sliderMax : sliderMin + stepSize);
         binding.slider.setStepSize(stepSize);
+        binding.slider.setEnabled(hasSliderRange);
 
         boolean isCenteredProperty =
                 key.equals("property_translation_x")
@@ -291,7 +299,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
             binding.slider.setCentered(true);
         }
 
-        binding.slider.setValue(minValue);
+        binding.slider.setValue(sliderMin);
 
         binding.edInput.setText(
                 isInteger
@@ -344,6 +352,7 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                         if (!valueAnimation.applyingValue) valueAnimation.cancel();
                         try {
                             float inputValue = Float.parseFloat(s.toString());
+                            if (!Float.isFinite(inputValue)) throw new NumberFormatException();
                             boolean isUnlimited =
                                     key.equals("property_translation_x")
                                             || key.equals("property_translation_y")
@@ -364,7 +373,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
 
                                 if (inputValue >= minLimit) {
                                     if (inputValue >= minValue && inputValue <= maxValue) {
-                                        binding.slider.setValue(inputValue);
+                                        binding.slider.setValue(
+                                                snapToStep(binding.slider, inputValue, step));
                                     }
                                     binding.tiInput.setError(null);
                                 } else {
@@ -380,7 +390,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                             } else if (key.equals("property_progress") && bean != null) {
                                 float maxLimit = bean.max;
                                 if (inputValue >= 0 && inputValue <= maxLimit) {
-                                    binding.slider.setValue(inputValue);
+                                    binding.slider.setValue(
+                                            snapToStep(binding.slider, inputValue, step));
                                     binding.tiInput.setError(null);
                                 } else {
                                     binding.tiInput.setError(
@@ -390,16 +401,17 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                                                     maxLimit));
                                 }
                             } else {
-                                if (inputValue >= minValue && inputValue <= maxValue) {
-                                    binding.slider.setValue(inputValue);
+                                if (inputValue >= sliderMin && inputValue <= sliderMax) {
+                                    binding.slider.setValue(
+                                            snapToStep(binding.slider, inputValue, step));
                                     binding.tiInput.setError(null);
                                 } else {
                                     binding.tiInput.setError(
                                             String.format(
                                                     Helper.getResString(
                                                             R.string.property_range_decimal),
-                                                    minValue,
-                                                    maxValue));
+                                                    sliderMin,
+                                                    sliderMax));
                                 }
                             }
                         } catch (NumberFormatException e) {
@@ -413,12 +425,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         dialog.setPositiveButton(
                 Helper.getResString(R.string.common_word_save),
                 (v, which) -> {
-                    float finalValue;
-                    try {
-                        finalValue = Float.parseFloat(binding.edInput.getText().toString());
-                    } catch (NumberFormatException e) {
-                        finalValue = validCurrentValue;
-                    }
+                    float finalValue =
+                            safeParseFloat(binding.edInput.getText().toString(), validCurrentValue);
 
                     if (binding.sliderSection.getVisibility() == View.VISIBLE) {
                         setValue(
@@ -467,11 +475,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                     sliderAnimator.addUpdateListener(
                             animation -> {
                                 float animatedValue = (float) animation.getAnimatedValue();
-                                float validAnimatedValue =
-                                        Math.round(animatedValue / stepSize) * stepSize;
-                                validAnimatedValue =
-                                        Math.max(minValue, Math.min(maxValue, validAnimatedValue));
-                                final float displayedValue = validAnimatedValue;
+                                float displayedValue =
+                                        snapToStep(binding.slider, animatedValue, step);
                                 valueAnimation.apply(
                                         () -> {
                                             binding.slider.setValue(displayedValue);
@@ -518,13 +523,8 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                                         animation -> {
                                             float animatedValue =
                                                     (float) animation.getAnimatedValue();
-                                            float validAnimatedValue =
-                                                    Math.round(animatedValue / stepSize) * stepSize;
-                                            validAnimatedValue =
-                                                    Math.max(
-                                                            minValue,
-                                                            Math.min(maxValue, validAnimatedValue));
-                                            final float displayedValue = validAnimatedValue;
+                                            float displayedValue =
+                                                    snapToStep(binding.slider, animatedValue, step);
                                             valueAnimation.apply(
                                                     () -> {
                                                         binding.slider.setValue(displayedValue);
@@ -550,6 +550,19 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
                 });
 
         alertDialog.show();
+    }
+
+    private static float snapToStep(Slider slider, float value, BigDecimal step) {
+        if (!slider.isEnabled()) return slider.getValueFrom();
+        float clamped = Math.max(slider.getValueFrom(), Math.min(slider.getValueTo(), value));
+        return roundToStep(clamped, step, RoundingMode.HALF_UP);
+    }
+
+    private static float roundToStep(float value, BigDecimal step, RoundingMode rounding) {
+        return new BigDecimal(Float.toString(value))
+                .divide(step, 0, rounding)
+                .multiply(step)
+                .floatValue();
     }
 
     /** One owner for this dialog's value animation; user input always takes precedence. */
