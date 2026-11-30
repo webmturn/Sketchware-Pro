@@ -1,19 +1,17 @@
 package pro.sketchware.graphics;
 
+import android.util.TypedValue;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-
-import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.SketchApplication;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.resources.ColorResourceResolver;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.XmlUtil;
@@ -312,7 +310,8 @@ public class VectorDrawableParser {
         this(vectorDrawableAsString, projectId, null);
     }
 
-    public VectorDrawableParser(String vectorDrawableAsString, String projectId, String colorsXmlPath) {
+    public VectorDrawableParser(
+            String vectorDrawableAsString, String projectId, String colorsXmlPath) {
         this.projectId = projectId;
         this.colorsXmlPath = colorsXmlPath == null ? "" : colorsXmlPath;
         if (!isValidVector(vectorDrawableAsString)) {
@@ -337,7 +336,8 @@ public class VectorDrawableParser {
         try {
             DocumentBuilderFactory factory = XmlUtil.newSecureDocumentBuilderFactory();
             DocumentBuilder builder = factory.newDocumentBuilder();
-            Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            Document doc =
+                    builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
             Element root = doc.getDocumentElement();
             if (root == null) return;
             if (!"vector".equals(root.getTagName())) return;
@@ -426,7 +426,8 @@ public class VectorDrawableParser {
             colorsXmlPath = p1;
             return;
         }
-        String p2 = SketchwarePaths.getCompiledProjectResourceValuesFilePath(projectId, "colors.xml");
+        String p2 =
+                SketchwarePaths.getCompiledProjectResourceValuesFilePath(projectId, "colors.xml");
         if (FileUtil.isExistFile(p2)) {
             colorsXmlPath = p2;
         }
@@ -460,27 +461,45 @@ public class VectorDrawableParser {
         return resolveColorForSvg(tint);
     }
 
-    private int dpToPx(int dp) {
-        return (int) (dp * SketchApplication
-                .getContext()
-                .getResources()
-                .getDisplayMetrics().density);
-    }
-
-    private String dpToPx(String dp) {
-        return String.valueOf(dpToPx(Integer.parseInt(dp.replaceAll("[^0-9]", ""))));
+    private static String dimensionToPixels(String dimension) {
+        String value = dimension.trim();
+        int unitStart = value.length();
+        while (unitStart > 0 && Character.isLetter(value.charAt(unitStart - 1))) {
+            unitStart--;
+        }
+        int unit =
+                switch (value.substring(unitStart)) {
+                    case "", "dp", "dip" -> TypedValue.COMPLEX_UNIT_DIP;
+                    case "px" -> TypedValue.COMPLEX_UNIT_PX;
+                    case "sp" -> TypedValue.COMPLEX_UNIT_SP;
+                    case "pt" -> TypedValue.COMPLEX_UNIT_PT;
+                    case "in" -> TypedValue.COMPLEX_UNIT_IN;
+                    case "mm" -> TypedValue.COMPLEX_UNIT_MM;
+                    default ->
+                            throw new IllegalArgumentException(
+                                    "Unsupported vector dimension: " + dimension);
+                };
+        float amount = Float.parseFloat(value.substring(0, unitStart));
+        float pixels =
+                TypedValue.applyDimension(
+                        unit,
+                        amount,
+                        SketchApplication.getContext().getResources().getDisplayMetrics());
+        if (!Float.isFinite(pixels) || pixels <= 0) {
+            throw new IllegalArgumentException("Invalid vector dimension: " + dimension);
+        }
+        return Float.toString(pixels);
     }
 
     public String toSvg() {
         StringBuilder svg = new StringBuilder();
 
-        String w = width.isEmpty() ? "150" : dpToPx(width);
-        String h = height.isEmpty() ? "150" : dpToPx(height);
+        String w = width.isEmpty() ? "150" : dimensionToPixels(width);
+        String h = height.isEmpty() ? "150" : dimensionToPixels(height);
         String vw = viewportWidth.isEmpty() ? "100" : viewportWidth;
         String vh = viewportHeight.isEmpty() ? "100" : viewportHeight;
 
-        svg
-                .append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
+        svg.append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
                 .append("width=\"")
                 .append(w)
                 .append("px\" ")
@@ -521,8 +540,7 @@ public class VectorDrawableParser {
             if (!isEmpty(stroke)) {
                 svg.append("stroke=\"").append(stroke).append("\" ");
                 if (!p.getStrokeWidth().isEmpty()) {
-                    svg
-                            .append("stroke-width=\"")
+                    svg.append("stroke-width=\"")
                             .append(p.getStrokeWidth().replaceAll("[^0-9.]", ""))
                             .append("\" ");
                 }
@@ -530,20 +548,17 @@ public class VectorDrawableParser {
                     svg.append("stroke-opacity=\"").append(p.getStrokeAlpha()).append("\" ");
                 }
                 if (!p.getStrokeLineCap().isEmpty()) {
-                    svg
-                            .append("stroke-linecap=\"")
+                    svg.append("stroke-linecap=\"")
                             .append(p.getStrokeLineCap().toLowerCase())
                             .append("\" ");
                 }
                 if (!p.getStrokeLineJoin().isEmpty()) {
-                    svg
-                            .append("stroke-linejoin=\"")
+                    svg.append("stroke-linejoin=\"")
                             .append(p.getStrokeLineJoin().toLowerCase())
                             .append("\" ");
                 }
                 if (!p.getStrokeMiterLimit().isEmpty()) {
-                    svg
-                            .append("stroke-miterlimit=\"")
+                    svg.append("stroke-miterlimit=\"")
                             .append(p.getStrokeMiterLimit())
                             .append("\" ");
                 }
@@ -560,7 +575,8 @@ public class VectorDrawableParser {
         try {
             DocumentBuilderFactory factory = XmlUtil.newSecureDocumentBuilderFactory();
             DocumentBuilder builder = factory.newDocumentBuilder();
-            Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            Document doc =
+                    builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
             Element root = doc.getDocumentElement();
             return root != null && "vector".equals(root.getTagName());
         } catch (Exception e) {
