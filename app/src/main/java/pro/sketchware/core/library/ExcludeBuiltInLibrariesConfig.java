@@ -73,20 +73,15 @@ public class ExcludeBuiltInLibrariesConfig {
 
     public static boolean isExcludingEnabled(String scId) {
         Pair<Boolean, List<BuiltInLibraries.BuiltInLibrary>> config = readConfig(scId);
-        if (config != null) {
-            return config.first;
-        } else {
-            return false;
-        }
+        return config != null && Boolean.TRUE.equals(config.first);
     }
 
+    /** Returns the exclusions to apply to a build. Use {@link #readConfig} for saved selections. */
     @NonNull
     public static List<BuiltInLibraries.BuiltInLibrary> getExcludedLibraries(String scId) {
         Pair<Boolean, List<BuiltInLibraries.BuiltInLibrary>> config = readConfig(scId);
-        if (config != null) {
-            return config.second;
-        } else {
-            return Collections.emptyList();
-        }
+        return config != null && Boolean.TRUE.equals(config.first)
+                ? config.second
+                : Collections.emptyList();
     }
 }
