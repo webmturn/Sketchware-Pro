@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import java.util.Locale;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseDialogActivity;
 import pro.sketchware.beans.ProjectResourceBean;
@@ -46,66 +47,8 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
                             if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                                Uri intentData = result.getData().getData();
-
-                                String filenameExtension =
-                                        FileUtil.getFileExtension(
-                                                SketchwareUtil.getSafDocumentDisplayName(intentData)
-                                                        .orElse(".ttf"));
-                                SketchwareUtil.copySafDocumentToTempFile(
-                                        intentData,
-                                        this,
-                                        filenameExtension,
-                                        tempFontFile -> {
-                                            fontUri = Uri.fromFile(tempFontFile);
-                                            try {
-                                                Typeface typeface =
-                                                        Typeface.createFromFile(tempFontFile);
-                                                if (typeface.equals(Typeface.DEFAULT)) {
-                                                    SketchwareUtil.toastError(
-                                                            Helper.getResString(
-                                                                    R.string.error_font_invalid));
-                                                    return;
-                                                }
-                                                validFontPicked = true;
-                                                String extractedFontName =
-                                                        SketchwareUtil.getSafDocumentDisplayName(
-                                                                        intentData)
-                                                                .orElse("invalid.tff")
-                                                                .toLowerCase();
-                                                extractedFontName =
-                                                        extractedFontName
-                                                                .replaceAll("^[a-z0-9]", "")
-                                                                .replace("ttf", "");
-
-                                                binding.edInput.requestFocus();
-                                                binding.fontPreviewView.setVisibility(View.VISIBLE);
-                                                binding.fontPreviewTxt.setTypeface(typeface);
-                                                binding.edInput.setText(extractedFontName);
-                                            } catch (Exception e) {
-                                                Log.e("AddFontActivity", e.getMessage(), e);
-                                                validFontPicked = false;
-                                                binding.fontPreviewView.setVisibility(View.GONE);
-                                                SketchwareUtil.toast(
-                                                        String.format(
-                                                                Helper.getResString(
-                                                                        R.string.error_load_font),
-                                                                e.getMessage()));
-                                                LogUtil.e(
-                                                        "AddFontActivity",
-                                                        "Failed to load font",
-                                                        e);
-                                            }
-                                        },
-                                        e -> {
-                                            SketchwareUtil.toastError(
-                                                    String.format(
-                                                            Helper.getResString(
-                                                                    R.string.error_load_font_file),
-                                                            e.getMessage()));
-                                            Log.e("AddFontActivity", e.getMessage(), e);
-                                            LogUtil.e("AddFontActivity", "Failed to load font", e);
-                                        });
+                                Uri document = result.getData().getData();
+                                if (document != null) loadFont(document);
                             }
                         });
         binding = ManageFontAddBinding.inflate(getLayoutInflater());
@@ -159,6 +102,50 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
                                         Helper.getResString(R.string.common_word_choose)));
                     }
                 });
+    }
+
+    private void loadFont(Uri document) {
+        String displayName = SketchwareUtil.getSafDocumentDisplayName(document).orElse("font.ttf");
+        SketchwareUtil.copySafDocumentToTempFile(
+                document,
+                this,
+                FileUtil.getFileExtension(displayName),
+                file -> {
+                    try {
+                        Typeface typeface = Typeface.createFromFile(file);
+                        if (typeface.equals(Typeface.DEFAULT)) {
+                            SketchwareUtil.toastError(getString(R.string.error_font_invalid));
+                            return;
+                        }
+                        fontUri = Uri.fromFile(file);
+                        validFontPicked = true;
+                        binding.edInput.requestFocus();
+                        binding.fontPreviewView.setVisibility(View.VISIBLE);
+                        binding.fontPreviewTxt.setTypeface(typeface);
+                        binding.edInput.setText(suggestedFontName(displayName));
+                    } catch (Exception e) {
+                        validFontPicked = false;
+                        binding.fontPreviewView.setVisibility(View.GONE);
+                        SketchwareUtil.toast(getString(R.string.error_load_font, e.getMessage()));
+                        LogUtil.e("AddFontActivity", "Failed to load font", e);
+                    }
+                },
+                e -> {
+                    SketchwareUtil.toastError(
+                            getString(R.string.error_load_font_file, e.getMessage()));
+                    LogUtil.e("AddFontActivity", "Failed to load font", e);
+                });
+    }
+
+    static String suggestedFontName(String displayName) {
+        String name =
+                FileUtil.getFileNameNoExtension(displayName)
+                        .toLowerCase(Locale.ROOT)
+                        .replaceAll("[^a-z0-9_]+", "_")
+                        .replaceAll("^_+|_+$", "");
+        if (name.isEmpty()) return "font";
+        if (name.length() < 3 || !Character.isLetter(name.charAt(0))) return "font_" + name;
+        return name;
     }
 
     private void saveFont() {
