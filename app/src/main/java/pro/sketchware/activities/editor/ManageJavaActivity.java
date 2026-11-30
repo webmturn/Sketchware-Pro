@@ -396,47 +396,45 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                         .setPositiveButton(
                                 R.string.common_word_rename,
                                 (dialogInterface, i) -> {
-                                    if (!Helper.getText(inputText).isEmpty()) {
-                                        if (!filesAdapter.isFolder(position)) {
-                                            if (frc.getJavaManifestList()
-                                                    .contains(filesAdapter.getFullName(position))) {
-                                                frc.getJavaManifestList()
-                                                        .remove(filesAdapter.getFullName(position));
-                                                FileUtil.writeFile(
-                                                        SketchwarePaths.getProjectJavaManifestPath(
-                                                                sc_id),
-                                                        new Gson().toJson(frc.listJavaManifest));
-                                                SketchwareUtil.toast(
-                                                        Helper.getResString(
-                                                                R.string
-                                                                        .toast_removed_activity_manifest));
-                                            }
-
-                                            if (renameOccurrencesCheckBox.isChecked()) {
-                                                String fileContent =
-                                                        FileUtil.readFile(
-                                                                filesAdapter.getItem(position));
-                                                FileUtil.writeFile(
-                                                        filesAdapter.getItem(position),
-                                                        fileContent.replaceAll(
-                                                                filesAdapter.getFileNameWoExt(
-                                                                        position),
-                                                                FileUtil.getFileNameNoExtension(
-                                                                        Helper.getText(
-                                                                                inputText))));
-                                            }
-                                        }
-
-                                        FileUtil.renameFile(
-                                                filesAdapter.getItem(position),
-                                                new File(current_path, Helper.getText(inputText))
-                                                        .getAbsolutePath());
-                                        refresh();
-                                        SketchwareUtil.toast(
-                                                Helper.getResString(
-                                                        R.string.toast_renamed_successfully));
+                                    String newName = Helper.getText(inputText);
+                                    if (newName.isEmpty()) return;
+                                    String oldPath = filesAdapter.getItem(position);
+                                    String newPath =
+                                            new File(current_path, newName).getAbsolutePath();
+                                    if (oldPath.equals(newPath)) return;
+                                    boolean isFolder = filesAdapter.isFolder(position);
+                                    String className =
+                                            isFolder ? null : filesAdapter.getFullName(position);
+                                    if (!FileUtil.renameFile(oldPath, newPath)) {
+                                        SketchwareUtil.toastError(
+                                                getString(R.string.nativelib_error_rename_failed));
+                                        return;
                                     }
-                                    dialogInterface.dismiss();
+                                    if (!isFolder) {
+                                        if (frc.getJavaManifestList().remove(className)) {
+                                            FileUtil.writeFile(
+                                                    SketchwarePaths.getProjectJavaManifestPath(
+                                                            sc_id),
+                                                    new Gson().toJson(frc.listJavaManifest));
+                                            SketchwareUtil.toast(
+                                                    getString(
+                                                            R.string
+                                                                    .toast_removed_activity_manifest));
+                                        }
+                                        if (renameOccurrencesCheckBox.isChecked()) {
+                                            String fileContent = FileUtil.readFile(newPath);
+                                            FileUtil.writeFile(
+                                                    newPath,
+                                                    fileContent.replace(
+                                                            FileUtil.getFileNameNoExtension(
+                                                                    oldPath),
+                                                            FileUtil.getFileNameNoExtension(
+                                                                    newName)));
+                                        }
+                                    }
+                                    refresh();
+                                    SketchwareUtil.toast(
+                                            getString(R.string.toast_renamed_successfully));
                                 })
                         .create();
 

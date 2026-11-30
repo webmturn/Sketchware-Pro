@@ -42,6 +42,8 @@ import java.io.OutputStream;
 import java.net.URLConnection;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -109,7 +111,42 @@ public class FileUtil {
     }
 
     public static boolean renameFile(String oldPath, String newPath) {
-        return new File(oldPath).renameTo(new File(newPath));
+        File source = new File(oldPath).getAbsoluteFile();
+        File target = new File(newPath).getAbsoluteFile();
+        File parent = source.getParentFile();
+        if (parent == null
+                || !parent.getPath().equals(target.getParent())
+                || source.getName().equals(target.getName())
+                || !source.getName().equalsIgnoreCase(target.getName())) {
+            return source.renameTo(target);
+        }
+
+        // A case-insensitive filesystem may report success without changing the stored spelling.
+        Path temporaryDirectory = null;
+        try {
+            temporaryDirectory = Files.createTempDirectory(parent.toPath(), ".rename-");
+            Path temporaryPath = temporaryDirectory.resolve(source.getName());
+            Files.move(source.toPath(), temporaryPath);
+            try {
+                Files.move(temporaryPath, target.toPath());
+                return true;
+            } catch (IOException | SecurityException error) {
+                try {
+                    Files.move(temporaryPath, source.toPath());
+                } catch (IOException | SecurityException rollbackError) {
+                    error.addSuppressed(rollbackError);
+                    Log.e(
+                            "FileUtil",
+                            "Could not restore " + source + " from " + temporaryPath,
+                            error);
+                }
+                return false;
+            }
+        } catch (IOException | SecurityException error) {
+            return false;
+        } finally {
+            if (temporaryDirectory != null) temporaryDirectory.toFile().delete();
+        }
     }
 
     /**

@@ -300,17 +300,18 @@ public class ManageAssetsActivity extends BaseAppCompatActivity {
                         .setPositiveButton(
                                 R.string.common_word_rename,
                                 (dialogInterface, i) -> {
-                                    if (!Helper.getText(inputText).isEmpty()) {
-                                        FileUtil.renameFile(
-                                                assetsAdapter.getItem(position),
-                                                new File(current_path, Helper.getText(inputText))
-                                                        .getAbsolutePath());
-                                        refresh();
-                                        SketchwareUtil.toast(
-                                                Helper.getResString(
-                                                        R.string.toast_renamed_successfully));
+                                    String newName = Helper.getText(inputText);
+                                    if (newName.isEmpty()) return;
+                                    if (!FileUtil.renameFile(
+                                            assetsAdapter.getItem(position),
+                                            new File(current_path, newName).getAbsolutePath())) {
+                                        SketchwareUtil.toastError(
+                                                getString(R.string.nativelib_error_rename_failed));
+                                        return;
                                     }
-                                    dialogInterface.dismiss();
+                                    refresh();
+                                    SketchwareUtil.toast(
+                                            getString(R.string.toast_renamed_successfully));
                                 })
                         .create();
 
