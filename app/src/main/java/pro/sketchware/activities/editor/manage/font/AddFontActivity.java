@@ -3,30 +3,28 @@ package pro.sketchware.activities.editor.manage.font;
 import static pro.sketchware.util.Helper.addBasicTextChangedListener;
 
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
-
-import pro.sketchware.beans.ProjectResourceBean;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseDialogActivity;
-
-import pro.sketchware.core.project.FontCollectionManager;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.exception.CompileException;
+import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.core.project.FontCollectionManager;
+import pro.sketchware.core.validation.FontNameValidator;
+import pro.sketchware.databinding.ManageFontAddBinding;
+import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
-import pro.sketchware.R;
-import pro.sketchware.databinding.ManageFontAddBinding;
-import pro.sketchware.core.validation.FontNameValidator;
-import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.UIHelper;
 
 public class AddFontActivity extends BaseDialogActivity implements View.OnClickListener {
 
@@ -43,42 +41,73 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        fontPickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                        Uri intentData = result.getData().getData();
+        fontPickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                                Uri intentData = result.getData().getData();
 
-                        String filenameExtension = FileUtil.getFileExtension(SketchwareUtil.getSafDocumentDisplayName(intentData).orElse(".ttf"));
-                        SketchwareUtil.copySafDocumentToTempFile(intentData, this, filenameExtension, tempFontFile -> {
-                            fontUri = Uri.fromFile(tempFontFile);
-                            try {
-                                Typeface typeface = Typeface.createFromFile(tempFontFile);
-                                if (typeface.equals(Typeface.DEFAULT)) {
-                                    SketchwareUtil.toastError(Helper.getResString(R.string.error_font_invalid));
-                                    return;
-                                }
-                                validFontPicked = true;
-                                String extractedFontName = SketchwareUtil.getSafDocumentDisplayName(intentData).orElse("invalid.tff").toLowerCase();
-                                extractedFontName = extractedFontName.replaceAll("^[a-z0-9]", "").replace("ttf", "");
+                                String filenameExtension =
+                                        FileUtil.getFileExtension(
+                                                SketchwareUtil.getSafDocumentDisplayName(intentData)
+                                                        .orElse(".ttf"));
+                                SketchwareUtil.copySafDocumentToTempFile(
+                                        intentData,
+                                        this,
+                                        filenameExtension,
+                                        tempFontFile -> {
+                                            fontUri = Uri.fromFile(tempFontFile);
+                                            try {
+                                                Typeface typeface =
+                                                        Typeface.createFromFile(tempFontFile);
+                                                if (typeface.equals(Typeface.DEFAULT)) {
+                                                    SketchwareUtil.toastError(
+                                                            Helper.getResString(
+                                                                    R.string.error_font_invalid));
+                                                    return;
+                                                }
+                                                validFontPicked = true;
+                                                String extractedFontName =
+                                                        SketchwareUtil.getSafDocumentDisplayName(
+                                                                        intentData)
+                                                                .orElse("invalid.tff")
+                                                                .toLowerCase();
+                                                extractedFontName =
+                                                        extractedFontName
+                                                                .replaceAll("^[a-z0-9]", "")
+                                                                .replace("ttf", "");
 
-                                binding.edInput.requestFocus();
-                                binding.fontPreviewView.setVisibility(View.VISIBLE);
-                                binding.fontPreviewTxt.setTypeface(typeface);
-                                binding.edInput.setText(extractedFontName);
-                            } catch (Exception e) {
-                                Log.e("AddFontActivity", e.getMessage(), e);
-                                validFontPicked = false;
-                                binding.fontPreviewView.setVisibility(View.GONE);
-                                SketchwareUtil.toast(String.format(Helper.getResString(R.string.error_load_font), e.getMessage()));
-                                LogUtil.e("AddFontActivity", "Failed to load font", e);
+                                                binding.edInput.requestFocus();
+                                                binding.fontPreviewView.setVisibility(View.VISIBLE);
+                                                binding.fontPreviewTxt.setTypeface(typeface);
+                                                binding.edInput.setText(extractedFontName);
+                                            } catch (Exception e) {
+                                                Log.e("AddFontActivity", e.getMessage(), e);
+                                                validFontPicked = false;
+                                                binding.fontPreviewView.setVisibility(View.GONE);
+                                                SketchwareUtil.toast(
+                                                        String.format(
+                                                                Helper.getResString(
+                                                                        R.string.error_load_font),
+                                                                e.getMessage()));
+                                                LogUtil.e(
+                                                        "AddFontActivity",
+                                                        "Failed to load font",
+                                                        e);
+                                            }
+                                        },
+                                        e -> {
+                                            SketchwareUtil.toastError(
+                                                    String.format(
+                                                            Helper.getResString(
+                                                                    R.string.error_load_font_file),
+                                                            e.getMessage()));
+                                            Log.e("AddFontActivity", e.getMessage(), e);
+                                            LogUtil.e("AddFontActivity", "Failed to load font", e);
+                                        });
                             }
-                        }, e -> {
-                            SketchwareUtil.toastError(String.format(Helper.getResString(R.string.error_load_font_file), e.getMessage()));
-                            Log.e("AddFontActivity", e.getMessage(), e);
-                            LogUtil.e("AddFontActivity", "Failed to load font", e);
                         });
-                    }
-                });
         binding = ManageFontAddBinding.inflate(getLayoutInflater());
         setDialogTitle(Helper.getResString(R.string.design_manager_font_title_add_font));
         setOkButtonText(Helper.getResString(R.string.common_word_save));
@@ -97,7 +126,12 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
         dialogOkButton.setOnClickListener(this);
         dialogCancelButton.setOnClickListener(this);
 
-        fontNameValidator = new FontNameValidator(this, binding.tiInput, BlockConstants.RESERVED_KEYWORDS, intent.getStringArrayListExtra("font_names"));
+        fontNameValidator =
+                new FontNameValidator(
+                        this,
+                        binding.tiInput,
+                        BlockConstants.RESERVED_KEYWORDS,
+                        intent.getStringArrayListExtra("font_names"));
         if (intent.getIntExtra("request_code", -1) == 272) {
             setDialogTitle(Helper.getResString(R.string.design_manager_font_title_edit_font));
             ProjectResourceBean resourceBean = intent.getParcelableExtra("resource_bean");
@@ -106,24 +140,36 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
             }
             binding.addToCollectionCheckbox.setEnabled(false);
         }
-        addBasicTextChangedListener(binding.edInput, str -> {
-            binding.buttonsHolder.animate().translationY(binding.tiInput.getError() != null ? 40 : 0);
-            binding.clearInput.setVisibility(str.isEmpty() ? View.GONE : View.VISIBLE);
-        });
-        binding.selectFile.setOnClickListener(view -> {
-            if (!UIHelper.isClickThrottled()) {
-                Intent fontPickerIntent = new Intent(Intent.ACTION_GET_CONTENT);
-                fontPickerIntent.setType("*/*");
-                fontPickerLauncher.launch(Intent.createChooser(fontPickerIntent, Helper.getResString(R.string.common_word_choose)));
-            }
-        });
+        addBasicTextChangedListener(
+                binding.edInput,
+                str -> {
+                    binding.buttonsHolder
+                            .animate()
+                            .translationY(binding.tiInput.getError() != null ? 40 : 0);
+                    binding.clearInput.setVisibility(str.isEmpty() ? View.GONE : View.VISIBLE);
+                });
+        binding.selectFile.setOnClickListener(
+                view -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        Intent fontPickerIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                        fontPickerIntent.setType("*/*");
+                        fontPickerLauncher.launch(
+                                Intent.createChooser(
+                                        fontPickerIntent,
+                                        Helper.getResString(R.string.common_word_choose)));
+                    }
+                });
     }
 
     private void saveFont() {
         if (isFontValid(fontNameValidator)) {
             String fontName = Helper.getText(binding.edInput);
             String pickedFontFilePath = fontUri.getPath();
-            ProjectResourceBean resourceBean = new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, fontName, pickedFontFilePath);
+            ProjectResourceBean resourceBean =
+                    new ProjectResourceBean(
+                            ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                            fontName,
+                            pickedFontFilePath);
             resourceBean.savedPos = 1;
             resourceBean.isNew = true;
 
@@ -137,13 +183,27 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
                     if (e instanceof CompileException) {
                         switch (e.getMessage()) {
                             case "duplicate_name" ->
-                                    SketchToast.warning(this, Helper.getResString(R.string.collection_duplicated_name), Toast.LENGTH_LONG).show();
+                                    SketchToast.warning(
+                                                    this,
+                                                    Helper.getResString(
+                                                            R.string.collection_duplicated_name),
+                                                    Toast.LENGTH_LONG)
+                                            .show();
                             case "file_no_exist" ->
-                                    SketchToast.warning(this, Helper.getResString(R.string.collection_no_exist_file), Toast.LENGTH_LONG).show();
+                                    SketchToast.warning(
+                                                    this,
+                                                    Helper.getResString(
+                                                            R.string.collection_no_exist_file),
+                                                    Toast.LENGTH_LONG)
+                                            .show();
                             case "fail_to_copy" ->
-                                    SketchToast.warning(this, Helper.getResString(R.string.collection_failed_to_copy), Toast.LENGTH_LONG).show();
-                            default -> {
-                            }
+                                    SketchToast.warning(
+                                                    this,
+                                                    Helper.getResString(
+                                                            R.string.collection_failed_to_copy),
+                                                    Toast.LENGTH_LONG)
+                                            .show();
+                            default -> {}
                         }
                     } else {
                         throw new RuntimeException(e);
@@ -157,7 +217,11 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
             }
             finish();
         } else {
-            SketchToast.warning(this, Helper.getResString(R.string.design_manager_message_no_font_selected), Toast.LENGTH_LONG).show();
+            SketchToast.warning(
+                            this,
+                            Helper.getResString(R.string.design_manager_message_no_font_selected),
+                            Toast.LENGTH_LONG)
+                    .show();
         }
     }
 

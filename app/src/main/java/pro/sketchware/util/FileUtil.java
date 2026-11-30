@@ -27,10 +27,8 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -74,11 +72,9 @@ public class FileUtil {
         long result = 0;
         while (!dirs.isEmpty()) {
             File dir = dirs.remove(0);
-            if (!dir.exists())
-                continue;
+            if (!dir.exists()) continue;
             File[] listFiles = dir.listFiles();
-            if (listFiles == null)
-                continue;
+            if (listFiles == null) continue;
             for (File child : listFiles) {
                 if (child.isDirectory()) {
                     dirs.add(child);
@@ -117,8 +113,8 @@ public class FileUtil {
     }
 
     /**
-     * @return A filename without its extension,
-     * e.g. "FileUtil" for "FileUtil.java", or "FileUtil" for "/sdcard/Documents/FileUtil.java"
+     * @return A filename without its extension, e.g. "FileUtil" for "FileUtil.java", or "FileUtil"
+     *     for "/sdcard/Documents/FileUtil.java"
      */
     public static String getFileNameNoExtension(String filePath) {
         if (filePath.trim().isEmpty()) return "";
@@ -135,8 +131,8 @@ public class FileUtil {
     }
 
     /**
-     * @return A file's filename extension,
-     * e.g. "java" for "/sdcard/Documents/FileUtil.java", but "" for "/sdcard/Documents/fileWithoutExtension"
+     * @return A file's filename extension, e.g. "java" for "/sdcard/Documents/FileUtil.java", but
+     *     "" for "/sdcard/Documents/fileWithoutExtension"
      */
     public static String getFileExtension(String filePath) {
         if (filePath.isEmpty()) return "";
@@ -208,7 +204,7 @@ public class FileUtil {
         createNewFileIfNotPresent(destPath);
 
         try (FileInputStream fis = new FileInputStream(sourcePath);
-             FileOutputStream fos = new FileOutputStream(destPath, false)) {
+                FileOutputStream fos = new FileOutputStream(destPath, false)) {
             byte[] buffer = new byte[COPY_BUFFER_SIZE];
             int length;
 
@@ -223,7 +219,7 @@ public class FileUtil {
     /**
      * Copies an entire directory, recursively.
      *
-     * @param source   The directory whose contents to copy.
+     * @param source The directory whose contents to copy.
      * @param copyInto The directory to copy files into.
      * @throws IOException Thrown when something goes wrong while copying.
      */
@@ -232,7 +228,7 @@ public class FileUtil {
             File parentFile = copyInto.getParentFile();
             if (parentFile == null || parentFile.exists() || parentFile.mkdirs()) {
                 try (FileInputStream fileInputStream = new FileInputStream(source);
-                     FileOutputStream fileOutputStream = new FileOutputStream(copyInto)) {
+                        FileOutputStream fileOutputStream = new FileOutputStream(copyInto)) {
                     byte[] buffer = new byte[COPY_BUFFER_SIZE];
                     while (true) {
                         int read = fileInputStream.read(buffer);
@@ -242,7 +238,13 @@ public class FileUtil {
                         fileOutputStream.write(buffer, 0, read);
                     }
                 } catch (IOException e) {
-                    Log.e("FileUtil", "Error copying file " + source.getAbsolutePath() + " to " + copyInto.getAbsolutePath(), e);
+                    Log.e(
+                            "FileUtil",
+                            "Error copying file "
+                                    + source.getAbsolutePath()
+                                    + " to "
+                                    + copyInto.getAbsolutePath(),
+                            e);
                     throw e;
                 }
             } else {
@@ -328,7 +330,11 @@ public class FileUtil {
     public static void listDir(String path, ArrayList<String> list) {
         File[] listFiles;
         File dir = new File(path);
-        if (dir.exists() && !dir.isFile() && (listFiles = dir.listFiles()) != null && listFiles.length > 0 && list != null) {
+        if (dir.exists()
+                && !dir.isFile()
+                && (listFiles = dir.listFiles()) != null
+                && listFiles.length > 0
+                && list != null) {
             list.clear();
             for (File file : listFiles) {
                 list.add(file.getAbsolutePath());
@@ -339,7 +345,11 @@ public class FileUtil {
     public static void listDirAsFile(String path, ArrayList<File> list) {
         File[] listFiles;
         File dir = new File(path);
-        if (dir.exists() && !dir.isFile() && (listFiles = dir.listFiles()) != null && listFiles.length > 0 && list != null) {
+        if (dir.exists()
+                && !dir.isFile()
+                && (listFiles = dir.listFiles()) != null
+                && listFiles.length > 0
+                && list != null) {
             list.clear();
             Collections.addAll(list, listFiles);
         }
@@ -361,14 +371,16 @@ public class FileUtil {
     }
 
     @NonNull
-    public static List<File> listFilesRecursively(@NonNull File directory, @Nullable String optionalFilenameExtension) {
+    public static List<File> listFilesRecursively(
+            @NonNull File directory, @Nullable String optionalFilenameExtension) {
         List<File> files = new LinkedList<>();
 
         File[] directoryFiles = directory.listFiles();
         if (directoryFiles != null) {
             for (File file : directoryFiles) {
                 if (file.isFile()) {
-                    if (optionalFilenameExtension == null || file.getName().endsWith(optionalFilenameExtension)) {
+                    if (optionalFilenameExtension == null
+                            || file.getName().endsWith(optionalFilenameExtension)) {
                         files.add(file);
                     }
                 } else {
@@ -441,8 +453,10 @@ public class FileUtil {
                 }
 
                 try {
-                    Uri contentUri = ContentUris
-                            .withAppendedId(Uri.parse("content://downloads/public_downloads"), Long.parseLong(id));
+                    Uri contentUri =
+                            ContentUris.withAppendedId(
+                                    Uri.parse("content://downloads/public_downloads"),
+                                    Long.parseLong(id));
                     path = getDataColumn(context, contentUri, null, null);
                 } catch (NumberFormatException e) {
                     Log.w("FileUtil", "Non-numeric download document id: " + id);
@@ -465,9 +479,7 @@ public class FileUtil {
                 }
 
                 final String selection = "_id=?";
-                String[] selectionArgs = {
-                        split[1]
-                };
+                String[] selectionArgs = {split[1]};
 
                 path = getDataColumn(context, contentUri, selection, selectionArgs);
             }
@@ -487,16 +499,17 @@ public class FileUtil {
         return null;
     }
 
-    private static String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) {
+    private static String getDataColumn(
+            Context context, Uri uri, String selection, String[] selectionArgs) {
         Cursor cursor = null;
 
         final String column = MediaStore.Images.Media.DATA;
-        String[] projection = {
-                column
-        };
+        String[] projection = {column};
 
         try {
-            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);
+            cursor =
+                    context.getContentResolver()
+                            .query(uri, projection, selection, selectionArgs, null);
             if (cursor != null && cursor.moveToFirst()) {
                 int column_index = cursor.getColumnIndexOrThrow(column);
                 return cursor.getString(column_index);
@@ -556,7 +569,8 @@ public class FileUtil {
         return scaled;
     }
 
-    public static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+    public static int calculateInSampleSize(
+            BitmapFactory.Options options, int reqWidth, int reqHeight) {
         int width = options.outWidth;
         int height = options.outHeight;
         int inSampleSize = 1;
@@ -565,7 +579,8 @@ public class FileUtil {
             int halfHeight = height / 2;
             int halfWidth = width / 2;
 
-            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+            while ((halfHeight / inSampleSize) >= reqHeight
+                    && (halfWidth / inSampleSize) >= reqWidth) {
                 inSampleSize *= 2;
             }
         }
@@ -609,14 +624,20 @@ public class FileUtil {
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
         if (decodeFile == null) return;
-        Bitmap createBitmap = Bitmap.createBitmap(decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
+        Bitmap createBitmap =
+                Bitmap.createBitmap(
+                        decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(createBitmap);
         Paint paint = new Paint();
         Rect rect = new Rect(0, 0, decodeFile.getWidth(), decodeFile.getHeight());
         paint.setAntiAlias(true);
         canvas.drawARGB(0, 0, 0, 0);
         paint.setColor(-12434878);
-        canvas.drawCircle((float) (decodeFile.getWidth() / 2), (float) (decodeFile.getHeight() / 2), (float) (decodeFile.getWidth() / 2), paint);
+        canvas.drawCircle(
+                (float) (decodeFile.getWidth() / 2),
+                (float) (decodeFile.getHeight() / 2),
+                (float) (decodeFile.getWidth() / 2),
+                paint);
         paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
         canvas.drawBitmap(decodeFile, rect, rect, paint);
         decodeFile.recycle();
@@ -624,12 +645,15 @@ public class FileUtil {
         createBitmap.recycle();
     }
 
-    public static void resizeBitmapFileWithRoundedBorder(String fromPath, String destPath, int pixels) {
+    public static void resizeBitmapFileWithRoundedBorder(
+            String fromPath, String destPath, int pixels) {
         if (!isExistFile(fromPath)) return;
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
         if (decodeFile == null) return;
-        Bitmap createBitmap = Bitmap.createBitmap(decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
+        Bitmap createBitmap =
+                Bitmap.createBitmap(
+                        decodeFile.getWidth(), decodeFile.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(createBitmap);
         Paint paint = new Paint();
         Rect rect = new Rect(0, 0, decodeFile.getWidth(), decodeFile.getHeight());
@@ -662,20 +686,16 @@ public class FileUtil {
         int x = 0;
         int y = 0;
 
-        if (width > w)
-            x = (width - w) / 2;
+        if (width > w) x = (width - w) / 2;
 
-        if (height > h)
-            y = (height - h) / 2;
+        if (height > h) y = (height - h) / 2;
 
         int cw = w;
         int ch = h;
 
-        if (w > width)
-            cw = width;
+        if (w > width) cw = width;
 
-        if (h > height)
-            ch = height;
+        if (h > height) ch = height;
 
         Bitmap bitmap = Bitmap.createBitmap(src, x, y, cw, ch);
         if (bitmap != src) {
@@ -692,7 +712,15 @@ public class FileUtil {
         if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postRotate(angle);
-        Bitmap rotated = Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true);
+        Bitmap rotated =
+                Bitmap.createBitmap(
+                        decodeFile,
+                        0,
+                        0,
+                        decodeFile.getWidth(),
+                        decodeFile.getHeight(),
+                        matrix,
+                        true);
         if (rotated != decodeFile) {
             decodeFile.recycle();
         }
@@ -707,7 +735,15 @@ public class FileUtil {
         if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postScale(x, y);
-        Bitmap scaled = Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true);
+        Bitmap scaled =
+                Bitmap.createBitmap(
+                        decodeFile,
+                        0,
+                        0,
+                        decodeFile.getWidth(),
+                        decodeFile.getHeight(),
+                        matrix,
+                        true);
         if (scaled != decodeFile) {
             decodeFile.recycle();
         }
@@ -722,7 +758,15 @@ public class FileUtil {
         if (decodeFile == null) return;
         Matrix matrix = new Matrix();
         matrix.postSkew(x, y);
-        Bitmap skewed = Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth(), decodeFile.getHeight(), matrix, true);
+        Bitmap skewed =
+                Bitmap.createBitmap(
+                        decodeFile,
+                        0,
+                        0,
+                        decodeFile.getWidth(),
+                        decodeFile.getHeight(),
+                        matrix,
+                        true);
         if (skewed != decodeFile) {
             decodeFile.recycle();
         }
@@ -735,7 +779,9 @@ public class FileUtil {
 
         Bitmap decodeFile = BitmapFactory.decodeFile(fromPath);
         if (decodeFile == null) return;
-        Bitmap createBitmap = Bitmap.createBitmap(decodeFile, 0, 0, decodeFile.getWidth() - 1, decodeFile.getHeight() - 1);
+        Bitmap createBitmap =
+                Bitmap.createBitmap(
+                        decodeFile, 0, 0, decodeFile.getWidth() - 1, decodeFile.getHeight() - 1);
         if (createBitmap != decodeFile) {
             decodeFile.recycle();
         }
@@ -751,13 +797,14 @@ public class FileUtil {
 
         Bitmap src = BitmapFactory.decodeFile(fromPath);
         if (src == null) return;
-        ColorMatrix cm = new ColorMatrix(new float[]
-                {
-                        1, 0, 0, 0, brightness,
-                        0, 1, 0, 0, brightness,
-                        0, 0, 1, 0, brightness,
-                        0, 0, 0, 1, 0
-                });
+        ColorMatrix cm =
+                new ColorMatrix(
+                        new float[] {
+                            1, 0, 0, 0, brightness,
+                            0, 1, 0, 0, brightness,
+                            0, 0, 1, 0, brightness,
+                            0, 0, 0, 1, 0
+                        });
 
         Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), src.getConfig());
         Canvas canvas = new Canvas(bitmap);
@@ -774,13 +821,12 @@ public class FileUtil {
 
         Bitmap src = BitmapFactory.decodeFile(fromPath);
         if (src == null) return;
-        ColorMatrix cm = new ColorMatrix(new float[]
-                {
-                        contrast, 0, 0, 0, 0,
-                        0, contrast, 0, 0, 0,
-                        0, 0, contrast, 0, 0,
-                        0, 0, 0, 1, 0
-                });
+        ColorMatrix cm =
+                new ColorMatrix(
+                        new float[] {
+                            contrast, 0, 0, 0, 0, 0, contrast, 0, 0, 0, 0, 0, contrast, 0, 0, 0, 0,
+                            0, 1, 0
+                        });
 
         Bitmap bitmap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), src.getConfig());
         Canvas canvas = new Canvas(bitmap);
@@ -798,12 +844,13 @@ public class FileUtil {
             ExifInterface exif = new ExifInterface(filePath);
             int iOrientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, -1);
 
-            rotate = switch (iOrientation) {
-                case ExifInterface.ORIENTATION_ROTATE_90 -> 90;
-                case ExifInterface.ORIENTATION_ROTATE_180 -> 180;
-                case ExifInterface.ORIENTATION_ROTATE_270 -> 270;
-                default -> rotate;
-            };
+            rotate =
+                    switch (iOrientation) {
+                        case ExifInterface.ORIENTATION_ROTATE_90 -> 90;
+                        case ExifInterface.ORIENTATION_ROTATE_180 -> 180;
+                        case ExifInterface.ORIENTATION_ROTATE_270 -> 270;
+                        default -> rotate;
+                    };
         } catch (IOException e) {
             return 0;
         }
@@ -817,7 +864,11 @@ public class FileUtil {
             dcimDir = new File(context.getFilesDir(), Environment.DIRECTORY_DCIM);
             dcimDir.mkdirs();
         }
-        return new File(dcimDir.getAbsolutePath() + File.separator + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ENGLISH).format(new Date()) + ".jpg");
+        return new File(
+                dcimDir.getAbsolutePath()
+                        + File.separator
+                        + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ENGLISH).format(new Date())
+                        + ".jpg");
     }
 
     public static byte[] readFromInputStream(InputStream stream) {
@@ -846,9 +897,10 @@ public class FileUtil {
     /**
      * Write bytes to a file.
      *
-     * @param target The file to write the data to. Note that it'll get created, even parent directories
-     * @param data   The data in bytes to write to. {@link FileUtil#readFromInputStream(InputStream)}
-     *               for example, reads bytes
+     * @param target The file to write the data to. Note that it'll get created, even parent
+     *     directories
+     * @param data The data in bytes to write to. {@link FileUtil#readFromInputStream(InputStream)}
+     *     for example, reads bytes
      * @throws IOException Thrown when any exception occurs while operating
      */
     public static void writeBytes(File target, byte[] data) throws IOException {
@@ -858,7 +910,8 @@ public class FileUtil {
                 parentFile.mkdirs();
             }
         }
-        try (BufferedOutputStream outputStream = new BufferedOutputStream(new FileOutputStream(target))) {
+        try (BufferedOutputStream outputStream =
+                new BufferedOutputStream(new FileOutputStream(target))) {
             outputStream.write(data);
             outputStream.flush();
         }
@@ -889,9 +942,10 @@ public class FileUtil {
     }
 
     /**
-     * Asks the user to grant the current app {@link android.Manifest.permission#MANAGE_EXTERNAL_STORAGE}.
-     * Will silently ignore cases where a screen to manage that permission doesn't exist, except on
-     * devices with an API level of 29 or lower.
+     * Asks the user to grant the current app {@link
+     * android.Manifest.permission#MANAGE_EXTERNAL_STORAGE}. Will silently ignore cases where a
+     * screen to manage that permission doesn't exist, except on devices with an API level of 29 or
+     * lower.
      *
      * @throws AssertionError Thrown if the device's API level is 29 or lower
      */
@@ -905,7 +959,9 @@ public class FileUtil {
                 try {
                     context.startActivity(intent);
                 } catch (ActivityNotFoundException e) {
-                    Log.e("FileUtil", "Activity to manage apps' all files access permission not found!");
+                    Log.e(
+                            "FileUtil",
+                            "Activity to manage apps' all files access permission not found!");
                 }
             }
         } else {
@@ -914,8 +970,8 @@ public class FileUtil {
     }
 
     /**
-     * Checks if a provided file is image or not. I don't know if it throws any exceptions
-     * TODO: Find a better solution if available
+     * Checks if a provided file is image or not. I don't know if it throws any exceptions TODO:
+     * Find a better solution if available
      */
     public static boolean isImageFile(String path) {
         String mimeType = URLConnection.guessContentTypeFromName(path);
