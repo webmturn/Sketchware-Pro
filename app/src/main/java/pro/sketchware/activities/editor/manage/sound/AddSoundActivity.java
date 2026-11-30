@@ -227,84 +227,48 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
     }
 
     private void saveSound() {
-        if (isSoundValid(soundNameValidator)) {
-            String soundName = Helper.getText(this.soundName);
+        if (!isSoundValid(soundNameValidator) || !dialogOkButton.isEnabled()) return;
+        String soundName = Helper.getText(this.soundName);
+        boolean saveToCollection = addToCollection.isChecked();
+        dialogOkButton.setEnabled(false);
 
-            SketchwareUtil.copySafDocumentToTempFile(
-                    soundUri,
-                    this,
-                    FileUtil.getFileExtension(getFilenameOfPickedFile(soundUri)),
-                    tempFile -> {
-                        String soundFilePath = tempFile.getAbsolutePath();
-                        ProjectResourceBean projectResourceBean =
-                                new ProjectResourceBean(
-                                        ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                        soundName,
-                                        soundFilePath);
-                        projectResourceBean.savedPos = 1;
-                        projectResourceBean.isNew = true;
-                        if (addToCollection.isChecked()) {
-                            try {
-                                SoundCollectionManager.getInstance()
-                                        .addResource(sc_id, projectResourceBean);
-                            } catch (Exception e) {
-                                // The bytecode is lying. Checked exceptions suck.
-                                //noinspection ConstantConditions
-                                if (e instanceof CompileException) {
-                                    String message = e.getMessage();
-
-                                    switch (message) {
-                                        case "duplicate_name":
-                                            SketchToast.warning(
-                                                            this,
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .collection_duplicated_name),
-                                                            1)
-                                                    .show();
-                                            break;
-
-                                        case "file_no_exist":
-                                            SketchToast.warning(
-                                                            this,
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .collection_no_exist_file),
-                                                            1)
-                                                    .show();
-                                            break;
-
-                                        case "fail_to_copy":
-                                            SketchToast.warning(
-                                                            this,
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .collection_failed_to_copy),
-                                                            1)
-                                                    .show();
-                                            break;
-
-                                        default:
-                                    }
-                                } else {
-                                    throw new RuntimeException(e);
-                                }
-                            }
-                        } else {
-                            Intent intent = new Intent();
-                            intent.putExtra("project_resource", projectResourceBean);
-                            setResult(Activity.RESULT_OK, intent);
-                            finish();
+        SketchwareUtil.copySafDocumentToTempFile(
+                soundUri,
+                this,
+                FileUtil.getFileExtension(getFilenameOfPickedFile(soundUri)),
+                tempFile -> {
+                    var sound =
+                            new ProjectResourceBean(
+                                    ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                    soundName,
+                                    tempFile.getAbsolutePath());
+                    sound.savedPos = 1;
+                    sound.isNew = true;
+                    if (saveToCollection) {
+                        try {
+                            SoundCollectionManager.getInstance().addResource(sc_id, sound);
+                        } catch (CompileException e) {
+                            int message =
+                                    switch (e.getMessage()) {
+                                        case "duplicate_name" ->
+                                                R.string.collection_duplicated_name;
+                                        case "file_no_exist" -> R.string.collection_no_exist_file;
+                                        default -> R.string.collection_failed_to_copy;
+                                    };
+                            tempFile.delete();
+                            dialogOkButton.setEnabled(true);
+                            SketchToast.warning(this, getString(message), 1).show();
+                            return;
                         }
-                    },
-                    e -> {
-                        SketchwareUtil.toastError(
-                                String.format(
-                                        Helper.getResString(R.string.error_load_sound),
-                                        e.getMessage()));
-                        LogUtil.e("AddSoundActivity", "Failed to load sound", e);
-                    });
-        }
+                    }
+                    setResult(RESULT_OK, new Intent().putExtra("project_resource", sound));
+                    finish();
+                },
+                e -> {
+                    dialogOkButton.setEnabled(true);
+                    SketchwareUtil.toastError(getString(R.string.error_load_sound, e.getMessage()));
+                    LogUtil.e("AddSoundActivity", "Failed to load sound", e);
+                });
     }
 
     private void pauseNowPlaying() {
