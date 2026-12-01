@@ -893,6 +893,10 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
         schedulePendingLoad();
     }
 
+    public String getResourceSearchQuery() {
+        return resourceSearchQuery;
+    }
+
     private void applyResourceSearch() {
         if (!editorsLoaded) return;
         int currentItem = binding.viewPager.getCurrentItem();

@@ -10,6 +10,9 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.SystemClock;
+import android.view.View;
+import android.view.inspector.WindowInspector;
+import android.widget.EditText;
 import androidx.appcompat.widget.SearchView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -844,6 +847,71 @@ public class ResourceEditorLifecycleTest {
                     awaitLoaded(scenario, "fr");
                     scenario.onActivity(
                             a -> assertEquals(0, a.stringsEditor.adapter.getItemCount()));
+                });
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    public void renamingAStyleOrThemeKeepsTheActiveSearchFilter() throws Exception {
+        withEditor(
+                (fixture, scenario) -> {
+                    awaitLoaded(scenario, "base");
+                    renameWithSearch(scenario, ResourceEditorTabs.STYLES, "ProbeStyle");
+                    renameWithSearch(scenario, ResourceEditorTabs.THEMES, "ProbeTheme");
+                });
+    }
+
+    private static void renameWithSearch(
+            ActivityScenario<ResourcesEditorActivity> scenario, int tab, String originalName) {
+        scenario.onActivity(
+                activity -> {
+                    ViewPager2 pager = activity.findViewById(R.id.view_pager);
+                    pager.setCurrentItem(tab, false);
+                });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        scenario.onActivity(
+                activity -> {
+                    MaterialToolbar toolbar = activity.findViewById(R.id.topAppBar);
+                    SearchView search =
+                            (SearchView)
+                                    toolbar.getMenu().findItem(R.id.action_search).getActionView();
+                    search.setQuery(originalName, false);
+                    if (tab == ResourceEditorTabs.STYLES) {
+                        assertEquals(1, activity.stylesEditor.adapter.getItemCount());
+                        activity.stylesEditor.showEditStyleDialog(
+                                list(activity.stylesEditor, "stylesList", StyleModel.class).get(0));
+                    } else {
+                        assertEquals(1, activity.themesEditor.adapter.getItemCount());
+                        activity.themesEditor.showEditThemeDialog(
+                                list(activity.themesEditor, "themesList", StyleModel.class).get(0));
+                    }
+                });
+        scenario.onActivity(
+                activity -> {
+                    View dialog =
+                            WindowInspector.getGlobalWindowViews().stream()
+                                    .filter(
+                                            view ->
+                                                    view.isShown()
+                                                            && view.findViewById(R.id.style_name)
+                                                                    != null)
+                                    .findFirst()
+                                    .orElseThrow();
+                    EditText name = dialog.findViewById(R.id.style_name);
+                    name.setText("Renamed");
+                    assertTrue(dialog.findViewById(android.R.id.button1).performClick());
+                });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        scenario.onActivity(
+                activity -> {
+                    assertEquals(
+                            originalName.toLowerCase(java.util.Locale.ROOT),
+                            activity.getResourceSearchQuery());
+                    var adapter =
+                            tab == ResourceEditorTabs.STYLES
+                                    ? activity.stylesEditor.adapter
+                                    : activity.themesEditor.adapter;
+                    assertEquals(0, adapter.getItemCount());
                 });
     }
 

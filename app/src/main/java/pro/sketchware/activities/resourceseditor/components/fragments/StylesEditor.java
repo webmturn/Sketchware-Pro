@@ -97,8 +97,7 @@ public class StylesEditor extends ResourceEditorFragment {
         ResourceEditorDraftState.apply(snapshot, stylesList, notesMap);
         this.filePath = filePath;
         hasUnsavedChanges = true;
-        adapter = new StylesAdapter(stylesList, this, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        refreshAdapter();
         updateNoContentLayout();
     }
 
@@ -163,14 +162,19 @@ public class StylesEditor extends ResourceEditorFragment {
                                     defaultStyles,
                                     defaultNotes,
                                     stylesList);
-                    adapter = new StylesAdapter(stylesList, this, notesMap);
-                    binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     activity.checkForInvalidResources();
                     updateNoContentLayout();
                     if (hasUnsavedChanges) {
                         this.filePath = activity.stylesFilePath;
                     }
                 });
+    }
+
+    private void refreshAdapter() {
+        adapter = new StylesAdapter(stylesList, this, notesMap);
+        adapter.filter(activity.getResourceSearchQuery());
+        binding.recyclerView.setAdapter(adapter);
     }
 
     private void updateNoContentLayout() {
@@ -224,8 +228,7 @@ public class StylesEditor extends ResourceEditorFragment {
                         notesMap.put(notifyPosition, header);
                     }
                     markDraftChanged(style);
-                    adapter = new StylesAdapter(stylesList, this, notesMap);
-                    StylesEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     updateNoContentLayout();
                 });
         dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
@@ -268,8 +271,9 @@ public class StylesEditor extends ResourceEditorFragment {
         return rebuiltNotes;
     }
 
-    public void showEditStyleDialog(StyleModel style, int originalIndex) {
-        if (style == null || originalIndex < 0) {
+    public void showEditStyleDialog(StyleModel style) {
+        int originalIndex = stylesList.indexOf(style);
+        if (originalIndex < 0) {
             SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
             return;
         }
@@ -314,8 +318,7 @@ public class StylesEditor extends ResourceEditorFragment {
                         notesMap.put(currentIndex, header);
                     }
                     markDraftChanged(style);
-                    adapter = new StylesAdapter(stylesList, this, notesMap);
-                    StylesEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                 });
         dialog.setNeutralButton(
                 Helper.getResString(R.string.common_word_delete),
@@ -354,9 +357,7 @@ public class StylesEditor extends ResourceEditorFragment {
                                             }
                                             notesMap.clear();
                                             notesMap.putAll(reindexedNotes);
-                                            adapter = new StylesAdapter(stylesList, this, notesMap);
-                                            StylesEditor.this.binding.recyclerView.setAdapter(
-                                                    adapter);
+                                            refreshAdapter();
                                             d.dismiss();
                                             updateNoContentLayout();
                                             markDraftChanged(style);

@@ -97,8 +97,7 @@ public class ThemesEditor extends ResourceEditorFragment {
         ResourceEditorDraftState.apply(snapshot, themesList, notesMap);
         this.filePath = filePath;
         hasUnsavedChanges = true;
-        adapter = new StylesAdapter(themesList, this, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        refreshAdapter();
         updateNoContentLayout();
     }
 
@@ -156,14 +155,19 @@ public class ThemesEditor extends ResourceEditorFragment {
                                     defaultStyles,
                                     defaultNotes,
                                     themesList);
-                    adapter = new StylesAdapter(themesList, this, notesMap);
-                    binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     activity.checkForInvalidResources();
                     updateNoContentLayout();
                     if (hasUnsavedChanges) {
                         this.filePath = activity.themesFilePath;
                     }
                 });
+    }
+
+    private void refreshAdapter() {
+        adapter = new StylesAdapter(themesList, this, notesMap);
+        adapter.filter(activity.getResourceSearchQuery());
+        binding.recyclerView.setAdapter(adapter);
     }
 
     private void updateNoContentLayout() {
@@ -208,8 +212,7 @@ public class ThemesEditor extends ResourceEditorFragment {
                     if (!header.isEmpty()) {
                         notesMap.put(notifyPosition, header);
                     }
-                    adapter = new StylesAdapter(themesList, this, notesMap);
-                    ThemesEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     updateNoContentLayout();
                     markDraftChanged(theme);
                 });
@@ -218,8 +221,9 @@ public class ThemesEditor extends ResourceEditorFragment {
         dialog.show();
     }
 
-    public void showEditThemeDialog(StyleModel theme, int originalIndex) {
-        if (theme == null || originalIndex < 0) {
+    public void showEditThemeDialog(StyleModel theme) {
+        int originalIndex = themesList.indexOf(theme);
+        if (originalIndex < 0) {
             SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
             return;
         }
@@ -264,8 +268,7 @@ public class ThemesEditor extends ResourceEditorFragment {
                         notesMap.put(currentIndex, header);
                     }
 
-                    adapter = new StylesAdapter(themesList, this, notesMap);
-                    ThemesEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     markDraftChanged(theme);
                 });
         dialog.setNeutralButton(
@@ -305,9 +308,7 @@ public class ThemesEditor extends ResourceEditorFragment {
                                             }
                                             notesMap.clear();
                                             notesMap.putAll(reindexedNotes);
-                                            adapter = new StylesAdapter(themesList, this, notesMap);
-                                            ThemesEditor.this.binding.recyclerView.setAdapter(
-                                                    adapter);
+                                            refreshAdapter();
                                             d.dismiss();
                                             updateNoContentLayout();
                                             markDraftChanged(theme);

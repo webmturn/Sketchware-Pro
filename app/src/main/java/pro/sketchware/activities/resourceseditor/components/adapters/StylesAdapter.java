@@ -105,9 +105,9 @@ public class StylesAdapter extends RecyclerView.Adapter<StylesAdapter.StyleViewH
             binding.backgroundCard.setOnLongClickListener(
                     view -> {
                         if (fragment instanceof StylesEditor stylesEditor) {
-                            stylesEditor.showEditStyleDialog(style, originalIndex);
+                            stylesEditor.showEditStyleDialog(style);
                         } else if (fragment instanceof ThemesEditor themesEditor) {
-                            themesEditor.showEditThemeDialog(style, originalIndex);
+                            themesEditor.showEditThemeDialog(style);
                         }
                         return true;
                     });
