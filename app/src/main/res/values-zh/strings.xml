@@ -2365,6 +2365,7 @@
     <string name="nativelib_create_folder_msg">输入新文件夹名称</string>
     <string name="nativelib_error_import">无法导入库！[%s]</string>
     <string name="nativelib_error_rename_failed">重命名失败</string>
+    <string name="nativelib_error_delete_failed">无法删除 %s</string>
     <string name="nativelib_hint_folder_name">文件夹名称</string>
     <string name="nativelib_import_library">导入库</string>
     <string name="nativelib_new_folder">新文件夹</string>

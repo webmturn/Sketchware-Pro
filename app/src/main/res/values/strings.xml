@@ -2824,6 +2824,7 @@ Do you want to continue?"</string>
     <string name="nativelib_create_folder_msg">Enter the name of the new folder</string>
     <string name="nativelib_error_import">Couldn\'t import library! [%s]</string>
     <string name="nativelib_error_rename_failed">Renaming failed</string>
+    <string name="nativelib_error_delete_failed">Couldn\'t delete %s</string>
     <string name="nativelib_hint_folder_name">Folder name</string>
     <string name="nativelib_import_library">Import library</string>
     <string name="nativelib_new_folder">New folder</string>
