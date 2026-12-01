@@ -37,8 +37,11 @@ tasks.named("preBuild").configure { dependsOn(verifyMaterialSymbols) }
 android {
     compileSdk = 36
 
-    def gitCommitHash = "git rev-parse HEAD".execute().text.trim()
-    def shortCommitHash = "git rev-parse --short HEAD".execute().text.trim()
+    def gitCommitHash = providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", "rev-parse", "HEAD")
+        ignoreExitValue = true
+    }.standardOutput.asText.get().trim()
 
     defaultConfig {
         applicationId = "pro.sketchware"
