@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.Manifest;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -19,14 +20,67 @@ import org.junit.runner.RunWith;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.codegen.ActivityCodeGenerator;
+import pro.sketchware.core.codegen.ManifestGenerator;
+import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ProjectDataManager;
 
 @RunWith(AndroidJUnit4.class)
 public class DisabledBlocksTest {
+    @Test
+    public void youtubePlayerViewOrEnabledListenerAddsNetworkPermissions() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var libraries = ProjectDataManager.getLibraryManager(fixture.id);
+            var files = ProjectDataManager.getFileManager(fixture.id);
+            var activity = files.getActivities().get(0);
+            var listener = new BlockBean("1", "YouTube listener", "c", "YTPVSetListener");
+            listener.disabled = true;
+            data.putBlocks(
+                    activity.getJavaName(),
+                    "onCreate_initializeLogic",
+                    new ArrayList<>(List.of(listener)));
+            var paths = new ProjectFilePaths(context, fixture.id);
+            paths.initializeMetadata(libraries, files, data);
+            assertFalse(paths.buildConfig.hasPermission(BuildConfig.PERMISSION_INTERNET));
+            assertFalse(
+                    paths.buildConfig.hasPermission(BuildConfig.PERMISSION_ACCESS_NETWORK_STATE));
+
+            listener.disabled = false;
+            paths.initializeMetadata(libraries, files, data);
+            assertTrue(paths.buildConfig.hasPermission(BuildConfig.PERMISSION_INTERNET));
+            assertTrue(
+                    paths.buildConfig.hasPermission(BuildConfig.PERMISSION_ACCESS_NETWORK_STATE));
+
+            listener.disabled = true;
+            var player = new ViewBean("player", ViewBeans.VIEW_TYPE_WIDGET_YOUTUBEPLAYERVIEW);
+            player.parent = "root";
+            player.convert =
+                    "com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView";
+            data.addView(activity.getXmlName(), player);
+            paths.initializeMetadata(libraries, files, data);
+            assertTrue(paths.buildConfig.constVarComponent.isYoutubePlayerUsed);
+            var generator =
+                    new ManifestGenerator(
+                            paths.buildConfig,
+                            new ArrayList<>(),
+                            new BuiltInLibraryManager(fixture.id));
+            generator.setProjectFilePaths(paths);
+            String manifest = generator.generateManifest();
+            assertTrue(manifest.contains("android:name=\"" + Manifest.permission.INTERNET + "\""));
+            assertTrue(
+                    manifest.contains(
+                            "android:name=\"" + Manifest.permission.ACCESS_NETWORK_STATE + "\""));
+        }
+    }
+
     @Test
     public void disabledBranchesDoNotAddPermissionsLibrariesOrImports() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

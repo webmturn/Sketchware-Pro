@@ -926,6 +926,7 @@ public class ProjectFilePaths {
                             break;
 
                         case "webViewLoadUrl":
+                        case "YTPVSetListener":
                             buildConfig.addPermission(BuildConfig.PERMISSION_INTERNET);
                             buildConfig.addPermission(BuildConfig.PERMISSION_ACCESS_NETWORK_STATE);
                             break;
@@ -935,6 +936,10 @@ public class ProjectFilePaths {
                 }
             }
             buildConfig.reset();
+        }
+        if (buildConfig.constVarComponent.isYoutubePlayerUsed) {
+            buildConfig.addPermission(BuildConfig.PERMISSION_INTERNET);
+            buildConfig.addPermission(BuildConfig.PERMISSION_ACCESS_NETWORK_STATE);
         }
     }
 
