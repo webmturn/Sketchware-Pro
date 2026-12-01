@@ -365,7 +365,7 @@ public class EventsHandler {
             default -> {
                 EventMatch match = findCustomEventByName(name);
                 yield match != null
-                        ? String.format(match.event.getCode().replace("###", targetId), param)
+                        ? EventCodeTemplate.expand(match.event.getCode(), targetId, param)
                         : "//no code";
             }
         };
@@ -441,7 +441,7 @@ public class EventsHandler {
             default -> {
                 ListenerMatch match = findCustomListenerByName(name);
                 yield match != null
-                        ? String.format(match.listener.getCode().replace("###", var), param)
+                        ? EventCodeTemplate.expand(match.listener.getCode(), var, param)
                         : "//no listener code";
             }
         };
