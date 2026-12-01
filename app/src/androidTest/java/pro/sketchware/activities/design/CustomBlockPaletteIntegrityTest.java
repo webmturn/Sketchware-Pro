@@ -159,7 +159,13 @@ public class CustomBlockPaletteIntegrityTest {
         try (var fixture = new CustomBlockPaletteConfigurationTest.Fixture()) {
             ProjectDataManager.reloadProjectFromData(fixture.project.id());
             var chain = new java.util.ArrayList<BlockBean>();
-            chain.add(new BlockBean("1", "probe", " ", fixture.name));
+            chain.add(
+                    new BlockBean(
+                            "1",
+                            String.join(
+                                    " ", java.util.Collections.nCopies(16, "long custom block")),
+                            " ",
+                            fixture.name));
             ProjectDataManager.getProjectDataManager(fixture.project.id())
                     .putBlocks(
                             ProjectFileBean.DEFAULT_JAVA_NAME, "onCreate_initializeLogic", chain);
@@ -187,11 +193,11 @@ public class CustomBlockPaletteIntegrityTest {
                     () -> {
                         RecyclerView recycler =
                                 rootWith(R.id.subtitle).findViewById(R.id.recyclerView);
+                        View row = recycler.findViewHolderForAdapterPosition(0).itemView;
                         assertTrue(
-                                recycler.findViewHolderForAdapterPosition(0)
-                                        .itemView
-                                        .findViewById(R.id.transparentOverlay)
-                                        .performClick());
+                                row.findViewById(R.id.block_preview_scroll)
+                                        .canScrollHorizontally(1));
+                        assertTrue(row.performClick());
                     });
             click(android.R.id.button1);
             onMain(

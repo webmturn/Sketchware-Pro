@@ -10,14 +10,9 @@
     app:cardElevation="0dp"
     app:strokeWidth="0.5dp">
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
         <RelativeLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="wrap_content">
 
             <com.google.android.material.checkbox.MaterialCheckBox
                 android:id="@+id/checkBox"
@@ -29,32 +24,32 @@
                 android:id="@+id/tv_block_id"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_toRightOf="@id/checkBox"
+                android:layout_toEndOf="@id/checkBox"
                 android:paddingVertical="8dp"
-                android:paddingLeft="4dp"
+                android:paddingStart="4dp"
                 android:singleLine="true"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 tools:text="Block ID" />
 
-            <LinearLayout
-                android:id="@+id/customBlocksContainer"
-                android:layout_width="wrap_content"
+            <HorizontalScrollView
+                android:id="@+id/block_preview_scroll"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_below="@id/tv_block_id"
                 android:layout_alignStart="@id/tv_block_id"
-                android:orientation="horizontal"
-                android:paddingLeft="4dp"
-                android:paddingBottom="8dp"/>
+                android:layout_alignParentEnd="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/customBlocksContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingBottom="8dp" />
+
+            </HorizontalScrollView>
 
         </RelativeLayout>
-
-        <View
-            android:id="@+id/transparentOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="?selectableItemBackground"
-            android:clickable="true" />
-
-    </FrameLayout>
 
 </com.google.android.material.card.MaterialCardView>
