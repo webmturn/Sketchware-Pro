@@ -1,30 +1,27 @@
 package pro.sketchware.activities.editor.manage.sound;
 
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-
 import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentActivity;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.ProjectResourceBean;
-
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Timer;
-import java.util.TimerTask;
-
+import pro.sketchware.R;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.util.AudioMetadata;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
-import pro.sketchware.R;
 import pro.sketchware.util.SketchwareUtil;
 
-public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHolder> extends RecyclerView.Adapter<VH> {
+public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHolder>
+        extends RecyclerView.Adapter<VH> {
     protected final SoundPlayer soundPlayer;
     private RecyclerView recyclerView;
 
@@ -37,9 +34,11 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
 
     protected abstract Path getAudio(int position);
 
-    protected VH getViewHolder(int position) {
-        //noinspection unchecked
-        return (VH) recyclerView.findViewHolderForLayoutPosition(position);
+    private ViewHolder getViewHolder(int position) {
+        if (recyclerView == null) return null;
+        return recyclerView.findViewHolderForAdapterPosition(position) instanceof ViewHolder holder
+                ? holder
+                : null;
     }
 
     public void stopPlayback() {
@@ -53,20 +52,21 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
 
     @Override
     public void onDetachedFromRecyclerView(@NonNull RecyclerView recyclerView) {
-        if (recyclerView.equals(this.recyclerView)) {
+        if (recyclerView == this.recyclerView) {
             this.recyclerView = null;
+            soundPlayer.stopPlayback();
         }
     }
 
     @Override
     public void onViewAttachedToWindow(@NonNull VH holder) {
-        if (soundPlayer.isNowPlayingItemOffscreen) {
-            soundPlayer.isNowPlayingItemOffscreen = false;
-            soundPlayer.reschedule(holder.getLayoutPosition());
+        if (holder.getBindingAdapterPosition() == soundPlayer.getNowPlayingPosition()
+                && soundPlayer.isPlaying()) {
+            soundPlayer.scheduleProgress();
         }
     }
 
-    public static abstract class ViewHolder extends RecyclerView.ViewHolder {
+    public abstract static class ViewHolder extends RecyclerView.ViewHolder {
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
         }
@@ -93,23 +93,24 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
     }
 
     public static class SoundPlayer {
-        private final FragmentActivity context;
+        private static final int PROGRESS_UPDATE_MS = 100;
+
         private final SoundPlayingAdapter<?> adapter;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable progressUpdate = this::updateProgress;
         private MediaPlayer mediaPlayer;
-        private Timer timer = new Timer();
         private int nowPlayingPosition = -1;
-        private boolean isNowPlayingItemOffscreen;
 
         public SoundPlayer(FragmentActivity context, SoundPlayingAdapter<?> adapter) {
-            this.context = context;
             this.adapter = adapter;
-
-            this.context.getLifecycle().addObserver(new DefaultLifecycleObserver() {
-                @Override
-                public void onPause(@NonNull LifecycleOwner owner) {
-                    stopPlayback();
-                }
-            });
+            context.getLifecycle()
+                    .addObserver(
+                            new DefaultLifecycleObserver() {
+                                @Override
+                                public void onPause(@NonNull LifecycleOwner owner) {
+                                    stopPlayback();
+                                }
+                            });
         }
 
         public int getNowPlayingPosition() {
@@ -117,72 +118,54 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
         }
 
         public void onPlayPressed(int position) {
+            if (position < 0 || position >= adapter.getItemCount()) return;
             if (nowPlayingPosition == position) {
-                if (mediaPlayer != null) {
-                    if (mediaPlayer.isPlaying()) {
-                        timer.cancel();
-                        mediaPlayer.pause();
-                        adapter.getData(position).curSoundPosition = mediaPlayer.getCurrentPosition();
-                    } else {
-                        mediaPlayer.start();
-                        reschedule(position);
-                    }
-                    adapter.notifyItemChanged(position);
-                }
-            } else {
-                if (mediaPlayer != null && mediaPlayer.isPlaying()) {
-                    timer.cancel();
+                if (mediaPlayer.isPlaying()) {
+                    handler.removeCallbacks(progressUpdate);
                     mediaPlayer.pause();
-                    mediaPlayer.release();
-                    mediaPlayer = null;
-                    adapter.notifyItemChanged(nowPlayingPosition);
+                    adapter.getData(position).curSoundPosition = mediaPlayer.getCurrentPosition();
+                } else {
+                    mediaPlayer.start();
+                    scheduleProgress();
                 }
+                adapter.notifyItemChanged(position);
+                return;
+            }
 
-                nowPlayingPosition = position;
-                mediaPlayer = new MediaPlayer();
-                mediaPlayer.setAudioAttributes(AudioMetadata.MEDIA_PLAYER_AUDIO_ATTRIBUTES);
-                mediaPlayer.setOnPreparedListener(mp -> {
-                    mp.start();
-                    reschedule(position);
-                    adapter.notifyItemChanged(position);
-                });
-                mediaPlayer.setOnCompletionListener(mp -> {
-                    timer.cancel();
-                    if (nowPlayingPosition == position) {
-                        adapter.getData(position).curSoundPosition = 0;
-                        adapter.notifyItemChanged(position);
-                        nowPlayingPosition = -1;
-                    }
-                });
-
-                var audio = adapter.getAudio(position);
-                try {
-                    mediaPlayer.setDataSource(audio.toString());
-                    mediaPlayer.prepare();
-                } catch (IOException e) {
-                    adapter.notifyItemChanged(nowPlayingPosition);
-                    nowPlayingPosition = -1;
-
-                    LogUtil.e("SoundPlayer", "Failed to play Sound " + audio, e);
-                    SketchwareUtil.toastError(String.format(Helper.getResString(R.string.error_play_sound), e));
-                }
+            stopPlayback();
+            nowPlayingPosition = position;
+            mediaPlayer = new MediaPlayer();
+            mediaPlayer.setAudioAttributes(AudioMetadata.MEDIA_PLAYER_AUDIO_ATTRIBUTES);
+            mediaPlayer.setOnCompletionListener(
+                    player -> {
+                        if (player == mediaPlayer) stopPlayback();
+                    });
+            Path audio = adapter.getAudio(position);
+            try {
+                mediaPlayer.setDataSource(audio.toString());
+                mediaPlayer.prepare();
+                mediaPlayer.start();
+                scheduleProgress();
+                adapter.notifyItemChanged(position);
+            } catch (IOException e) {
+                stopPlayback();
+                LogUtil.e("SoundPlayer", "Failed to play Sound " + audio, e);
+                SketchwareUtil.toastError(
+                        String.format(Helper.getResString(R.string.error_play_sound), e));
             }
         }
 
         public void stopPlayback() {
-            timer.cancel();
-            if (nowPlayingPosition != -1) {
-                adapter.getData(nowPlayingPosition).curSoundPosition = 0;
-                adapter.notifyItemChanged(nowPlayingPosition);
-                nowPlayingPosition = -1;
-            }
-
+            handler.removeCallbacks(progressUpdate);
+            int previousPosition = nowPlayingPosition;
+            nowPlayingPosition = -1;
             if (mediaPlayer != null) {
-                if (mediaPlayer.isPlaying()) {
-                    mediaPlayer.pause();
-                }
                 mediaPlayer.release();
                 mediaPlayer = null;
+            }
+            if (previousPosition >= 0 && previousPosition < adapter.getItemCount()) {
+                adapter.getData(previousPosition).curSoundPosition = 0;
+                adapter.notifyItemChanged(previousPosition);
             }
         }
 
@@ -190,25 +173,21 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
             return mediaPlayer != null && mediaPlayer.isPlaying();
         }
 
-        private void reschedule(int position) {
-            timer = new Timer();
-            timer.schedule(new TimerTask() {
-                @Override
-                public void run() {
-                    context.runOnUiThread(() -> {
-                        if (mediaPlayer == null || nowPlayingPosition != position) return;
-                        var holder = adapter.getViewHolder(position);
-                        if (holder != null) {
-                            int positionInS = mediaPlayer.getCurrentPosition() / 1000;
-                            holder.getCurrentPosition().setText(String.format("%d:%02d", positionInS / 60, positionInS % 60));
-                            holder.getPlaybackProgress().setProgress(mediaPlayer.getCurrentPosition() / 100);
-                        } else {
-                            timer.cancel();
-                            isNowPlayingItemOffscreen = true;
-                        }
-                    });
-                }
-            }, 100, 100);
+        private void scheduleProgress() {
+            handler.removeCallbacks(progressUpdate);
+            handler.postDelayed(progressUpdate, PROGRESS_UPDATE_MS);
+        }
+
+        private void updateProgress() {
+            if (!isPlaying()) return;
+            ViewHolder holder = adapter.getViewHolder(nowPlayingPosition);
+            if (holder == null || holder.getCurrentPosition() == null) return;
+            int milliseconds = mediaPlayer.getCurrentPosition();
+            int seconds = milliseconds / 1000;
+            holder.getCurrentPosition()
+                    .setText(String.format("%d:%02d", seconds / 60, seconds % 60));
+            holder.getPlaybackProgress().setProgress(milliseconds / 100);
+            handler.postDelayed(progressUpdate, PROGRESS_UPDATE_MS);
         }
     }
 }
