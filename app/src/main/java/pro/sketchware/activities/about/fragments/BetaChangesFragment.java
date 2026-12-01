@@ -4,23 +4,19 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
-
 import com.google.gson.Gson;
-
 import java.util.ArrayList;
 import java.util.Arrays;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.activities.about.adapters.CommitAdapter;
 import pro.sketchware.activities.about.models.AboutAppViewModel;
 import pro.sketchware.activities.about.models.AboutResponseModel;
 import pro.sketchware.databinding.FragmentBetaChangesBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.Network;
 import pro.sketchware.util.SketchwareUtil;
 
@@ -36,7 +32,8 @@ public class BetaChangesFragment extends Fragment {
     private static final int COMMITS_PER_PAGE = 100;
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+    public View onCreateView(
+            @NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         binding = FragmentBetaChangesBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -50,23 +47,28 @@ public class BetaChangesFragment extends Fragment {
         adapter = new CommitAdapter(aboutAppData);
         binding.list.setAdapter(adapter);
 
-        aboutAppData.getCommitDetailsList().observe(getViewLifecycleOwner(), commitDetailsArrayList -> {
-            if (commitDetailsArrayList != null) {
-                adapter.hideLoading();
-                adapter.addItems(commitDetailsArrayList);
-            }
-        });
+        aboutAppData
+                .getCommitDetailsList()
+                .observe(
+                        getViewLifecycleOwner(),
+                        commitDetailsArrayList -> {
+                            if (commitDetailsArrayList != null) {
+                                adapter.hideLoading();
+                                adapter.addItems(commitDetailsArrayList);
+                            }
+                        });
 
-        binding.list.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                super.onScrolled(recyclerView, dx, dy);
-                if (!recyclerView.canScrollVertically(1) && !isLoading) {
-                    adapter.showLoading();
-                    loadCommitData(nextPage);
-                }
-            }
-        });
+        binding.list.addOnScrollListener(
+                new RecyclerView.OnScrollListener() {
+                    @Override
+                    public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                        super.onScrolled(recyclerView, dx, dy);
+                        if (!recyclerView.canScrollVertically(1) && !isLoading) {
+                            adapter.showLoading();
+                            loadCommitData(nextPage);
+                        }
+                    }
+                });
 
         loadCommitData(nextPage);
     }
@@ -76,33 +78,44 @@ public class BetaChangesFragment extends Fragment {
 
         isLoading = true;
 
-        String commitsUrl = String.format(Helper.getResString(R.string.link_github_commits_url),
-                COMMITS_PER_PAGE,
-                page);
+        String commitsUrl =
+                String.format(
+                        Helper.getResString(R.string.link_github_commits_url),
+                        COMMITS_PER_PAGE,
+                        page);
 
-        new Network().get(commitsUrl, response -> {
-            isLoading = false;
-            adapter.hideLoading();
+        new Network()
+                .get(
+                        commitsUrl,
+                        response -> {
+                            isLoading = false;
+                            adapter.hideLoading();
 
-            try {
-                if (response != null) {
-                    Gson gson = new Gson();
-                    AboutResponseModel.CommitDetails[] commitDetailsArray = gson.fromJson(response, AboutResponseModel.CommitDetails[].class);
-                    if (commitDetailsArray != null) {
-                        ArrayList<AboutResponseModel.CommitDetails> existing = aboutAppData.getCommitDetailsList().getValue();
-                        if (existing == null) {
-                            existing = new ArrayList<>();
-                        }
-                        existing.addAll(Arrays.asList(commitDetailsArray));
-                        aboutAppData.setCommitDetailsList(existing);
-                        nextPage++;
-                    }
-                } else {
-                    SketchwareUtil.toastError(Helper.getResString(R.string.github_api_error_message));
-                }
-            } catch (Exception e) {
-                SketchwareUtil.toastError(Helper.getResString(R.string.github_api_error_message));
-            }
-        });
+                            try {
+                                if (response != null) {
+                                    Gson gson = new Gson();
+                                    AboutResponseModel.CommitDetails[] commitDetailsArray =
+                                            gson.fromJson(
+                                                    response,
+                                                    AboutResponseModel.CommitDetails[].class);
+                                    if (commitDetailsArray != null) {
+                                        ArrayList<AboutResponseModel.CommitDetails> existing =
+                                                aboutAppData.getCommitDetailsList().getValue();
+                                        if (existing == null) {
+                                            existing = new ArrayList<>();
+                                        }
+                                        existing.addAll(Arrays.asList(commitDetailsArray));
+                                        aboutAppData.setCommitDetailsList(existing);
+                                        nextPage++;
+                                    }
+                                } else {
+                                    SketchwareUtil.toastError(
+                                            Helper.getResString(R.string.github_api_error_message));
+                                }
+                            } catch (Exception e) {
+                                SketchwareUtil.toastError(
+                                        Helper.getResString(R.string.github_api_error_message));
+                            }
+                        });
     }
 }

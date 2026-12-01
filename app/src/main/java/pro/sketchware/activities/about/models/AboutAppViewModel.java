@@ -3,14 +3,16 @@ package pro.sketchware.activities.about.models;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
-
 import java.util.ArrayList;
 
 public class AboutAppViewModel extends ViewModel {
     private final MutableLiveData<String> discordInviteLink = new MutableLiveData<>();
-    private final MutableLiveData<ArrayList<AboutResponseModel.TeamMember>> teamMembers = new MutableLiveData<>();
-    private final MutableLiveData<ArrayList<AboutResponseModel.ChangeLogs>> changelog = new MutableLiveData<>();
-    private final MutableLiveData<ArrayList<AboutResponseModel.CommitDetails>> commitDetailsList = new MutableLiveData<>();
+    private final MutableLiveData<ArrayList<AboutResponseModel.TeamMember>> teamMembers =
+            new MutableLiveData<>();
+    private final MutableLiveData<ArrayList<AboutResponseModel.ChangeLogs>> changelog =
+            new MutableLiveData<>();
+    private final MutableLiveData<ArrayList<AboutResponseModel.CommitDetails>> commitDetailsList =
+            new MutableLiveData<>();
 
     public LiveData<String> getDiscordInviteLink() {
         return discordInviteLink;
@@ -52,7 +54,6 @@ public class AboutAppViewModel extends ViewModel {
 
         this.teamMembers.setValue(sortedTeamMembers);
     }
-
 
     public ArrayList<String> getCoreTeamMembers() {
         ArrayList<String> coreTeam = new ArrayList<>();
