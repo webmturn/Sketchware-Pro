@@ -2,6 +2,7 @@ package pro.sketchware.beans;
 
 import androidx.annotation.NonNull;
 import java.util.ArrayList;
+import pro.sketchware.core.project.RemovedViewLogic;
 import pro.sketchware.util.format.ReflectiveToString;
 
 public class HistoryViewBean extends ReflectiveToString {
@@ -16,6 +17,7 @@ public class HistoryViewBean extends ReflectiveToString {
     public ViewBean moveData;
     public ViewBean prevUpdateData;
     public ArrayList<ViewBean> removedData;
+    private RemovedViewLogic removedLogic;
 
     public void actionAdd(ArrayList<ViewBean> arrayList) {
         actionType = 0;
@@ -33,8 +35,9 @@ public class HistoryViewBean extends ReflectiveToString {
         moveData.copy(viewBean);
     }
 
-    public void actionRemove(ArrayList<ViewBean> arrayList) {
+    public void actionRemove(ArrayList<ViewBean> arrayList, RemovedViewLogic removedLogic) {
         actionType = 2;
+        this.removedLogic = removedLogic;
         removedData = new ArrayList<>();
         for (ViewBean bean : arrayList) {
             ViewBean viewBean = new ViewBean();
@@ -53,12 +56,14 @@ public class HistoryViewBean extends ReflectiveToString {
 
     public void actionOverride(ArrayList<ViewBean> addedBeans, ArrayList<ViewBean> removedBeans) {
         actionAdd(addedBeans);
-        actionRemove(removedBeans);
+        actionRemove(removedBeans, null);
         actionType = ACTION_TYPE_OVERRIDE;
     }
 
     public void copy(HistoryViewBean historyViewBean) {
         actionType = historyViewBean.actionType;
+        // Redo captures the logic removed again so the next undo can restore the latest edits.
+        removedLogic = historyViewBean.removedLogic;
         if (historyViewBean.prevUpdateData != null) {
             prevUpdateData = new ViewBean();
             prevUpdateData.copy(historyViewBean.prevUpdateData);
@@ -111,6 +116,10 @@ public class HistoryViewBean extends ReflectiveToString {
 
     public ArrayList<ViewBean> getRemovedData() {
         return removedData;
+    }
+
+    public RemovedViewLogic getRemovedLogic() {
+        return removedLogic;
     }
 
     @Override

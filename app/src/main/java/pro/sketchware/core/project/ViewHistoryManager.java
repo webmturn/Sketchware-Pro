@@ -104,9 +104,10 @@ public class ViewHistoryManager {
         addHistoryEntry(layoutFileName, historyViewBean);
     }
 
-    public void recordRemove(String layoutFileName, ArrayList<ViewBean> viewBeans) {
+    public void recordRemove(
+            String layoutFileName, ArrayList<ViewBean> viewBeans, RemovedViewLogic removedLogic) {
         HistoryViewBean historyViewBean = new HistoryViewBean();
-        historyViewBean.actionRemove(viewBeans);
+        historyViewBean.actionRemove(viewBeans, removedLogic);
         if (!historyMap.containsKey(layoutFileName)) initHistory(layoutFileName);
         trimFutureHistory(layoutFileName);
         addHistoryEntry(layoutFileName, historyViewBean);

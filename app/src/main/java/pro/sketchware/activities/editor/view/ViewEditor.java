@@ -61,6 +61,7 @@ import pro.sketchware.core.layout.ViewTypeNames;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectThemeColors;
+import pro.sketchware.core.project.RemovedViewLogic;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
@@ -536,14 +537,14 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     public void deleteWidget(ViewBean viewBean) {
-        ArrayList<ViewBean> viewsToRemove =
-                ProjectDataManager.getProjectDataManager(scId)
-                        .getViewWithChildren(xmlName, viewBean);
-        for (int size = viewsToRemove.size() - 1; size >= 0; size--) {
-            ProjectDataManager.getProjectDataManager(scId)
-                    .removeView(projectFileBean, viewsToRemove.get(size));
-        }
-        removeViews(viewsToRemove, true);
+        var data = ProjectDataManager.getProjectDataManager(scId);
+        var viewsToRemove = data.getViewWithChildren(xmlName, viewBean);
+        var removedLogic = new RemovedViewLogic();
+        data.removeViews(projectFileBean, viewsToRemove, removedLogic);
+        ViewHistoryManager.getInstance(scId)
+                .recordRemove(projectFileBean.getXmlName(), viewsToRemove, removedLogic);
+        if (historyChangeListener != null) historyChangeListener.onCallback();
+        removeViews(viewsToRemove);
     }
 
     public void setFavoriteData(ArrayList<WidgetCollectionBean> collections) {
@@ -680,21 +681,8 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         initialDeleteViewUi();
     }
 
-    public void removeViews(ArrayList<ViewBean> views, boolean recordHistory) {
-        if (recordHistory) {
-            ViewHistoryManager.getInstance(scId).recordRemove(projectFileBean.getXmlName(), views);
-            if (historyChangeListener != null) {
-                historyChangeListener.onCallback();
-            }
-        }
-        int size = views.size();
-        while (true) {
-            size--;
-            if (size < 0) {
-                return;
-            }
-            removeView(views.get(size));
-        }
+    public void removeViews(ArrayList<ViewBean> views) {
+        for (int i = views.size() - 1; i >= 0; i--) removeView(views.get(i));
     }
 
     private void clearCollectionWidget() {

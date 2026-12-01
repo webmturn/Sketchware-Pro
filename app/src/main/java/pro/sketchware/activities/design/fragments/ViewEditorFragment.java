@@ -476,10 +476,12 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
                     viewEditor.setSelectedItem(viewEditor.selectView(currentUpdateData), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_REMOVE) {
-                    for (ViewBean viewBean : historyViewBean.getRemovedData()) {
-                        projectData().removeView(projectFileBean, viewBean);
-                    }
-                    viewEditor.removeViews(historyViewBean.getRemovedData(), false);
+                    projectData()
+                            .removeViews(
+                                    projectFileBean,
+                                    historyViewBean.getRemovedData(),
+                                    historyViewBean.getRemovedLogic());
+                    viewEditor.removeViews(historyViewBean.getRemovedData());
                     viewEditor.clearSelection();
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {
                     ViewBean movedData = historyViewBean.getMovedData();
@@ -533,7 +535,7 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     for (ViewBean view : historyViewBean.getAddedData()) {
                         projectData().removeView(projectFileBean, view);
                     }
-                    viewEditor.removeViews(historyViewBean.getAddedData(), false);
+                    viewEditor.removeViews(historyViewBean.getAddedData());
                     viewEditor.clearSelection();
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_UPDATE) {
                     ViewBean prevUpdateData = historyViewBean.getPrevUpdateData();
@@ -553,6 +555,7 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     for (ViewBean view : historyViewBean.getRemovedData()) {
                         projectData().addView(projectFileBean.getXmlName(), view);
                     }
+                    historyViewBean.getRemovedLogic().restore(projectData());
                     viewEditor.setSelectedItem(
                             viewEditor.addViews(historyViewBean.getRemovedData(), false), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {

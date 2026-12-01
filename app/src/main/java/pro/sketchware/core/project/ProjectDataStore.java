@@ -393,6 +393,19 @@ public class ProjectDataStore {
      * @param targetBean the view to remove
      */
     public void removeView(ProjectFileBean fileBean, ViewBean targetBean) {
+        removeView(fileBean, targetBean, null);
+    }
+
+    public void removeViews(
+            ProjectFileBean fileBean, List<ViewBean> views, RemovedViewLogic removedLogic) {
+        removedLogic.clear();
+        for (int i = views.size() - 1; i >= 0; i--) {
+            removeView(fileBean, views.get(i), removedLogic);
+        }
+    }
+
+    private void removeView(
+            ProjectFileBean fileBean, ViewBean targetBean, RemovedViewLogic removedLogic) {
         if (!viewMap.containsKey(fileBean.getXmlName())) return;
         ArrayList<ViewBean> views = viewMap.get(fileBean.getXmlName());
         for (int i = views.size() - 1; i >= 0; i--) {
@@ -403,9 +416,13 @@ public class ProjectDataStore {
         }
         int fileType = fileBean.fileType;
         if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-            removeEventsByTarget(fileBean.getJavaName(), targetBean.id);
+            removeTargetEvents(fileBean.getJavaName(), targetBean.id, false, removedLogic);
             removeBlockReferences(
-                    fileBean.getJavaName(), targetBean.getClassInfo(), targetBean.id, true);
+                    fileBean.getJavaName(),
+                    targetBean.getClassInfo(),
+                    targetBean.id,
+                    true,
+                    removedLogic);
         } else if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
             ArrayList<Pair<String, String>> customViewPairs = new ArrayList<>();
             for (Map.Entry<String, ArrayList<ViewBean>> entry : viewMap.entrySet()) {
@@ -423,34 +440,16 @@ public class ProjectDataStore {
                 }
             }
             for (Pair<String, String> viewPair : customViewPairs) {
-                if (!blockMap.containsKey(viewPair.first)) continue;
-                HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(viewPair.first);
-                if (!blockEntryMap.containsKey(viewPair.second)) continue;
-                ArrayList<BlockBean> blockBeans = blockEntryMap.get(viewPair.second);
-                if (blockBeans == null || blockBeans.isEmpty()) continue;
-                for (int i = blockBeans.size() - 1; i >= 0; i--) {
-                    BlockBean blockBean = blockBeans.get(i);
-                    ClassInfo blockClassInfo = blockBean.getClassInfo();
-                    if (blockClassInfo != null
-                            && blockClassInfo.isExactType(targetBean.getClassInfo().getClassName())
-                            && blockBean.spec.equals(targetBean.id)) {
-                        blockBeans.remove(i);
-                        continue;
-                    }
-                    ArrayList<ClassInfo> paramClassInfos = blockBean.getParamClassInfo();
-                    if (paramClassInfos != null && !paramClassInfos.isEmpty()) {
-                        for (int b = 0; b < paramClassInfos.size(); b++) {
-                            ClassInfo paramClassInfo = paramClassInfos.get(b);
-                            if (paramClassInfo != null
-                                    && targetBean.getClassInfo().isAssignableFrom(paramClassInfo)
-                                    && blockBean.parameters.get(b).equals(targetBean.id))
-                                blockBean.parameters.set(b, "");
-                        }
-                    }
-                }
+                removeReferencesInStack(
+                        viewPair.first,
+                        viewPair.second,
+                        getBlocks(viewPair.first, viewPair.second),
+                        targetBean.getClassInfo(),
+                        targetBean.id,
+                        removedLogic);
             }
         } else if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER) {
-            removeViewEventsByTarget(fileBean.getDrawersJavaName(), targetBean.id);
+            removeTargetEvents(fileBean.getDrawersJavaName(), targetBean.id, true, removedLogic);
         }
     }
 
@@ -615,7 +614,15 @@ public class ProjectDataStore {
      */
     public void removeBlockReferences(
             String fileName, ClassInfo classInfo, String targetId, boolean skipCustomView) {
-        if (!blockMap.containsKey(fileName)) return;
+        removeBlockReferences(fileName, classInfo, targetId, skipCustomView, null);
+    }
+
+    private void removeBlockReferences(
+            String fileName,
+            ClassInfo classInfo,
+            String targetId,
+            boolean skipCustomView,
+            RemovedViewLogic removedLogic) {
         HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
         if (blockEntryMap == null) return;
         for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
@@ -623,26 +630,42 @@ public class ProjectDataStore {
                     && entry.getKey()
                             .substring(entry.getKey().lastIndexOf("_") + 1)
                             .equals("onBindCustomView")) continue;
-            ArrayList<BlockBean> blockBeans = entry.getValue();
-            if (blockBeans == null || blockBeans.isEmpty()) continue;
-            for (int i = blockBeans.size() - 1; i >= 0; i--) {
-                BlockBean blockBean = blockBeans.get(i);
-                ClassInfo blockClassInfo = blockBean.getClassInfo();
-                if (blockClassInfo != null
-                        && blockClassInfo.isExactType(classInfo.getClassName())
-                        && blockBean.spec.equals(targetId)) {
-                    blockBeans.remove(i);
-                    continue;
-                }
-                ArrayList<ClassInfo> paramClassInfos = blockBean.getParamClassInfo();
-                if (paramClassInfos != null && !paramClassInfos.isEmpty()) {
-                    for (int b = 0; b < paramClassInfos.size(); b++) {
-                        ClassInfo paramClassInfo = paramClassInfos.get(b);
-                        if (paramClassInfo != null
-                                && classInfo.isAssignableFrom(paramClassInfo)
-                                && blockBean.parameters.get(b).equals(targetId))
-                            blockBean.parameters.set(b, "");
+            removeReferencesInStack(
+                    fileName, entry.getKey(), entry.getValue(), classInfo, targetId, removedLogic);
+        }
+    }
+
+    private static void removeReferencesInStack(
+            String fileName,
+            String key,
+            ArrayList<BlockBean> blocks,
+            ClassInfo classInfo,
+            String targetId,
+            RemovedViewLogic removedLogic) {
+        if (blocks == null) return;
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            BlockBean block = blocks.get(i);
+            ClassInfo blockClassInfo = block.getClassInfo();
+            if (blockClassInfo != null
+                    && blockClassInfo.isExactType(classInfo.getClassName())
+                    && block.spec.equals(targetId)) {
+                if (removedLogic != null) removedLogic.rememberBlock(fileName, key, i, block);
+                blocks.remove(i);
+                continue;
+            }
+            var parameterTypes = block.getParamClassInfo();
+            if (block.parameters == null) continue;
+            for (int slot = 0;
+                    slot < Math.min(parameterTypes.size(), block.parameters.size());
+                    slot++) {
+                ClassInfo parameterType = parameterTypes.get(slot);
+                if (parameterType != null
+                        && classInfo.isAssignableFrom(parameterType)
+                        && targetId.equals(block.parameters.get(slot))) {
+                    if (removedLogic != null) {
+                        removedLogic.rememberReference(fileName, key, block, slot);
                     }
+                    block.parameters.set(slot, "");
                 }
             }
         }
@@ -1510,9 +1533,7 @@ public class ProjectDataStore {
     }
 
     public void removeViewEventsByTarget(String fileName, String targetId) {
-        if (!eventMap.containsKey(fileName)) return;
-        ArrayList<EventBean> events = eventMap.get(fileName);
-        events.removeIf(event -> event.eventType == 4 && event.targetId.equals(targetId));
+        removeTargetEvents(fileName, targetId, true, null);
     }
 
     public final boolean saveLogicFile(String filePath) {
@@ -1538,17 +1559,28 @@ public class ProjectDataStore {
     }
 
     public void removeEventsByTarget(String fileName, String targetId) {
-        if (!eventMap.containsKey(fileName)) return;
+        removeTargetEvents(fileName, targetId, false, null);
+    }
+
+    private void removeTargetEvents(
+            String fileName, String targetId, boolean drawerOnly, RemovedViewLogic removedLogic) {
         ArrayList<EventBean> events = eventMap.get(fileName);
         if (events == null) return;
         HashMap<String, ArrayList<BlockBean>> fileBlocks =
                 blockMap != null ? blockMap.get(fileName) : null;
         for (int i = events.size() - 1; i >= 0; i--) {
             EventBean eventBean = events.get(i);
-            if (eventBean.targetId.equals(targetId)) {
-                events.remove(i);
-                if (fileBlocks != null) {
-                    fileBlocks.remove(eventBean.targetId + "_" + eventBean.eventName);
+            if (!eventBean.targetId.equals(targetId)
+                    || (drawerOnly && eventBean.eventType != EventBean.EVENT_TYPE_DRAWER_VIEW)) {
+                continue;
+            }
+            if (removedLogic != null) removedLogic.rememberEvent(fileName, i, eventBean);
+            events.remove(i);
+            if (!drawerOnly && fileBlocks != null) {
+                String key = eventBean.getEventKey();
+                var blocks = fileBlocks.remove(key);
+                if (blocks != null && removedLogic != null) {
+                    removedLogic.rememberEventBlocks(fileName, key, blocks);
                 }
             }
         }
