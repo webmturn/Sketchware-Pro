@@ -4,6 +4,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import java.util.ArrayList;
+import java.util.Collections;
 
 public class AboutAppViewModel extends ViewModel {
     private final MutableLiveData<String> discordInviteLink = new MutableLiveData<>();
@@ -13,6 +14,8 @@ public class AboutAppViewModel extends ViewModel {
             new MutableLiveData<>();
     private final MutableLiveData<ArrayList<AboutResponseModel.CommitDetails>> commitDetailsList =
             new MutableLiveData<>();
+    private int nextCommitPage = 1;
+    private boolean allCommitsLoaded;
 
     public LiveData<String> getDiscordInviteLink() {
         return discordInviteLink;
@@ -79,7 +82,27 @@ public class AboutAppViewModel extends ViewModel {
         return commitDetailsList;
     }
 
-    public void setCommitDetailsList(ArrayList<AboutResponseModel.CommitDetails> newCommitDetails) {
-        commitDetailsList.setValue(newCommitDetails);
+    public int getNextCommitPage() {
+        return nextCommitPage;
+    }
+
+    public boolean hasMoreCommits() {
+        return !allCommitsLoaded;
+    }
+
+    public void appendCommitPage(
+            int page, int pageSize, AboutResponseModel.CommitDetails[] commits) {
+        if (page != nextCommitPage || allCommitsLoaded) {
+            return;
+        }
+        var previous = commitDetailsList.getValue();
+        var loaded =
+                previous == null
+                        ? new ArrayList<AboutResponseModel.CommitDetails>()
+                        : new ArrayList<>(previous);
+        Collections.addAll(loaded, commits);
+        nextCommitPage++;
+        allCommitsLoaded = commits.length < pageSize;
+        commitDetailsList.setValue(loaded);
     }
 }

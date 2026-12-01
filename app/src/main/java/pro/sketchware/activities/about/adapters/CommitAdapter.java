@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.MaterialColors;
 import io.noties.markwon.Markwon;
 import java.util.ArrayList;
+import java.util.List;
 import pro.sketchware.BuildConfig;
 import pro.sketchware.R;
 import pro.sketchware.activities.about.models.AboutAppViewModel;
@@ -144,13 +145,11 @@ public class CommitAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         return commitDetailsList.size() + (isLoadingVisible ? 1 : 0);
     }
 
-    public void addItems(ArrayList<AboutResponseModel.CommitDetails> newItems) {
-        int startPosition = commitDetailsList.size();
-        commitDetailsList.addAll(newItems);
-        if (shaPosition == -1) {
-            updateShaPosition();
-        }
-        notifyItemRangeInserted(startPosition, newItems.size());
+    public void setItems(List<AboutResponseModel.CommitDetails> items) {
+        commitDetailsList.clear();
+        commitDetailsList.addAll(items);
+        updateShaPosition();
+        notifyDataSetChanged();
     }
 
     private boolean isCoreTeamMember(String userName) {
@@ -177,11 +176,13 @@ public class CommitAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         markwon.setMarkdown(textView, input);
     }
 
-    public void updateShaPosition() {
+    private void updateShaPosition() {
+        shaPosition = -1;
         int i = 0;
         for (AboutResponseModel.CommitDetails commitDetails : commitDetailsList) {
-            if (commitDetails.getSha().equals(BuildConfig.GIT_HASH)) {
+            if (BuildConfig.GIT_HASH.equals(commitDetails.getSha())) {
                 shaPosition = i;
+                break;
             }
             i++;
         }
