@@ -10,22 +10,18 @@ import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
-
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
-
+import pro.sketchware.R;
 import pro.sketchware.activities.about.models.AboutResponseModel;
 import pro.sketchware.databinding.AboutChangelogBinding;
+import pro.sketchware.util.Helper;
 
 public class ChangeLogAdapter extends RecyclerView.Adapter<ChangeLogAdapter.ViewHolder> {
 
@@ -39,7 +35,9 @@ public class ChangeLogAdapter extends RecyclerView.Adapter<ChangeLogAdapter.View
     @Override
     @NonNull
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        AboutChangelogBinding binding = AboutChangelogBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false);
+        AboutChangelogBinding binding =
+                AboutChangelogBinding.inflate(
+                        LayoutInflater.from(parent.getContext()), parent, false);
         return new ViewHolder(binding);
     }
 
@@ -69,16 +67,21 @@ public class ChangeLogAdapter extends RecyclerView.Adapter<ChangeLogAdapter.View
             previousIsBetaValueDiffers = previousIsBeta != isBetaVersion;
         }
 
-        holder.binding.tvVariant.setVisibility(previousIsBetaValueDiffers ? View.VISIBLE : View.GONE);
+        holder.binding.tvVariant.setVisibility(
+                previousIsBetaValueDiffers ? View.VISIBLE : View.GONE);
         if (previousIsBetaValueDiffers) {
-            holder.binding.tvVariant.setText(isBetaVersion ? R.string.about_variant_beta : R.string.about_variant_official);
+            holder.binding.tvVariant.setText(
+                    isBetaVersion ? R.string.about_variant_beta : R.string.about_variant_official);
         }
 
         long releaseDate = release.getReleaseDate();
         if (releaseDate > 0) {
             holder.binding.tvReleaseNote.setVisibility(View.VISIBLE);
             SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            holder.binding.tvReleaseNote.setText(String.format(Helper.getResString(R.string.about_released_on), formatter.format(new Date(releaseDate))));
+            holder.binding.tvReleaseNote.setText(
+                    String.format(
+                            Helper.getResString(R.string.about_released_on),
+                            formatter.format(new Date(releaseDate))));
         } else {
             holder.binding.tvReleaseNote.setVisibility(View.GONE);
         }
@@ -93,23 +96,25 @@ public class ChangeLogAdapter extends RecyclerView.Adapter<ChangeLogAdapter.View
 
         boolean showingAdditionalInfo = showingAdditionalInfoPositions.contains(position);
 
-        holder.binding.viewAdditionalInfo.setVisibility(showingAdditionalInfo ? View.VISIBLE : View.GONE);
+        holder.binding.viewAdditionalInfo.setVisibility(
+                showingAdditionalInfo ? View.VISIBLE : View.GONE);
         holder.binding.icArrow.setRotation(showingAdditionalInfo ? 0 : 180);
 
         holder.binding.icArrow.setOnClickListener(v -> holder.binding.logBackground.performClick());
 
-        holder.binding.logBackground.setOnClickListener(v -> {
-            if (showingAdditionalInfoPositions.contains(position)) {
-                shadAnim(holder.binding.icArrow, "rotation", 180, 220);
-                holder.binding.viewAdditionalInfo.setVisibility(View.GONE);
-                showingAdditionalInfoPositions.remove(position);
-            } else {
-                shadAnim(holder.binding.icArrow, "rotation", 0, 220);
-                holder.binding.viewAdditionalInfo.setVisibility(View.VISIBLE);
-                showingAdditionalInfoPositions.add(position);
-            }
-            animateLayoutChanges(holder.binding.logBackground);
-        });
+        holder.binding.logBackground.setOnClickListener(
+                v -> {
+                    if (showingAdditionalInfoPositions.contains(position)) {
+                        shadAnim(holder.binding.icArrow, "rotation", 180, 220);
+                        holder.binding.viewAdditionalInfo.setVisibility(View.GONE);
+                        showingAdditionalInfoPositions.remove(position);
+                    } else {
+                        shadAnim(holder.binding.icArrow, "rotation", 0, 220);
+                        holder.binding.viewAdditionalInfo.setVisibility(View.VISIBLE);
+                        showingAdditionalInfoPositions.add(position);
+                    }
+                    animateLayoutChanges(holder.binding.logBackground);
+                });
 
         if (position == 0) {
             advancedCorners(holder.binding.viewLeftline, Color.parseColor("#2f55ed"));

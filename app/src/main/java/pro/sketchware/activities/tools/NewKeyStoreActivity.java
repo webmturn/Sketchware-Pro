@@ -1,30 +1,26 @@
 package pro.sketchware.activities.tools;
 
-
-import android.util.Log;
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
-
 import androidx.appcompat.widget.Toolbar;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
-
-import pro.sketchware.core.validation.LowercaseNameValidator;
-import pro.sketchware.core.validation.LengthRangeValidator;
-import pro.sketchware.core.validation.VariableNameValidator;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.build.KeyStoreManager;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.core.build.KeyStoreManager;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.validation.LengthRangeValidator;
+import pro.sketchware.core.validation.LowercaseNameValidator;
+import pro.sketchware.core.validation.VariableNameValidator;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.UIHelper;
 
 public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClickListener {
     private final int validityInYears = 25;
@@ -49,28 +45,36 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
 
     private void showDoneDialog(boolean success, String password) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(Helper.getResString(R.string.myprojects_sign_apk_new_certificate_title_certificate));
+        dialog.setTitle(
+                Helper.getResString(
+                        R.string.myprojects_sign_apk_new_certificate_title_certificate));
         if (success) {
             dialog.setIcon(R.drawable.certificate_96_blue);
-            dialog.setMessage(Helper.getResString(R.string.myprojects_sign_apk_dialog_complete_create_certificate));
+            dialog.setMessage(
+                    Helper.getResString(
+                            R.string.myprojects_sign_apk_dialog_complete_create_certificate));
         } else {
             dialog.setIcon(R.drawable.error_96_yellow);
-            dialog.setMessage(Helper.getResString(R.string.myprojects_sign_apk_error_failed_create_new_certificate));
+            dialog.setMessage(
+                    Helper.getResString(
+                            R.string.myprojects_sign_apk_error_failed_create_new_certificate));
         }
 
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_close), (v, which) -> {
-            if (!UIHelper.isClickThrottled()) {
-                v.dismiss();
-                if (success) {
-                    Intent intent = new Intent();
-                    intent.putExtra("pwd", password);
-                    setResult(RESULT_OK, intent);
-                    finish();
-                } else {
-                    finish();
-                }
-            }
-        });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_close),
+                (v, which) -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        v.dismiss();
+                        if (success) {
+                            Intent intent = new Intent();
+                            intent.putExtra("pwd", password);
+                            setResult(RESULT_OK, intent);
+                            finish();
+                        } else {
+                            finish();
+                        }
+                    }
+                });
         dialog.show();
     }
 
@@ -78,7 +82,12 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         if (passwordValidator.isValid() && passwordConfirmValidator.isValid()) {
             String text = Helper.getText(password);
             if (!text.equals(Helper.getText(passwordConfirm))) {
-                SketchToast.warning(getApplicationContext(), Helper.getResString(R.string.myprojects_sign_apk_incorrect_password), 0).show();
+                SketchToast.warning(
+                                getApplicationContext(),
+                                Helper.getResString(
+                                        R.string.myprojects_sign_apk_incorrect_password),
+                                0)
+                        .show();
                 password.setText("");
                 passwordConfirm.setText("");
                 return;
@@ -113,14 +122,18 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
             dnBuilder.append(Helper.getText(country));
 
             try {
-                keyStoreManager.generateAndSaveKeyStore(SketchwarePaths.getKeystoreFilePath(), dnBuilder.toString(), validityInYears, Helper.getText(alias), text);
+                keyStoreManager.generateAndSaveKeyStore(
+                        SketchwarePaths.getKeystoreFilePath(),
+                        dnBuilder.toString(),
+                        validityInYears,
+                        Helper.getText(alias),
+                        text);
                 showDoneDialog(true, text);
             } catch (java.io.IOException | java.security.GeneralSecurityException e) {
                 Log.e("NewKeyStoreActivity", e.getMessage(), e);
                 showDoneDialog(false, null);
             }
         }
-
     }
 
     @Override
@@ -146,13 +159,20 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         findViewById(R.id.layout_main_logo).setVisibility(View.GONE);
-        getSupportActionBar().setTitle(Helper.getResString(R.string.myprojects_sign_apk_new_certificate_title_new_certificate));
-        getSupportActionBar().setSubtitle(String.format(Helper.getResString(R.string.keystore_export_path_format), SketchwarePaths.getKeystoreFilePath()));
+        getSupportActionBar()
+                .setTitle(
+                        Helper.getResString(
+                                R.string
+                                        .myprojects_sign_apk_new_certificate_title_new_certificate));
+        getSupportActionBar()
+                .setSubtitle(
+                        String.format(
+                                Helper.getResString(R.string.keystore_export_path_format),
+                                SketchwarePaths.getKeystoreFilePath()));
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         keyStoreManager = new KeyStoreManager();
-
 
         Button button = findViewById(R.id.btn_keystore_save);
         button.setOnClickListener(this);
@@ -166,7 +186,10 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         TextInputLayout tilPasswordConfirm = findViewById(R.id.ti_keystore_passwd1);
         EditText validity = findViewById(R.id.et_valid_year);
         validity.setText(String.valueOf(validityInYears));
-        ((TextView) findViewById(R.id.tv_cert_title)).setText(Helper.getResString(R.string.myprojects_sign_apk_new_certificate_title_certificate));
+        ((TextView) findViewById(R.id.tv_cert_title))
+                .setText(
+                        Helper.getResString(
+                                R.string.myprojects_sign_apk_new_certificate_title_certificate));
         commonName = findViewById(R.id.et_dn_cn);
         TextInputLayout tilCommonName = findViewById(R.id.ti_dn_cn);
         organizationalUnit = findViewById(R.id.et_dn_ou);
@@ -180,17 +203,18 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         country = findViewById(R.id.et_dn_c);
         TextInputLayout tilCountry = findViewById(R.id.ti_dn_c);
 
-
         aliasValidator = new VariableNameValidator(getApplicationContext(), tilAlias);
         passwordValidator = new LengthRangeValidator(getApplicationContext(), tilPassword, 4, 32);
-        passwordConfirmValidator = new LengthRangeValidator(getApplicationContext(), tilPasswordConfirm, 4, 32);
+        passwordConfirmValidator =
+                new LengthRangeValidator(getApplicationContext(), tilPasswordConfirm, 4, 32);
         commonNameValidator = new LowercaseNameValidator(getApplicationContext(), tilCommonName);
-        organizationalUnitValidator = new LowercaseNameValidator(getApplicationContext(), tilOrganizationalUnit);
-        organizationValidator = new LowercaseNameValidator(getApplicationContext(), tilOrganization);
+        organizationalUnitValidator =
+                new LowercaseNameValidator(getApplicationContext(), tilOrganizationalUnit);
+        organizationValidator =
+                new LowercaseNameValidator(getApplicationContext(), tilOrganization);
         localityValidator = new LowercaseNameValidator(getApplicationContext(), tilLocality);
         stateValidator = new LowercaseNameValidator(getApplicationContext(), tilState);
         countryValidator = new LowercaseNameValidator(getApplicationContext(), tilCountry);
-
 
         alias.setPrivateImeOptions("defaultInputmode=english;");
         commonName.setPrivateImeOptions("defaultInputmode=english;");

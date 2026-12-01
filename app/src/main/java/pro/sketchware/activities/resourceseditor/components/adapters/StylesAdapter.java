@@ -1,24 +1,20 @@
 package pro.sketchware.activities.resourceseditor.components.adapters;
 
-
-import pro.sketchware.util.Helper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.RecyclerView;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-
 import pro.sketchware.R;
 import pro.sketchware.activities.resourceseditor.components.fragments.StylesEditor;
 import pro.sketchware.activities.resourceseditor.components.fragments.ThemesEditor;
 import pro.sketchware.activities.resourceseditor.components.models.StyleModel;
 import pro.sketchware.databinding.PalletCustomviewBinding;
+import pro.sketchware.util.Helper;
 
 public class StylesAdapter extends RecyclerView.Adapter<StylesAdapter.StyleViewHolder> {
 
@@ -27,7 +23,10 @@ public class StylesAdapter extends RecyclerView.Adapter<StylesAdapter.StyleViewH
     private final HashMap<Integer, String> notesMap;
     private final Fragment fragment;
 
-    public StylesAdapter(ArrayList<StyleModel> stylesList, Fragment fragment, HashMap<Integer, String> notesMap) {
+    public StylesAdapter(
+            ArrayList<StyleModel> stylesList,
+            Fragment fragment,
+            HashMap<Integer, String> notesMap) {
         originalList = new ArrayList<>(stylesList);
         filteredList = new ArrayList<>(stylesList);
         this.notesMap = notesMap;
@@ -37,8 +36,9 @@ public class StylesAdapter extends RecyclerView.Adapter<StylesAdapter.StyleViewH
     @NonNull
     @Override
     public StyleViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        PalletCustomviewBinding binding = PalletCustomviewBinding.inflate(
-                LayoutInflater.from(parent.getContext()), parent, false);
+        PalletCustomviewBinding binding =
+                PalletCustomviewBinding.inflate(
+                        LayoutInflater.from(parent.getContext()), parent, false);
         return new StyleViewHolder(binding);
     }
 
@@ -93,22 +93,24 @@ public class StylesAdapter extends RecyclerView.Adapter<StylesAdapter.StyleViewH
                 binding.tvTitle.setVisibility(View.GONE);
             }
 
-            binding.backgroundCard.setOnClickListener(view -> {
-                if (fragment instanceof StylesEditor stylesEditor) {
-                    stylesEditor.showStyleAttributesDialog(style);
-                } else if (fragment instanceof ThemesEditor themesEditor) {
-                    themesEditor.showThemeAttributesDialog(style);
-                }
-            });
+            binding.backgroundCard.setOnClickListener(
+                    view -> {
+                        if (fragment instanceof StylesEditor stylesEditor) {
+                            stylesEditor.showStyleAttributesDialog(style);
+                        } else if (fragment instanceof ThemesEditor themesEditor) {
+                            themesEditor.showThemeAttributesDialog(style);
+                        }
+                    });
 
-            binding.backgroundCard.setOnLongClickListener(view -> {
-                if (fragment instanceof StylesEditor stylesEditor) {
-                    stylesEditor.showEditStyleDialog(style, originalIndex);
-                } else if (fragment instanceof ThemesEditor themesEditor) {
-                    themesEditor.showEditThemeDialog(style, originalIndex);
-                }
-                return true;
-            });
+            binding.backgroundCard.setOnLongClickListener(
+                    view -> {
+                        if (fragment instanceof StylesEditor stylesEditor) {
+                            stylesEditor.showEditStyleDialog(style, originalIndex);
+                        } else if (fragment instanceof ThemesEditor themesEditor) {
+                            themesEditor.showEditThemeDialog(style, originalIndex);
+                        }
+                        return true;
+                    });
         }
     }
 }
