@@ -8,11 +8,14 @@ import android.view.View.OnClickListener;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.widget.Toolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.build.KeyStoreManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.validation.LengthRangeValidator;
@@ -23,14 +26,18 @@ import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 
 public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClickListener {
-    private final int validityInYears = 25;
+    private static final int DEFAULT_VALIDITY_YEARS = 25;
+    private final OnBackPressedCallback blockBackWhileSaving =
+            new OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {}
+            };
     private LowercaseNameValidator organizationValidator;
     private LowercaseNameValidator localityValidator;
     private LowercaseNameValidator stateValidator;
     private LowercaseNameValidator countryValidator;
     private LowercaseNameValidator commonNameValidator;
     private LowercaseNameValidator organizationalUnitValidator;
-    private KeyStoreManager keyStoreManager;
     private EditText alias;
     private EditText password;
     private EditText passwordConfirm;
@@ -107,38 +114,67 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
 
             if (!countryValidator.isValid()) return;
 
-            StringBuilder dnBuilder = new StringBuilder();
-            dnBuilder.append("CN=");
-            dnBuilder.append(Helper.getText(commonName));
-            dnBuilder.append("OU=");
-            dnBuilder.append(Helper.getText(organizationalUnit));
-            dnBuilder.append("O=");
-            dnBuilder.append(Helper.getText(organization));
-            dnBuilder.append("L=");
-            dnBuilder.append(Helper.getText(locality));
-            dnBuilder.append("ST=");
-            dnBuilder.append(Helper.getText(state));
-            dnBuilder.append("C=");
-            dnBuilder.append(Helper.getText(country));
-
+            EditText validity = findViewById(R.id.et_valid_year);
+            int years;
             try {
-                keyStoreManager.generateAndSaveKeyStore(
-                        SketchwarePaths.getKeystoreFilePath(),
-                        dnBuilder.toString(),
-                        validityInYears,
-                        Helper.getText(alias),
-                        text);
-                showDoneDialog(true, text);
-            } catch (java.io.IOException | java.security.GeneralSecurityException e) {
-                Log.e("NewKeyStoreActivity", e.getMessage(), e);
-                showDoneDialog(false, null);
+                years = Integer.parseInt(Helper.getText(validity).trim());
+            } catch (NumberFormatException e) {
+                validity.setError(getString(R.string.error_invalid_value));
+                return;
             }
+            if (years < 1
+                    || years
+                            > 9999
+                                    - java.util.Calendar.getInstance()
+                                            .get(java.util.Calendar.YEAR)) {
+                validity.setError(getString(R.string.error_invalid_value));
+                return;
+            }
+            String distinguishedName =
+                    String.join(
+                            ",",
+                            "CN=" + Helper.getText(commonName),
+                            "OU=" + Helper.getText(organizationalUnit),
+                            "O=" + Helper.getText(organization),
+                            "L=" + Helper.getText(locality),
+                            "ST=" + Helper.getText(state),
+                            "C=" + Helper.getText(country));
+            String keyAlias = Helper.getText(alias);
+            String keyStorePath = SketchwarePaths.getKeystoreFilePath();
+            setSaving(true);
+            BackgroundTasks.runSerialIfAlive(
+                    TaskHost.of(this),
+                    "NewKeyStoreActivity",
+                    () ->
+                            new KeyStoreManager()
+                                    .generateAndSaveKeyStore(
+                                            keyStorePath, distinguishedName, years, keyAlias, text),
+                    () -> {
+                        setSaving(false);
+                        showDoneDialog(true, text);
+                    },
+                    error -> {
+                        Log.e("NewKeyStoreActivity", "Failed to create keystore", error);
+                        setSaving(false);
+                        showDoneDialog(false, null);
+                    });
         }
+    }
+
+    private void setSaving(boolean saving) {
+        blockBackWhileSaving.setEnabled(saving);
+        Button saveButton = findViewById(R.id.btn_keystore_save);
+        saveButton.setEnabled(!saving);
+        saveButton.setText(
+                saving
+                        ? R.string.common_word_please_wait
+                        : R.string.myprojects_sign_apk_new_certificate_button_create);
+        findViewById(R.id.btn_keystore_cancel).setEnabled(!saving);
     }
 
     @Override
     public void onClick(View v) {
-        if (!UIHelper.isClickThrottled()) {
+        if (!blockBackWhileSaving.isEnabled() && !UIHelper.isClickThrottled()) {
             int id = v.getId();
             if (id == R.id.btn_keystore_cancel) {
                 finish();
@@ -153,9 +189,11 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         super.onCreate(savedInstanceState);
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         setContentView(R.layout.keystore_new);
+        getOnBackPressedDispatcher().addCallback(this, blockBackWhileSaving);
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         findViewById(R.id.layout_main_logo).setVisibility(View.GONE);
@@ -172,7 +210,6 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
-        keyStoreManager = new KeyStoreManager();
 
         Button button = findViewById(R.id.btn_keystore_save);
         button.setOnClickListener(this);
@@ -185,7 +222,7 @@ public class NewKeyStoreActivity extends BaseAppCompatActivity implements OnClic
         passwordConfirm = findViewById(R.id.et_keystore_passwd1);
         TextInputLayout tilPasswordConfirm = findViewById(R.id.ti_keystore_passwd1);
         EditText validity = findViewById(R.id.et_valid_year);
-        validity.setText(String.valueOf(validityInYears));
+        validity.setText(String.valueOf(DEFAULT_VALIDITY_YEARS));
         ((TextView) findViewById(R.id.tv_cert_title))
                 .setText(
                         Helper.getResString(

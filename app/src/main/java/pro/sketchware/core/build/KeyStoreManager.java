@@ -1,12 +1,12 @@
 package pro.sketchware.core.build;
 
 import android.util.Log;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
-import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -18,9 +18,8 @@ import java.security.SecureRandom;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
-import java.util.Date;
+import java.util.Calendar;
 import java.util.Enumeration;
-import org.spongycastle.asn1.x509.X509Name;
 import org.spongycastle.jce.X509Principal;
 import org.spongycastle.jce.provider.BouncyCastleProvider;
 import org.spongycastle.x509.X509V3CertificateGenerator;
@@ -32,8 +31,6 @@ import pro.sketchware.util.io.EncryptedFileUtil;
 
 public class KeyStoreManager {
     public KeyStore keyStore;
-
-    public ByteBuffer keyBuffer;
 
     public KeyStoreManager() {
         Security.addProvider((Provider) new BouncyCastleProvider());
@@ -80,18 +77,9 @@ public class KeyStoreManager {
     public final byte[] exportKeyStore(String password)
             throws IOException, GeneralSecurityException {
         if (keyStore == null) return null;
-        keyBuffer = ByteBuffer.allocate(8192);
-        KeyStoreOutputStream keyStoreOutputStream = new KeyStoreOutputStream(this);
-        keyStore.store(keyStoreOutputStream, password.toCharArray());
-        byte[] keyStoreBytes = new byte[keyBuffer.position()];
-        System.arraycopy(keyBuffer.array(), 0, keyStoreBytes, 0, keyBuffer.position());
-        int keyStoreLength = keyStoreBytes.length;
-        String hexString = "";
-        for (int byteIdx = 0; byteIdx < keyStoreLength; byteIdx++) {
-            byte currentByte = keyStoreBytes[byteIdx];
-            hexString = hexString + String.format("%02X", new Object[] {Byte.valueOf(currentByte)});
-        }
-        return keyStoreBytes;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        keyStore.store(output, password.toCharArray());
+        return output.toByteArray();
     }
 
     public byte[] generateKeyPair(
@@ -99,24 +87,26 @@ public class KeyStoreManager {
             throws IOException, GeneralSecurityException {
         try {
             KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-            keyPairGenerator.initialize(1024, SecureRandom.getInstance("SHA1PRNG"));
+            SecureRandom secureRandom = new SecureRandom();
+            keyPairGenerator.initialize(2048, secureRandom);
             KeyPair keyPair = keyPairGenerator.generateKeyPair();
             X509V3CertificateGenerator x509V3CertificateGenerator =
                     new X509V3CertificateGenerator();
             X509Principal x509Principal = new X509Principal(distinguishedName);
-            SecureRandom secureRandom = new SecureRandom();
-            int randomInt = secureRandom.nextInt();
-            int serialNumber = randomInt;
-            if (randomInt < 0) serialNumber = randomInt * -1;
-            x509V3CertificateGenerator.setSerialNumber(BigInteger.valueOf(serialNumber));
-            x509V3CertificateGenerator.setIssuerDN((X509Name) x509Principal);
-            Date date = new Date(System.currentTimeMillis());
-            x509V3CertificateGenerator.setNotBefore(date);
-            date = new Date(System.currentTimeMillis() + validityYears * 31536000000L);
-            x509V3CertificateGenerator.setNotAfter(date);
-            x509V3CertificateGenerator.setSubjectDN((X509Name) x509Principal);
+            x509V3CertificateGenerator.setSerialNumber(
+                    new BigInteger(128, secureRandom).add(BigInteger.ONE));
+            x509V3CertificateGenerator.setIssuerDN(x509Principal);
+            Calendar validity = Calendar.getInstance();
+            if (validityYears <= 0 || validityYears > 9999 - validity.get(Calendar.YEAR)) {
+                throw new GeneralSecurityException(
+                        "Invalid certificate validity: " + validityYears);
+            }
+            x509V3CertificateGenerator.setNotBefore(validity.getTime());
+            validity.add(Calendar.YEAR, validityYears);
+            x509V3CertificateGenerator.setNotAfter(validity.getTime());
+            x509V3CertificateGenerator.setSubjectDN(x509Principal);
             x509V3CertificateGenerator.setPublicKey(keyPair.getPublic());
-            x509V3CertificateGenerator.setSignatureAlgorithm("MD5WithRSAEncryption");
+            x509V3CertificateGenerator.setSignatureAlgorithm("SHA256withRSA");
             X509Certificate x509Certificate =
                     x509V3CertificateGenerator.generateX509Certificate(keyPair.getPrivate());
             JksKeyStore jksKeyStore = new JksKeyStore();
