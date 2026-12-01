@@ -7,7 +7,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.RequestManager;
@@ -58,66 +57,12 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
     }
 
     public void filterData(String query) {
-        List<HashMap<String, Object>> newProjects =
-                query.isEmpty() ? allProjects : new ArrayList<>();
-        if (!query.isEmpty()) {
-            for (HashMap<String, Object> project : allProjects) {
-                if (matchesQuery(project, query)) {
-                    newProjects.add(project);
-                }
+        shownProjects = new ArrayList<>();
+        for (HashMap<String, Object> project : allProjects) {
+            if (query.isEmpty() || matchesQuery(project, query)) {
+                shownProjects.add(project);
             }
         }
-
-        DiffUtil.DiffResult result =
-                DiffUtil.calculateDiff(
-                        new DiffUtil.Callback() {
-                            @Override
-                            public int getOldListSize() {
-                                return shownProjects.size();
-                            }
-
-                            @Override
-                            public int getNewListSize() {
-                                return newProjects.size();
-                            }
-
-                            @Override
-                            public boolean areItemsTheSame(
-                                    int oldItemPosition, int newItemPosition) {
-                                String oldScId =
-                                        MapValueHelper.getString(
-                                                shownProjects.get(oldItemPosition), "sc_id");
-                                String newScId =
-                                        MapValueHelper.getString(
-                                                newProjects.get(newItemPosition), "sc_id");
-                                return oldScId.equalsIgnoreCase(newScId);
-                            }
-
-                            @Override
-                            public boolean areContentsTheSame(
-                                    int oldItemPosition, int newItemPosition) {
-                                HashMap<String, Object> oldMap = shownProjects.get(oldItemPosition);
-                                HashMap<String, Object> newMap = newProjects.get(newItemPosition);
-                                for (String key :
-                                        Arrays.asList(
-                                                "my_app_name",
-                                                "my_ws_name",
-                                                "sc_ver_name",
-                                                "sc_ver_code",
-                                                "my_sc_pkg_name")) {
-                                    if (!MapValueHelper.getString(oldMap, key)
-                                            .equals(MapValueHelper.getString(newMap, key))) {
-                                        return false;
-                                    }
-                                }
-                                boolean oldCustomIcon = MapValueHelper.get(oldMap, "custom_icon");
-                                boolean newCustomIcon = MapValueHelper.get(newMap, "custom_icon");
-                                return oldCustomIcon == newCustomIcon;
-                            }
-                        },
-                        true);
-        shownProjects = newProjects;
-        result.dispatchUpdatesTo(this);
         notifyDataSetChanged();
     }
 
@@ -253,7 +198,7 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
         super.onViewRecycled(holder);
     }
 
-    private void deleteProject(HashMap<String, Object> projectMap, int position) {
+    private void deleteProject(HashMap<String, Object> projectMap) {
         LoadingDialog progressDialog = new LoadingDialog(activity);
         progressDialog.show();
 
@@ -264,9 +209,7 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
                 () -> ProjectListManager.deleteProject(activity, scId),
                 () -> {
                     progressDialog.dismiss();
-                    shownProjects.remove(position);
-                    notifyDataSetChanged();
-                    allProjects.remove(projectMap);
+                    projectsFragment.refreshProjectsList();
                 },
                 error -> progressDialog.dismiss());
     }
@@ -368,7 +311,7 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
                     dialog.setPositiveButton(
                             Helper.getResString(R.string.common_word_delete),
                             (v1, which) -> {
-                                deleteProject(projectMap, position);
+                                deleteProject(projectMap);
                                 v1.dismiss();
                             });
                     dialog.setNegativeButton(
