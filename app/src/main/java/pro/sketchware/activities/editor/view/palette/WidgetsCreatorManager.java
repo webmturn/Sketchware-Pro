@@ -38,14 +38,21 @@ import pro.sketchware.activities.design.fragments.ViewEditorFragment;
 import pro.sketchware.activities.editor.code.highlight.SyntaxScheme;
 import pro.sketchware.activities.editor.view.ViewEditor;
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.DialogSelectorActionsBinding;
 import pro.sketchware.databinding.WidgetsCreatorDialogBinding;
+import pro.sketchware.util.DefinitionFiles;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 
 public class WidgetsCreatorManager {
+    // A recreated palette should see the latest edit even while it is waiting to be written.
+    private static PendingWidgetSave pendingSave;
+
+    private record PendingWidgetSave(String json) {}
 
     private final String widgetsJsonFilePath = SketchwarePaths.getWidgetsJsonFilePath();
     private final String widgetExportDirectoryPath =
@@ -125,32 +132,32 @@ public class WidgetsCreatorManager {
 
     public void initialize() {
         initializeAvailableWidgetTypesList();
-        if (FileUtil.isExistFile(widgetsJsonFilePath)) {
-            loadCustomWidgets();
-        } else {
-            createWidgetsFile();
-        }
+        loadCustomWidgets();
         initializeCategoriesList();
     }
 
     private void loadCustomWidgets() {
         try {
-            widgetConfigurationsList =
-                    getGson()
-                            .fromJson(FileUtil.readFile(widgetsJsonFilePath), Helper.TYPE_MAP_LIST);
+            String json =
+                    pendingSave == null
+                            ? DefinitionFiles.read(new File(widgetsJsonFilePath))
+                            : pendingSave.json();
+            widgetConfigurationsList = getGson().fromJson(json, Helper.TYPE_MAP_LIST);
             if (widgetConfigurationsList == null) {
                 widgetConfigurationsList = new ArrayList<>();
             }
             widgetConfigurationsList.removeIf(this::isInvalidWidget);
+            reindexWidgets(widgetConfigurationsList);
         } catch (Exception e) {
             SketchwareUtil.toastError(
                     String.format(
                             Helper.getResString(R.string.error_loading_widgets), e.getMessage()));
-            createWidgetsFile();
+            widgetConfigurationsList = new ArrayList<>();
         }
     }
 
     private boolean isInvalidWidget(HashMap<String, Object> widgetData) {
+        if (widgetData == null) return true;
         List<String> requiredKeys =
                 Arrays.asList("Class", "title", "name", "inject", "type", "position");
 
@@ -203,9 +210,35 @@ public class WidgetsCreatorManager {
         }
     }
 
-    private void createWidgetsFile() {
-        if (widgetConfigurationsList != null) widgetConfigurationsList.clear();
-        FileUtil.writeFile(widgetsJsonFilePath, getGson().toJson(widgetConfigurationsList));
+    static void reindexWidgets(List<HashMap<String, Object>> widgets) {
+        for (int i = 0; i < widgets.size(); i++) {
+            widgets.get(i).put("position", i);
+        }
+    }
+
+    private void saveWidgets(Runnable onSaved) {
+        reindexWidgets(widgetConfigurationsList);
+        File file = new File(widgetsJsonFilePath);
+        var save = new PendingWidgetSave(getGson().toJson(widgetConfigurationsList));
+        pendingSave = save;
+        BackgroundTasks.runSerial(
+                TaskHost.of(viewEditorFragment),
+                "WidgetsCreatorManager",
+                () -> {
+                    try {
+                        DefinitionFiles.writeText(file, save.json());
+                    } finally {
+                        BackgroundTasks.postMain(
+                                () -> {
+                                    if (pendingSave == save) pendingSave = null;
+                                });
+                    }
+                },
+                onSaved,
+                error ->
+                        SketchwareUtil.toastError(
+                                Helper.getResString(
+                                        R.string.error_failed_prefix, error.getMessage())));
     }
 
     public void showWidgetsCreatorDialog(int position) {
@@ -344,8 +377,7 @@ public class WidgetsCreatorManager {
                             map.put("position", widgetConfigurationsList.size());
                             widgetConfigurationsList.add(map);
                         }
-                        FileUtil.writeFile(
-                                widgetsJsonFilePath, getGson().toJson(widgetConfigurationsList));
+                        saveWidgets(null);
                         if (!allCategories.contains(widgetClass)) {
                             allCategories.add(widgetClass);
                         }
@@ -418,6 +450,7 @@ public class WidgetsCreatorManager {
     }
 
     private void importWidgets(String[] paths) {
+        int initialSize = widgetConfigurationsList.size();
         String ERROR_MESSAGE =
                 Helper.getResString(R.string.error_imported_widgets_empty_or_invalid);
         for (int i = 0; i < paths.length; i++) {
@@ -435,7 +468,7 @@ public class WidgetsCreatorManager {
                 }
 
                 for (HashMap<String, Object> widget : importedWidgets) {
-                    if (isInvalidWidget(widget)) return;
+                    if (isInvalidWidget(widget)) continue;
                     widget.put("position", widgetConfigurationsList.size());
                     widgetConfigurationsList.add(widget);
                     String widgetClass = String.valueOf(widget.get("Class"));
@@ -449,10 +482,9 @@ public class WidgetsCreatorManager {
             }
         }
 
-        if (!widgetConfigurationsList.isEmpty()) {
-            FileUtil.writeFile(widgetsJsonFilePath, getGson().toJson(widgetConfigurationsList));
+        if (widgetConfigurationsList.size() > initialSize) {
+            saveWidgets(() -> SketchwareUtil.toast(Helper.getResString(R.string.toast_imported)));
             viewEditorFragment.setupPalette();
-            SketchwareUtil.toast(Helper.getResString(R.string.toast_imported));
         }
     }
 
@@ -612,7 +644,7 @@ public class WidgetsCreatorManager {
         }
     }
 
-    public void showActionsDialog(int tag) {
+    public void showActionsDialog(int position) {
         Activity activity = viewEditorFragment.requireActivity();
         DialogSelectorActionsBinding dialogBinding =
                 DialogSelectorActionsBinding.inflate(LayoutInflater.from(activity));
@@ -622,7 +654,6 @@ public class WidgetsCreatorManager {
 
         AlertDialog dialog = dialogBuilder.create();
 
-        int position = getWidgetPosition(tag);
         if (position < 0 || position >= widgetConfigurationsList.size()) {
             return;
         }
@@ -693,36 +724,12 @@ public class WidgetsCreatorManager {
                     if (isClassEmpty(Class) && !mainCategories.contains(Class)) {
                         allCategories.remove(Class);
                     }
-                    FileUtil.writeFile(
-                            widgetsJsonFilePath, getGson().toJson(widgetConfigurationsList));
+                    saveWidgets(null);
                     viewEditorFragment.setupPalette();
                     v.dismiss();
                 });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
-    }
-
-    private int getWidgetPosition(int targetPosition) {
-        for (int i = 0; i < widgetConfigurationsList.size(); i++) {
-            HashMap<String, Object> widget = widgetConfigurationsList.get(i);
-            Object positionValue = widget.get("position");
-
-            if (positionValue instanceof Number positionNumber) {
-                int positionIntValue = positionNumber.intValue();
-                if (positionIntValue == targetPosition) {
-                    return i;
-                }
-            } else if (positionValue != null) {
-                try {
-                    int positionIntValue = Integer.parseInt(String.valueOf(positionValue));
-                    if (positionIntValue == targetPosition) {
-                        return i;
-                    }
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        return -1;
     }
 
     private boolean isClassEmpty(String className) {
