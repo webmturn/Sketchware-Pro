@@ -1,10 +1,8 @@
 package pro.sketchware.core.codegen;
 
-import com.google.gson.Gson;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
@@ -12,8 +10,6 @@ import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ConstVarComponent;
 import pro.sketchware.core.project.ShrinkingConfig;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.FileUtil;
-import pro.sketchware.util.Helper;
 
 /**
  * Generates Gradle build files (settings.gradle, build.gradle) for compiled projects. Extracted
@@ -98,23 +94,56 @@ public class GradleFileGenerator {
             content.append("buildFeatures {\r\n viewBinding true\r\n}\r\n");
         }
 
-        content.append("}\r\n")
-                .append("\r\n")
-                .append("dependencies {\r\n")
-                .append("implementation fileTree(dir: 'libs', include: ['*.jar'])\r\n");
-
         List<BuiltInLibraries.BuiltInLibrary> excludedLibraries =
                 ExcludeBuiltInLibrariesConfig.getExcludedLibraries(metadata.sc_id);
-        if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)
-                && metadata.isAppCompatEnabled) {
-            content.append(
-                    dependency(
-                            "androidx.appcompat",
-                            "appcompat",
-                            BuiltInLibraries.ANDROIDX_APPCOMPAT));
-            content.append(
-                    dependency(
-                            "com.google.android.material", "material", BuiltInLibraries.MATERIAL));
+        Set<String> mavenDependencies = GradleLocalLibraries.mavenDependencies(metadata.sc_id);
+
+        content.append("}\r\n\r\n");
+        StringBuilder excludes = new StringBuilder();
+        appendExclusion(
+                excludes,
+                excludedLibraries,
+                mavenDependencies,
+                BuiltInLibraries.ANDROIDX_APPCOMPAT,
+                "androidx.appcompat",
+                "appcompat");
+        appendExclusion(
+                excludes,
+                excludedLibraries,
+                mavenDependencies,
+                BuiltInLibraries.MATERIAL,
+                "com.google.android.material",
+                "material");
+        appendExclusion(
+                excludes,
+                excludedLibraries,
+                mavenDependencies,
+                BuiltInLibraries.ANDROIDX_CORE,
+                "androidx.core",
+                "core");
+        if (excludes.length() > 0) {
+            content.append("configurations.configureEach {\r\n")
+                    .append(excludes)
+                    .append("}\r\n\r\n");
+        }
+
+        content.append("dependencies {\r\n")
+                .append("implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])\r\n");
+        if (metadata.isAppCompatEnabled) {
+            if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)) {
+                content.append(
+                        dependency(
+                                "androidx.appcompat",
+                                "appcompat",
+                                BuiltInLibraries.ANDROIDX_APPCOMPAT));
+            }
+            if (isLibraryNotExcluded(BuiltInLibraries.MATERIAL, excludedLibraries)) {
+                content.append(
+                        dependency(
+                                "com.google.android.material",
+                                "material",
+                                BuiltInLibraries.MATERIAL));
+            }
         }
 
         if (metadata.isFirebaseEnabled) {
@@ -229,22 +258,8 @@ public class GradleFileGenerator {
             content.append("implementation 'com.google.firebase:firebase-messaging'\r\n");
         }
 
-        String sc_id = metadata.sc_id;
-        String local_lib_file = SketchwarePaths.getProjectLocalLibraryPath(sc_id);
-        String fileContent = FileUtil.readFile(local_lib_file);
-
-        if (!fileContent.isEmpty()) {
-            Gson gson = new Gson();
-            ArrayList<HashMap<String, Object>> localLibraries =
-                    gson.fromJson(fileContent, Helper.TYPE_MAP_LIST);
-            if (localLibraries != null) {
-                for (HashMap<String, Object> library : localLibraries) {
-                    String dependency = resolveDependencyNotation(library);
-                    if (dependency != null) {
-                        content.append("implementation '").append(dependency).append("'\r\n");
-                    }
-                }
-            }
+        for (String coordinate : mavenDependencies) {
+            content.append("implementation '").append(coordinate).append("'\r\n");
         }
 
         return CodeFormatter.formatCode(content + "}\r\n", false);
@@ -286,62 +301,27 @@ public class GradleFileGenerator {
         return builtInLibraryName.substring(versionPrefix.length());
     }
 
-    private static String resolveDependencyNotation(HashMap<String, Object> library) {
-        Object dependencyObject = library.get("dependency");
-        if (dependencyObject instanceof String dependency && isValidMavenCoordinate(dependency)) {
-            return dependency;
+    private static void appendExclusion(
+            StringBuilder content,
+            List<BuiltInLibraries.BuiltInLibrary> excluded,
+            Set<String> mavenDependencies,
+            String libraryName,
+            String group,
+            String module) {
+        if (BuiltInLibraries.BuiltInLibrary.ofName(libraryName)
+                .filter(excluded::contains)
+                .isEmpty()) {
+            return;
         }
-
-        Object nameObject = library.get("name");
-        if (nameObject instanceof String name) {
-            File coordinateFile = resolveCoordinateFile(name);
-            if (coordinateFile.exists()) {
-                String storedDependency =
-                        FileUtil.readFile(coordinateFile.getAbsolutePath()).trim();
-                if (isValidMavenCoordinate(storedDependency)) {
-                    return storedDependency;
-                }
-            }
+        // A configuration-wide exclusion would also remove a direct Maven replacement.
+        String prefix = group + ":" + module + ":";
+        if (mavenDependencies.stream().noneMatch(coordinate -> coordinate.startsWith(prefix))) {
+            content.append("exclude group: '")
+                    .append(group)
+                    .append("', module: '")
+                    .append(module)
+                    .append("'\r\n");
         }
-
-        return null;
-    }
-
-    private static File resolveCoordinateFile(String libraryName) {
-        File primaryCoordinateFile =
-                new File(SketchwarePaths.getLocalLibsDir(), libraryName + "/maven-coordinate");
-        if (primaryCoordinateFile.exists()) {
-            return primaryCoordinateFile;
-        }
-
-        File fallbackCoordinateFile =
-                new File(
-                        SketchwarePaths.getLocalLibsFallbackDir(),
-                        libraryName + "/maven-coordinate");
-        if (fallbackCoordinateFile.exists()) {
-            return fallbackCoordinateFile;
-        }
-
-        return primaryCoordinateFile;
-    }
-
-    private static boolean isValidMavenCoordinate(String dependency) {
-        if (dependency == null || dependency.isEmpty()) {
-            return false;
-        }
-
-        String[] parts = dependency.split(":");
-        if (parts.length != 3) {
-            return false;
-        }
-
-        for (String part : parts) {
-            if (part == null || part.trim().isEmpty()) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

@@ -5,17 +5,25 @@ import static org.junit.Assert.*;
 import android.os.Bundle;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.core.codegen.GradleFileGenerator;
+import pro.sketchware.core.codegen.GradleLocalLibraries;
 import pro.sketchware.core.library.BuiltInLibraries.BuiltInLibrary;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -49,6 +57,8 @@ public class BuiltInLibraryExclusionTest {
                         projectDirectory.getCanonicalFile(),
                         configFile.getCanonicalFile().getParentFile());
                 Files.deleteIfExists(configFile.toPath());
+                Files.deleteIfExists(
+                        Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId)));
                 Files.delete(projectDirectory.toPath());
             }
         } finally {
@@ -170,6 +180,124 @@ public class BuiltInLibraryExclusionTest {
                 enabledGradle,
                 GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false));
         assertConfigUnchanged();
+    }
+
+    @Test
+    public void gradleExportKeepsAppCompatAndMaterialIndependent() throws Exception {
+        configure(true, BuiltInLibraries.ANDROIDX_APPCOMPAT, BuiltInLibraries.ANDROIDX_CORE);
+        String gradle = gradleWithAppCompat();
+        assertFalse(gradle.contains("implementation 'androidx.appcompat:appcompat:"));
+        assertTrue(gradle.contains("implementation 'com.google.android.material:material:"));
+        assertTrue(gradle.contains("exclude group: 'androidx.core', module: 'core'"));
+
+        configure(true, BuiltInLibraries.MATERIAL);
+        gradle = gradleWithAppCompat();
+        assertTrue(gradle.contains("implementation 'androidx.appcompat:appcompat:"));
+        assertFalse(gradle.contains("implementation 'com.google.android.material:material:"));
+    }
+
+    @Test
+    public void gradleExportPacksOnlyLibrariesWithoutMavenCoordinates() throws Exception {
+        String libraryName = "gradle-test-" + UUID.randomUUID();
+        Path library = SketchwarePaths.getLocalLibsFallbackDir().toPath().resolve(libraryName);
+        Path output =
+                Files.createTempDirectory(
+                        InstrumentationRegistry.getInstrumentation()
+                                .getTargetContext()
+                                .getCacheDir()
+                                .toPath(),
+                        "gradle-local-libs-");
+        Files.createDirectories(library.getParent());
+        Files.createDirectory(library);
+        Path jar = library.resolve("classes.jar");
+        Path namespace = library.resolve("config");
+        Path aar = output.resolve("local-library-1.aar");
+        try {
+            try (var zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+                zip.finish();
+            }
+            Files.write(namespace, "test.export.library".getBytes(StandardCharsets.UTF_8));
+            var catalog =
+                    String.format(
+                            """
+                            [{"name":"%s"},{"dependency":"androidx.core:core:1.16.0"}]
+                    """,
+                            libraryName);
+            Files.write(
+                    Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId)),
+                    catalog.getBytes(StandardCharsets.UTF_8));
+            configure(true, BuiltInLibraries.ANDROIDX_CORE);
+
+            String gradle = gradleWithAppCompat();
+            assertTrue(gradle.contains("'*.aar'"));
+            assertTrue(gradle.contains("implementation 'androidx.core:core:1.16.0'"));
+            assertFalse(gradle.contains("exclude group: 'androidx.core', module: 'core'"));
+            GradleLocalLibraries.copyAars(projectId, output);
+            assertFalse(Files.exists(output.resolve("local-library-2.aar")));
+            try (ZipFile zip = new ZipFile(aar.toFile())) {
+                assertNotNull(zip.getEntry("classes.jar"));
+                try (var manifest =
+                        new BufferedReader(
+                                new InputStreamReader(
+                                        zip.getInputStream(zip.getEntry("AndroidManifest.xml")),
+                                        StandardCharsets.UTF_8))) {
+                    assertTrue(manifest.readLine().contains("package=\"test.export.library\""));
+                }
+            }
+        } finally {
+            Files.deleteIfExists(aar);
+            Files.delete(output);
+            Files.deleteIfExists(jar);
+            Files.deleteIfExists(namespace);
+            Files.delete(library);
+        }
+    }
+
+    @Test
+    public void gradleExportFindsMavenCoordinateEvenWhenPrimaryDirectoryExists() throws Exception {
+        String libraryName = "gradle-test-" + UUID.randomUUID();
+        Path primary = SketchwarePaths.getLocalLibsDir().toPath().resolve(libraryName);
+        Path fallback = SketchwarePaths.getLocalLibsFallbackDir().toPath().resolve(libraryName);
+        Path primaryCoordinate = primary.resolve("maven-coordinate");
+        Path fallbackCoordinate = fallback.resolve("maven-coordinate");
+        Path output = projectDirectory.toPath().resolve("export-libs");
+        Files.createDirectories(primary.getParent());
+        Files.createDirectories(fallback.getParent());
+        Files.createDirectory(primary);
+        try {
+            Files.createDirectory(fallback);
+            Files.write(
+                    fallbackCoordinate, "test.export:sample:1.0".getBytes(StandardCharsets.UTF_8));
+            Files.write(
+                    Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId)),
+                    String.format("[{\"name\":\"%s\"}]", libraryName)
+                            .getBytes(StandardCharsets.UTF_8));
+
+            assertTrue(gradleWithAppCompat().contains("implementation 'test.export:sample:1.0'"));
+            GradleLocalLibraries.copyAars(projectId, output);
+            assertFalse(Files.exists(output));
+
+            Files.write(
+                    primaryCoordinate, "test.export:sample:2.0".getBytes(StandardCharsets.UTF_8));
+            String gradle = gradleWithAppCompat();
+            assertTrue(gradle.contains("implementation 'test.export:sample:2.0'"));
+            assertFalse(gradle.contains("implementation 'test.export:sample:1.0'"));
+        } finally {
+            Files.deleteIfExists(primaryCoordinate);
+            Files.deleteIfExists(fallbackCoordinate);
+            Files.deleteIfExists(fallback);
+            Files.delete(primary);
+        }
+    }
+
+    private String gradleWithAppCompat() {
+        BuildConfig metadata = new BuildConfig();
+        metadata.sc_id = projectId;
+        metadata.packageName = "test.gradle.exclusions";
+        metadata.versionCode = "1";
+        metadata.versionName = "1.0";
+        metadata.isAppCompatEnabled = true;
+        return GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false);
     }
 
     @Test

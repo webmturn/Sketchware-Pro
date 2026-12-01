@@ -32,6 +32,7 @@ import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.build.compiler.AppBundleCompiler;
 import pro.sketchware.core.build.compiler.KotlinCompilerBridge;
+import pro.sketchware.core.codegen.GradleLocalLibraries;
 import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.project.LibraryManager;
 import pro.sketchware.core.project.ProguardHandler;
@@ -247,6 +248,9 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         }
 
         ArrayList<String> toCompress = new ArrayList<>();
+        GradleLocalLibraries.copyAars(
+                project_metadata.sc_id,
+                new File(project_metadata.appDirectoryPath, "libs").toPath());
         toCompress.add(project_metadata.projectMyscPath);
         String exportedFilename = MapValueHelper.getString(sc_metadata, "my_ws_name") + ".zip";
 
