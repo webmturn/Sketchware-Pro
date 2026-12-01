@@ -9,7 +9,13 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
+import android.widget.TextView;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.IOException;
@@ -19,13 +25,17 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import pro.sketchware.activities.base.PermissionResultTestActivity;
 import pro.sketchware.activities.main.fragments.projects.BackupFactory;
+import pro.sketchware.activities.main.fragments.projects.BackupRestoreManager;
+import pro.sketchware.activities.main.fragments.projects.SingleCopyTask;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -35,6 +45,118 @@ import pro.sketchware.core.settings.ApplicationSettings;
 public class BackupFailureTest {
     private static final Context CONTEXT =
             InstrumentationRegistry.getInstrumentation().getTargetContext();
+
+    @Test(timeout = 30000)
+    public void importedBackupDeletesItsCopyAfterRestoreAndKeepsTheOriginal() throws Exception {
+        try (CustomBlockBackupTest.Scope scope = new CustomBlockBackupTest.Scope();
+                CustomBlockBackupTest.OwnedProject source =
+                        new CustomBlockBackupTest.OwnedProject();
+                var scenario = ActivityScenario.launch(PermissionResultTestActivity.class)) {
+            source.fixture.seed(false, false);
+            File original = backup(source.id());
+            byte[] contents = Files.readAllBytes(original.toPath());
+            String restoredId = ProjectListManager.getNextProjectId();
+            assertNull(ProjectListManager.getProjectById(restoredId));
+            Path copy = importCopy(original.getName(), contents);
+            try {
+                restoreImport(scenario, copy);
+                awaitImport(() -> Files.notExists(copy.getParent()));
+                assertNotNull(ProjectListManager.getProjectById(restoredId));
+                assertArrayEquals(contents, Files.readAllBytes(original.toPath()));
+            } finally {
+                ProjectListManager.deleteProject(CONTEXT, restoredId);
+                Files.deleteIfExists(copy);
+                Files.deleteIfExists(copy.getParent());
+            }
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void unreadableImportedBackupDeletesItsCopy() throws Exception {
+        try (var scenario = ActivityScenario.launch(PermissionResultTestActivity.class)) {
+            Path copy = importCopy("broken.swb", new byte[] {1, 2, 3});
+            try {
+                restoreImport(scenario, copy);
+                awaitImport(() -> Files.notExists(copy.getParent()));
+            } finally {
+                Files.deleteIfExists(copy);
+                Files.deleteIfExists(copy.getParent());
+            }
+        }
+    }
+
+    @Test(timeout = 30000)
+    @SdkSuppress(minSdkVersion = 29)
+    public void cancellingTheImportedLibraryPromptDeletesItsCopy() throws Exception {
+        try (CustomBlockBackupTest.Scope scope = new CustomBlockBackupTest.Scope();
+                CustomBlockBackupTest.OwnedProject source =
+                        new CustomBlockBackupTest.OwnedProject();
+                var scenario = ActivityScenario.launch(PermissionResultTestActivity.class)) {
+            source.fixture.seed(false, false);
+            File original =
+                    archiveWithLibrary(scope.backups, "cancelled.swb", source.id(), "test", 1);
+            byte[] contents = Files.readAllBytes(original.toPath());
+            Path copy = importCopy(original.getName(), contents);
+            try {
+                restoreImport(scenario, copy);
+                String prompt =
+                        BackupRestoreManager.getRestoreIntegratedLocalLibrariesMessage(
+                                false, 0, 1, "cancelled");
+                awaitImport(
+                        () -> {
+                            boolean[] clicked = {false};
+                            scenario.onActivity(
+                                    activity -> {
+                                        for (var root : WindowInspector.getGlobalWindowViews()) {
+                                            TextView message =
+                                                    root.findViewById(android.R.id.message);
+                                            if (root.isShown()
+                                                    && message != null
+                                                    && prompt.contentEquals(message.getText())) {
+                                                assertTrue(Files.isRegularFile(copy));
+                                                clicked[0] =
+                                                        root.findViewById(android.R.id.button3)
+                                                                .performClick();
+                                                break;
+                                            }
+                                        }
+                                    });
+                            return clicked[0];
+                        });
+                awaitImport(() -> Files.notExists(copy.getParent()));
+                assertArrayEquals(contents, Files.readAllBytes(original.toPath()));
+            } finally {
+                Files.deleteIfExists(copy);
+                Files.deleteIfExists(copy.getParent());
+            }
+        }
+    }
+
+    private static Path importCopy(String name, byte[] contents) throws IOException {
+        Path directory =
+                Files.createTempDirectory(
+                        CONTEXT.getCacheDir().toPath(), SingleCopyTask.CACHE_DIRECTORY_PREFIX);
+        return Files.write(directory.resolve(name), contents);
+    }
+
+    private static void restoreImport(
+            ActivityScenario<PermissionResultTestActivity> scenario, Path copy) {
+        scenario.onActivity(
+                activity -> {
+                    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    new BackupRestoreManager(activity).restoreImportedBackup(copy.toFile());
+                });
+    }
+
+    private static void awaitImport(BooleanSupplier complete) {
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (!complete.getAsBoolean()) {
+            assertTrue(
+                    "Timed out waiting for the imported backup",
+                    SystemClock.uptimeMillis() < deadline);
+            SystemClock.sleep(20);
+        }
+    }
 
     @Test
     public void projectWithoutADataDirectoryStillRoundTrips() throws Exception {

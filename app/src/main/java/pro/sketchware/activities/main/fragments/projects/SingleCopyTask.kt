@@ -15,6 +15,10 @@ import pro.sketchware.R
 
 class SingleCopyTask(private val context: Context, private val callback: CallBackTask) {
 
+    companion object {
+        const val CACHE_DIRECTORY_PREFIX = "backup-import-"
+    }
+
     interface CallBackTask {
         fun onCopyPreExecute()
         fun onCopyProgressUpdate(progress: Int)
@@ -47,7 +51,7 @@ class SingleCopyTask(private val context: Context, private val callback: CallBac
                 if (count == -1) throw IOException(context.getString(R.string.copy_empty_file))
 
                 // Keep the display name for the restore dialog and isolate imports with the same name.
-                val folder = Files.createTempDirectory(context.cacheDir.toPath(), "backup-import-")
+                val folder = Files.createTempDirectory(context.cacheDir.toPath(), CACHE_DIRECTORY_PREFIX)
                 val destination = folder.resolve(fileName).toFile()
                 pendingFile = destination
                 destination.outputStream().use { output ->

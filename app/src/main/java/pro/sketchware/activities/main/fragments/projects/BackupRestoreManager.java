@@ -18,7 +18,9 @@ import dev.pranav.filepicker.FilePickerCallback;
 import dev.pranav.filepicker.FilePickerDialogFragment;
 import dev.pranav.filepicker.FilePickerOptions;
 import java.io.File;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -187,38 +189,73 @@ public class BackupRestoreManager {
                 .show(projectsFragment.getChildFragmentManager(), "file_picker");
     }
 
-    /**
-     * Shared by the backup picker and ACTION_VIEW, retaining their existing no-library defaults.
-     */
     public void inspectAndRestore(List<? extends File> files, boolean restoreLibrariesIfAbsent) {
+        inspectAndRestore(files, restoreLibrariesIfAbsent, null);
+    }
+
+    /** Takes ownership of the cache copy produced by SingleCopyTask. */
+    public void restoreImportedBackup(File copy) {
+        File directory = copy.getParentFile();
+        if (directory == null
+                || !act.getCacheDir().equals(directory.getParentFile())
+                || !directory.getName().startsWith(SingleCopyTask.CACHE_DIRECTORY_PREFIX)) {
+            throw new IllegalArgumentException("Expected a cached backup import");
+        }
+        inspectAndRestore(List.of(copy), true, new ImportedBackup(copy, TaskHost.of(act)));
+    }
+
+    private void inspectAndRestore(
+            List<? extends File> files, boolean restoreLibrariesIfAbsent, ImportedBackup imported) {
+        Runnable discard = imported == null ? () -> {} : imported::discard;
         View sourceView = projectsFragment == null ? null : projectsFragment.getView();
         if (files.isEmpty()
                 || !canPresentRestore(sourceView)
-                || !(act instanceof LifecycleOwner activityOwner)) return;
-        if (inspectionResults != null && inspectionResults.getValue() == null) return;
+                || !(act instanceof LifecycleOwner activityOwner)
+                || (inspectionResults != null && inspectionResults.getValue() == null)) {
+            discard.run();
+            return;
+        }
         LifecycleOwner owner =
                 projectsFragment == null ? activityOwner : projectsFragment.getViewLifecycleOwner();
-        if (owner.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) return;
+        Lifecycle lifecycle = owner.getLifecycle();
+        if (lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
+            discard.run();
+            return;
+        }
         List<File> selected = List.copyOf(files);
         MutableLiveData<List<ArchiveInspection>> results = new MutableLiveData<>();
         inspectionResults = results;
+        DefaultLifecycleObserver cleanupInspection =
+                new DefaultLifecycleObserver() {
+                    @Override
+                    public void onDestroy(@NotNull LifecycleOwner destroyed) {
+                        // The worker still owns the copy if it hasn't finished reading the archive.
+                        if (results.getValue() != null) discard.run();
+                    }
+                };
+        if (imported != null) lifecycle.addObserver(cleanupInspection);
         AlertDialog progress =
                 new MaterialAlertDialogBuilder(act)
                         .setTitle(R.string.common_word_please_wait)
                         .setMessage(Helper.getResString(R.string.common_message_loading))
                         .setCancelable(false)
                         .create();
-        dismissWithOwner(progress, owner);
+        dismissWithOwner(progress, owner, null);
         progress.show();
         results.observe(
                 owner,
                 inspected -> {
                     results.removeObservers(owner);
+                    if (imported != null) lifecycle.removeObserver(cleanupInspection);
                     progress.dismiss();
-                    if (!canPresentRestore(sourceView)) return;
+                    if (!canPresentRestore(sourceView)) {
+                        discard.run();
+                        return;
+                    }
                     for (int i = 0; i < inspected.size(); i++) {
                         ArchiveInspection archive = inspected.get(i);
                         if (archive.failure() != null) {
+                            discard.run();
                             SketchwareUtil.toastError(
                                     Helper.getResString(
                                             R.string.backup_error_restore, archive.failure()),
@@ -238,29 +275,44 @@ public class BackupRestoreManager {
                                                     R.string.backup_button_copy_libs,
                                                     (dialog, which) -> {
                                                         if (canPresentRestore(sourceView))
-                                                            doRestore(archive.path(), true);
+                                                            restoreArchive(
+                                                                    archive.path(), true, imported);
                                                     })
                                             .setNegativeButton(
                                                     R.string.backup_button_dont_copy_libs,
                                                     (dialog, which) -> {
                                                         if (canPresentRestore(sourceView))
-                                                            doRestore(archive.path(), false);
+                                                            restoreArchive(
+                                                                    archive.path(),
+                                                                    false,
+                                                                    imported);
                                                     })
                                             .setNeutralButton(R.string.common_word_cancel, null)
                                             .create();
-                            dismissWithOwner(question, owner);
+                            dismissWithOwner(question, owner, discard);
                             question.show();
                         } else {
-                            doRestore(archive.path(), restoreLibrariesIfAbsent);
+                            restoreArchive(archive.path(), restoreLibrariesIfAbsent, imported);
                         }
                     }
                 });
-        // Work holds only the immutable selection and LiveData; its observer disappears with the
-        // page.
         BackgroundTasks.runIo(
                 TaskHost.of(act),
                 "BackupInspection",
-                () -> results.postValue(inspectArchives(selected)),
+                () -> {
+                    List<ArchiveInspection> inspected = inspectArchives(selected);
+                    if (imported == null) {
+                        results.postValue(inspected);
+                        return;
+                    }
+                    BackgroundTasks.postMain(
+                            () -> {
+                                if (lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
+                                    discard.run();
+                                }
+                                results.setValue(inspected);
+                            });
+                },
                 null,
                 null);
     }
@@ -295,7 +347,8 @@ public class BackupRestoreManager {
         return List.copyOf(inspected);
     }
 
-    private static void dismissWithOwner(AlertDialog dialog, LifecycleOwner owner) {
+    private static void dismissWithOwner(
+            AlertDialog dialog, LifecycleOwner owner, Runnable afterDismiss) {
         DefaultLifecycleObserver cleanup =
                 new DefaultLifecycleObserver() {
                     @Override
@@ -304,12 +357,67 @@ public class BackupRestoreManager {
                     }
                 };
         owner.getLifecycle().addObserver(cleanup);
-        dialog.setOnDismissListener(ignored -> owner.getLifecycle().removeObserver(cleanup));
+        dialog.setOnDismissListener(
+                ignored -> {
+                    owner.getLifecycle().removeObserver(cleanup);
+                    if (afterDismiss != null) afterDismiss.run();
+                });
     }
 
     public void doRestore(String file, boolean restoreLocalLibs) {
-        new RestoreAsyncTask(new WeakReference<>(act), file, restoreLocalLibs, projectsFragment)
+        startRestore(file, restoreLocalLibs, null);
+    }
+
+    private void restoreArchive(String file, boolean restoreLocalLibs, ImportedBackup imported) {
+        if (imported == null) {
+            doRestore(file, restoreLocalLibs);
+        } else {
+            File copy = imported.take();
+            if (copy != null) startRestore(file, restoreLocalLibs, copy);
+        }
+    }
+
+    private void startRestore(String file, boolean restoreLocalLibs, File importedCopy) {
+        new RestoreAsyncTask(
+                        new WeakReference<>(act),
+                        file,
+                        restoreLocalLibs,
+                        projectsFragment,
+                        importedCopy)
                 .execute("");
+    }
+
+    private static void deleteImportedCopy(File copy) {
+        try {
+            Files.deleteIfExists(copy.toPath());
+            Files.deleteIfExists(copy.getParentFile().toPath());
+        } catch (IOException | SecurityException e) {
+            LogUtil.e("BackupRestore", "Failed to delete imported copy " + copy.getName(), e);
+        }
+    }
+
+    private static final class ImportedBackup {
+        private final TaskHost host;
+        private File copy;
+
+        ImportedBackup(File copy, TaskHost host) {
+            this.copy = copy;
+            this.host = host;
+        }
+
+        File take() {
+            File file = copy;
+            copy = null;
+            return file;
+        }
+
+        void discard() {
+            File file = take();
+            if (file != null) {
+                BackgroundTasks.runIo(
+                        host, "BackupRestore", () -> deleteImportedCopy(file), null, null);
+            }
+        }
     }
 
     private static class BackupAsyncTask extends AsyncTask<String, Integer, String> {
@@ -387,6 +495,7 @@ public class BackupRestoreManager {
         private final String file;
         private final ProjectsFragment projectsFragment;
         private final boolean restoreLocalLibs;
+        private final File importedCopy;
         private BackupFactory backupFactory;
         private AlertDialog dlg;
         private boolean error = false;
@@ -395,10 +504,12 @@ public class BackupRestoreManager {
                 WeakReference<Activity> activityWeakReference,
                 String file,
                 boolean restoreLocalLibraries,
-                ProjectsFragment projectsFragment) {
+                ProjectsFragment projectsFragment,
+                File importedCopy) {
             this.activityWeakReference = activityWeakReference;
             this.file = file;
             this.projectsFragment = projectsFragment;
+            this.importedCopy = importedCopy;
             restoreLocalLibs = restoreLocalLibraries;
         }
 
@@ -420,14 +531,17 @@ public class BackupRestoreManager {
 
         @Override
         protected String doInBackground(String... params) {
-            backupFactory = new BackupFactory(ProjectListManager.getNextProjectId());
-            backupFactory.setBackupLocalLibs(restoreLocalLibs);
-
             try {
-                backupFactory.restore(new File(file));
-            } catch (Exception e) {
-                backupFactory.error = android.util.Log.getStackTraceString(e);
-                error = true;
+                backupFactory = new BackupFactory(ProjectListManager.getNextProjectId());
+                backupFactory.setBackupLocalLibs(restoreLocalLibs);
+                try {
+                    backupFactory.restore(new File(file));
+                } catch (Exception e) {
+                    backupFactory.error = android.util.Log.getStackTraceString(e);
+                    error = true;
+                }
+            } finally {
+                if (importedCopy != null) deleteImportedCopy(importedCopy);
             }
 
             return "";

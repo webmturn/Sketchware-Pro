@@ -35,7 +35,6 @@ import com.google.firebase.analytics.FirebaseAnalytics;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
 import java.util.Objects;
 import pro.sketchware.R;
 import pro.sketchware.activities.about.AboutActivity;
@@ -314,8 +313,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
                                                     new BackupRestoreManager(
                                                             MainActivity.this, projectsFragment);
 
-                                            manager.inspectAndRestore(
-                                                    List.of(new File(path)), true);
+                                            manager.restoreImportedBackup(new File(path));
 
                                             // Clear intent so it doesn't duplicate
                                             getIntent().setData(null);
