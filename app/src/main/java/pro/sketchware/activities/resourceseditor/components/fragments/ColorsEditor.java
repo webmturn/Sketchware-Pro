@@ -98,8 +98,7 @@ public class ColorsEditor extends ResourceEditorFragment {
         colorsEditorManager.isDefaultVariant = activity.variant.isEmpty();
         isNightVariant = activity.variant.contains("night");
         hasUnsavedChanges = true;
-        adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        refreshAdapter();
         updateNoContentLayout();
     }
 
@@ -168,8 +167,7 @@ public class ColorsEditor extends ResourceEditorFragment {
                                     defaultColors,
                                     defaultNotes,
                                     colorList);
-                    adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-                    binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     activity.checkForInvalidResources();
                     updateNoContentLayout();
                     if (hasUnsavedChanges) {
@@ -327,10 +325,7 @@ public class ColorsEditor extends ResourceEditorFragment {
                         } else {
                             notesMap.put(currentIndex, headerInput);
                         }
-                        adapter =
-                                new ColorsAdapter(
-                                        colorsEditorManager, colorList, activity, notesMap);
-                        binding.recyclerView.setAdapter(adapter);
+                        refreshAdapter();
 
                     } else {
                         addColor(
@@ -399,10 +394,7 @@ public class ColorsEditor extends ResourceEditorFragment {
                                     Helper.getResString(R.string.common_error_an_error_occurred));
                             return;
                         }
-                        adapter =
-                                new ColorsAdapter(
-                                        colorsEditorManager, colorList, activity, notesMap);
-                        binding.recyclerView.setAdapter(adapter);
+                        refreshAdapter();
                         updateNoContentLayout();
                         markDraftChanged(colorModel);
                         v1.dismiss();
@@ -431,9 +423,14 @@ public class ColorsEditor extends ResourceEditorFragment {
         if (!note.isEmpty()) {
             notesMap.put(notifyPosition, note);
         }
-        adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        refreshAdapter();
         SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
+    }
+
+    private void refreshAdapter() {
+        adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
+        adapter.filter(activity.getResourceSearchQuery());
+        binding.recyclerView.setAdapter(adapter);
     }
 
     private <T> HashMap<Integer, String> rebuildNotesMap(

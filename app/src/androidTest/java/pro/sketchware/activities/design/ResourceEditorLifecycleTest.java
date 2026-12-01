@@ -861,6 +861,77 @@ public class ResourceEditorLifecycleTest {
                 });
     }
 
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    public void renamingAColorOrArrayKeepsTheActiveSearchFilter() throws Exception {
+        withEditor(
+                (fixture, scenario) -> {
+                    awaitLoaded(scenario, "base");
+                    renameResourceWithSearch(
+                            scenario,
+                            ResourceEditorTabs.COLORS,
+                            "probe_color",
+                            R.id.color_key_input);
+                    renameResourceWithSearch(
+                            scenario, ResourceEditorTabs.ARRAYS, "probe_array", R.id.array_name);
+                });
+    }
+
+    private static void renameResourceWithSearch(
+            ActivityScenario<ResourcesEditorActivity> scenario, int tab, String name, int nameId) {
+        scenario.onActivity(
+                activity -> {
+                    ViewPager2 pager = activity.findViewById(R.id.view_pager);
+                    pager.setCurrentItem(tab, false);
+                });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        scenario.onActivity(
+                activity -> {
+                    MaterialToolbar toolbar = activity.findViewById(R.id.topAppBar);
+                    SearchView search =
+                            (SearchView)
+                                    toolbar.getMenu().findItem(R.id.action_search).getActionView();
+                    search.setQuery(name, false);
+                    if (tab == ResourceEditorTabs.COLORS) {
+                        assertEquals(1, activity.colorsEditor.adapter.getItemCount());
+                        var color =
+                                activity.colorsEditor.colorList.stream()
+                                        .filter(item -> name.equals(item.getColorName()))
+                                        .findFirst()
+                                        .orElseThrow();
+                        activity.colorsEditor.showColorEditDialog(color, 0);
+                    } else {
+                        assertEquals(1, activity.arraysEditor.adapter.getItemCount());
+                        var array =
+                                list(activity.arraysEditor, "arraysList", ArrayModel.class).get(0);
+                        activity.arraysEditor.showEditArrayDialog(array, 0);
+                    }
+                });
+        scenario.onActivity(
+                activity -> {
+                    View dialog =
+                            WindowInspector.getGlobalWindowViews().stream()
+                                    .filter(
+                                            view ->
+                                                    view.isShown()
+                                                            && view.findViewById(nameId) != null)
+                                    .findFirst()
+                                    .orElseThrow();
+                    ((EditText) dialog.findViewById(nameId)).setText("renamed_resource");
+                    assertTrue(dialog.findViewById(android.R.id.button1).performClick());
+                });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        scenario.onActivity(
+                activity -> {
+                    assertEquals(name, activity.getResourceSearchQuery());
+                    var adapter =
+                            tab == ResourceEditorTabs.COLORS
+                                    ? activity.colorsEditor.adapter
+                                    : activity.arraysEditor.adapter;
+                    assertEquals(0, adapter.getItemCount());
+                });
+    }
+
     private static void renameWithSearch(
             ActivityScenario<ResourcesEditorActivity> scenario, int tab, String originalName) {
         scenario.onActivity(

@@ -143,8 +143,7 @@ public class ArraysEditor extends ResourceEditorFragment {
         ResourceEditorDraftState.apply(snapshot, arraysList, notesMap);
         this.filePath = filePath;
         hasUnsavedChanges = true;
-        adapter = new ArraysAdapter(arraysList, this, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        refreshAdapter();
         updateNoContentLayout();
     }
 
@@ -202,8 +201,7 @@ public class ArraysEditor extends ResourceEditorFragment {
                                     defaultArrays,
                                     defaultNotes,
                                     arraysList);
-                    adapter = new ArraysAdapter(arraysList, this, notesMap);
-                    ArraysEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     activity.checkForInvalidResources();
                     updateNoContentLayout();
                     if (hasUnsavedChangesStatus) {
@@ -262,8 +260,7 @@ public class ArraysEditor extends ResourceEditorFragment {
                     if (!header.isEmpty()) {
                         notesMap.put(notifyPosition, header);
                     }
-                    adapter = new ArraysAdapter(arraysList, this, notesMap);
-                    ArraysEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     updateNoContentLayout();
                     markDraftChanged(array);
                 });
@@ -271,6 +268,12 @@ public class ArraysEditor extends ResourceEditorFragment {
         dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
         dialog.setView(binding.getRoot());
         dialog.show();
+    }
+
+    private void refreshAdapter() {
+        adapter = new ArraysAdapter(arraysList, this, notesMap);
+        adapter.filter(activity.getResourceSearchQuery());
+        binding.recyclerView.setAdapter(adapter);
     }
 
     private <T> HashMap<Integer, String> rebuildNotesMap(
@@ -357,8 +360,7 @@ public class ArraysEditor extends ResourceEditorFragment {
                     } else {
                         notesMap.put(currentIndex, header);
                     }
-                    adapter = new ArraysAdapter(arraysList, this, notesMap);
-                    ArraysEditor.this.binding.recyclerView.setAdapter(adapter);
+                    refreshAdapter();
                     markDraftChanged(array);
                 });
         dialog.setNeutralButton(
@@ -398,9 +400,7 @@ public class ArraysEditor extends ResourceEditorFragment {
                                             }
                                             notesMap.clear();
                                             notesMap.putAll(reindexedNotes);
-                                            adapter = new ArraysAdapter(arraysList, this, notesMap);
-                                            ArraysEditor.this.binding.recyclerView.setAdapter(
-                                                    adapter);
+                                            refreshAdapter();
                                             d.dismiss();
                                             updateNoContentLayout();
                                             markDraftChanged(array);
