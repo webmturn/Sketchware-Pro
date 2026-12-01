@@ -42,6 +42,7 @@ import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.StringfogHandler;
+import pro.sketchware.core.resources.GradleResourceStyles;
 import pro.sketchware.core.validation.VersionCodeValidator;
 import pro.sketchware.third_party.kellinwood.security.zipsigner.ZipSigner;
 import pro.sketchware.third_party.kellinwood.security.zipsigner.optional.CustomKeySigner;
@@ -233,7 +234,8 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                                     + project_metadata.packageNameAsFolders));
         }
         if (pathResources.exists()) {
-            FileUtil.copyDirectory(pathResources, new File(project_metadata.resDirectoryPath));
+            GradleResourceStyles.copyResources(
+                    pathResources, new File(project_metadata.resDirectoryPath));
         }
         String pathProguard = SketchwarePaths.getProjectProguardRulesPath(sc_id);
         if (FileUtil.isExistFile(pathProguard)) {
