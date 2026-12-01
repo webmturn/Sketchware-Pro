@@ -21,6 +21,8 @@ import android.widget.CompoundButton;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import androidx.annotation.NonNull;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import pro.sketchware.R;
 import pro.sketchware.core.build.BuildSettings;
@@ -127,6 +129,14 @@ public class BuildSettingsBottomSheet extends BottomSheetDialogFragment {
                     projectSettings.setValues(UIHelper.collectTaggedViewValues(views));
                     dismiss();
                 });
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (getDialog() instanceof BottomSheetDialog dialog) {
+            dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        }
     }
 
     @Override

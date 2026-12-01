@@ -745,11 +745,15 @@ public class ComponentCreationLifecycleTest {
                                         .findFragmentByTag(BuildSettingsBottomSheet.TAG);
                         assertNotNull(restored);
                         assertEquals(BuildSettingsBottomSheet.class, restored.getClass());
-                        TextInputLayout input =
-                                restored.requireView().findViewById(R.id.til_classpath);
+                        View panel = restored.requireView();
+                        View form = panel.findViewById(R.id.build_settings_fields);
+                        View save = panel.findViewById(R.id.btn_save);
+                        assertSame(panel, form.getParent());
+                        assertSame(panel, save.getParent().getParent());
+                        TextInputLayout input = panel.findViewById(R.id.til_classpath);
                         assertEquals(classpath, input.getEditText().getText().toString());
                         input.getEditText().setText(updated);
-                        restored.requireView().findViewById(R.id.btn_save).performClick();
+                        save.performClick();
                     });
             assertEquals(
                     updated,
