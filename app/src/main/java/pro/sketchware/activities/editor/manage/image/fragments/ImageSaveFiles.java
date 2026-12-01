@@ -32,7 +32,6 @@ final class ImageSaveFiles implements AutoCloseable {
     }
 
     Path stage(Path target) throws IOException {
-        // The SVG converter derives the drawable name from the staged source filename.
         Path file = stagingDirectory().resolve(target.getFileName());
         Path previousTarget = targetsByStagedFile.putIfAbsent(file, target);
         if (previousTarget != null) {

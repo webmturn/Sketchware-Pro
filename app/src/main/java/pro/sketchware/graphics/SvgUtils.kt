@@ -2,7 +2,6 @@ package pro.sketchware.graphics
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
 import android.widget.ImageView
 import androidx.core.graphics.drawable.toBitmap
 import coil.ImageLoader
@@ -18,7 +17,8 @@ import java.io.StringReader
 import java.io.StringWriter
 import java.nio.ByteBuffer
 import java.nio.file.Files
-import java.nio.file.Paths
+import java.nio.file.Path
+import java.util.Locale
 import kotlin.math.roundToInt
 
 
@@ -28,6 +28,63 @@ class SvgUtils(private val context: Context) {
     private var imageLoader: ImageLoader? = null
 
     companion object {
+        private val SVG_NAMED_COLORS = mapOf(
+            "aliceblue" to "#F0F8FF", "antiquewhite" to "#FAEBD7", "aqua" to "#00FFFF",
+            "aquamarine" to "#7FFFD4", "azure" to "#F0FFFF", "beige" to "#F5F5DC",
+            "bisque" to "#FFE4C4", "black" to "#000000", "blanchedalmond" to "#FFEBCD",
+            "blue" to "#0000FF", "blueviolet" to "#8A2BE2", "brown" to "#A52A2A",
+            "burlywood" to "#DEB887", "cadetblue" to "#5F9EA0", "chartreuse" to "#7FFF00",
+            "chocolate" to "#D2691E", "coral" to "#FF7F50", "cornflowerblue" to "#6495ED",
+            "cornsilk" to "#FFF8DC", "crimson" to "#DC143C", "cyan" to "#00FFFF",
+            "darkblue" to "#00008B", "darkcyan" to "#008B8B", "darkgoldenrod" to "#B8860B",
+            "darkgray" to "#A9A9A9", "darkgreen" to "#006400", "darkgrey" to "#A9A9A9",
+            "darkkhaki" to "#BDB76B", "darkmagenta" to "#8B008B", "darkolivegreen" to "#556B2F",
+            "darkorange" to "#FF8C00", "darkorchid" to "#9932CC", "darkred" to "#8B0000",
+            "darksalmon" to "#E9967A", "darkseagreen" to "#8FBC8F", "darkslateblue" to "#483D8B",
+            "darkslategray" to "#2F4F4F", "darkslategrey" to "#2F4F4F", "darkturquoise" to "#00CED1",
+            "darkviolet" to "#9400D3", "deeppink" to "#FF1493", "deepskyblue" to "#00BFFF",
+            "dimgray" to "#696969", "dimgrey" to "#696969", "dodgerblue" to "#1E90FF",
+            "firebrick" to "#B22222", "floralwhite" to "#FFFAF0", "forestgreen" to "#228B22",
+            "fuchsia" to "#FF00FF", "gainsboro" to "#DCDCDC", "ghostwhite" to "#F8F8FF",
+            "gold" to "#FFD700", "goldenrod" to "#DAA520", "gray" to "#808080",
+            "green" to "#008000", "greenyellow" to "#ADFF2F", "grey" to "#808080",
+            "honeydew" to "#F0FFF0", "hotpink" to "#FF69B4", "indianred" to "#CD5C5C",
+            "indigo" to "#4B0082", "ivory" to "#FFFFF0", "khaki" to "#F0E68C",
+            "lavender" to "#E6E6FA", "lavenderblush" to "#FFF0F5", "lawngreen" to "#7CFC00",
+            "lemonchiffon" to "#FFFACD", "lightblue" to "#ADD8E6", "lightcoral" to "#F08080",
+            "lightcyan" to "#E0FFFF", "lightgoldenrodyellow" to "#FAFAD2", "lightgray" to "#D3D3D3",
+            "lightgreen" to "#90EE90", "lightgrey" to "#D3D3D3", "lightpink" to "#FFB6C1",
+            "lightsalmon" to "#FFA07A", "lightseagreen" to "#20B2AA", "lightskyblue" to "#87CEFA",
+            "lightslategray" to "#778899", "lightslategrey" to "#778899", "lightsteelblue" to "#B0C4DE",
+            "lightyellow" to "#FFFFE0", "lime" to "#00FF00", "limegreen" to "#32CD32",
+            "linen" to "#FAF0E6", "magenta" to "#FF00FF", "maroon" to "#800000",
+            "mediumaquamarine" to "#66CDAA", "mediumblue" to "#0000CD", "mediumorchid" to "#BA55D3",
+            "mediumpurple" to "#9370DB", "mediumseagreen" to "#3CB371", "mediumslateblue" to "#7B68EE",
+            "mediumspringgreen" to "#00FA9A", "mediumturquoise" to "#48D1CC", "mediumvioletred" to "#C71585",
+            "midnightblue" to "#191970", "mintcream" to "#F5FFFA", "mistyrose" to "#FFE4E1",
+            "moccasin" to "#FFE4B5", "navajowhite" to "#FFDEAD", "navy" to "#000080",
+            "oldlace" to "#FDF5E6", "olive" to "#808000", "olivedrab" to "#6B8E23",
+            "orange" to "#FFA500", "orangered" to "#FF4500", "orchid" to "#DA70D6",
+            "palegoldenrod" to "#EEE8AA", "palegreen" to "#98FB98", "paleturquoise" to "#AFEEEE",
+            "palevioletred" to "#DB7093", "papayawhip" to "#FFEFD5", "peachpuff" to "#FFDAB9",
+            "peru" to "#CD853F", "pink" to "#FFC0CB", "plum" to "#DDA0DD",
+            "powderblue" to "#B0E0E6", "purple" to "#800080", "rebeccapurple" to "#663399",
+            "red" to "#FF0000", "rosybrown" to "#BC8F8F", "royalblue" to "#4169E1",
+            "saddlebrown" to "#8B4513", "salmon" to "#FA8072", "sandybrown" to "#F4A460",
+            "seagreen" to "#2E8B57", "seashell" to "#FFF5EE", "sienna" to "#A0522D",
+            "silver" to "#C0C0C0", "skyblue" to "#87CEEB", "slateblue" to "#6A5ACD",
+            "slategray" to "#708090", "slategrey" to "#708090", "snow" to "#FFFAFA",
+            "springgreen" to "#00FF7F", "steelblue" to "#4682B4", "tan" to "#D2B48C",
+            "teal" to "#008080", "thistle" to "#D8BFD8", "tomato" to "#FF6347",
+            "transparent" to "@android:color/transparent",
+            "turquoise" to "#40E0D0", "violet" to "#EE82EE", "wheat" to "#F5DEB3",
+            "white" to "#FFFFFF", "whitesmoke" to "#F5F5F5", "yellow" to "#FFFF00",
+            "yellowgreen" to "#9ACD32"
+        )
+        private val POINT = Regex("[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?")
+        private val HEX = Regex("#[0-9a-fA-F]+")
+        private val RGB = Regex("rgba?\\((.*)\\)", RegexOption.IGNORE_CASE)
+
         @JvmStatic
         fun cancelLoad(imageView: ImageView) {
             imageView.dispose()
@@ -123,26 +180,21 @@ class SvgUtils(private val context: Context) {
         }
     }
 
-    fun convert(inputFilePath: String, outputDir: String, fillColor: String?) {
-        // Create output directory if it doesn't exist
-        Files.createDirectories(Paths.get(outputDir))
-
-        // Read and process the SVG file
-        val inputData = String(Files.readAllBytes(Paths.get(inputFilePath)))
-
-        // If fillColor is provided, create modified SVG first
-        if (fillColor != null) {
-            val modifiedSvgPath = createModifiedSvg(inputFilePath, inputData, fillColor)
-            // Use the modified SVG as input for vector conversion
-            convertToVector(modifiedSvgPath, outputDir, fillColor)
-        } else {
-            // Convert original SVG directly if no fill color specified
-            convertToVector(inputFilePath, outputDir, null)
+    fun convert(source: Path, vectorOutput: Path, svgCopy: Path, fillColor: String?) {
+        val inputBytes = Files.readAllBytes(source)
+        val inputData = String(inputBytes, Charsets.UTF_8)
+        val tintedSvg = fillColor?.let {
+            // The color picker supplies Android ARGB, while SVG uses RGBA.
+            val svgFill = if (fillColor.length == 9 && HEX.matches(fillColor)) {
+                "#" + fillColor.substring(3) + fillColor.substring(1, 3)
+            } else fillColor
+            createModifiedSvg(inputData, svgFill)
         }
+        convertToVector(vectorOutput, tintedSvg ?: inputData)
+        Files.write(svgCopy, tintedSvg?.toByteArray(Charsets.UTF_8) ?: inputBytes)
     }
 
     private fun createModifiedSvg(
-        inputFilePath: String,
         inputData: String,
         fillColor: String
     ): String {
@@ -159,37 +211,34 @@ class SvgUtils(private val context: Context) {
         // Start document
         serializer.startDocument("UTF-8", true)
 
-        var depth = 0
+        val fills = mutableListOf<String>()
         while (inputParser.eventType != XmlPullParser.END_DOCUMENT) {
             when (inputParser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = inputParser.name
                     serializer.startTag(inputParser.namespace, tag)
+                    val ownFill = inputParser.getAttributeValue(null, "fill")
+                    val fill = ownFill ?: fills.lastOrNull() ?: "#000000"
+                    fills.add(fill)
+                    val tintFill = shouldApplyFillColor(tag) && !fill.trim().equals("none", true)
 
-                    // Copy all attributes
                     for (i in 0 until inputParser.attributeCount) {
                         val attrName = inputParser.getAttributeName(i)
                         val attrValue = inputParser.getAttributeValue(i)
-
-                        // Replace fill color if this is a path, circle, rect, or ellipse
-                        if (attrName == "fill" && shouldApplyFillColor(tag)) {
-                            serializer.attribute(null, attrName, fillColor)
-                        } else {
-                            serializer.attribute(null, attrName, attrValue)
-                        }
+                        serializer.attribute(
+                            inputParser.getAttributeNamespace(i), attrName,
+                            if (attrName == "fill" && tintFill) fillColor else attrValue
+                        )
                     }
 
-                    // Add fill attribute if it doesn't exist for relevant tags
-                    if (shouldApplyFillColor(tag) && !hasFillAttribute(inputParser)) {
+                    if (tintFill && ownFill == null) {
                         serializer.attribute(null, "fill", fillColor)
                     }
-
-                    depth++
                 }
 
                 XmlPullParser.END_TAG -> {
                     serializer.endTag(inputParser.namespace, inputParser.name)
-                    depth--
+                    fills.removeAt(fills.lastIndex)
                 }
 
                 XmlPullParser.TEXT -> {
@@ -201,17 +250,10 @@ class SvgUtils(private val context: Context) {
 
         serializer.endDocument()
 
-        // Save modified SVG
-        File(inputFilePath).nameWithoutExtension
-        Files.write(Paths.get(inputFilePath), writer.toString().toByteArray())
-
-        return inputFilePath
+        return writer.toString()
     }
 
-    private fun convertToVector(inputFilePath: String, outputDir: String, fillColor: String?) {
-        // Read the SVG file
-        val data = String(Files.readAllBytes(Paths.get(inputFilePath)))
-
+    private fun convertToVector(output: Path, data: String) {
         // Create XML parser factory
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = true
@@ -229,26 +271,32 @@ class SvgUtils(private val context: Context) {
         serializer.setOutput(writer)
 
         // Write the vector drawable
-        writeVectorDrawable(serializer, svgAttributes, inputParser, fillColor)
+        writeVectorDrawable(serializer, svgAttributes, inputParser)
 
-        // Save the output file
-        val outputFilePath = "$outputDir/${File(inputFilePath).nameWithoutExtension}.xml"
-        Files.write(Paths.get(outputFilePath), writer.toString().toByteArray())
-
-        Log.d("svgConverter", "Converted files saved to: $outputDir")
+        Files.write(output, writer.toString().toByteArray(Charsets.UTF_8))
     }
 
     private fun shouldApplyFillColor(tag: String): Boolean {
         return tag in setOf("path", "circle", "rect", "ellipse", "polygon", "polyline")
     }
 
-    private fun hasFillAttribute(parser: XmlPullParser): Boolean {
-        return (0 until parser.attributeCount).any {
-            parser.getAttributeName(it) == "fill"
-        }
+    private data class SvgPaint(
+        val fill: String = "#000000",
+        val stroke: String = "none",
+        val strokeWidth: String = "1",
+        val fillOpacity: String = "1",
+        val strokeOpacity: String = "1",
+        val color: String = "#000000"
+    ) {
+        fun withAttributes(parser: XmlPullParser) = SvgPaint(
+            fill = parser.getAttributeValue(null, "fill") ?: fill,
+            stroke = parser.getAttributeValue(null, "stroke") ?: stroke,
+            strokeWidth = parser.getAttributeValue(null, "stroke-width") ?: strokeWidth,
+            fillOpacity = parser.getAttributeValue(null, "fill-opacity") ?: fillOpacity,
+            strokeOpacity = parser.getAttributeValue(null, "stroke-opacity") ?: strokeOpacity,
+            color = parser.getAttributeValue(null, "color") ?: color
+        )
     }
-
-
     data class SvgAttributes(
         val width: Int = 24,
         val height: Int = 24,
@@ -257,9 +305,10 @@ class SvgUtils(private val context: Context) {
     )
 
     private fun extractSvgAttributes(parser: XmlPullParser): SvgAttributes {
-        while (parser.eventType != XmlPullParser.START_TAG || parser.name != "svg") {
+        while (parser.eventType != XmlPullParser.START_TAG && parser.eventType != XmlPullParser.END_DOCUMENT) {
             parser.next()
         }
+        require(parser.name == "svg") { "Expected an SVG document" }
 
         // Get viewBox attributes
         val viewBox = parser.getAttributeValue(null, "viewBox")?.split(" ")
@@ -277,8 +326,7 @@ class SvgUtils(private val context: Context) {
     private fun writeVectorDrawable(
         serializer: XmlSerializer,
         attributes: SvgAttributes,
-        parser: XmlPullParser,
-        customFillColor: String?
+        parser: XmlPullParser
     ) {
 
 
@@ -293,37 +341,29 @@ class SvgUtils(private val context: Context) {
         serializer.attribute(null, "android:viewportHeight", attributes.viewportHeight.toString())
 
         // Process all SVG elements
-        var depth = 0
-        var groupFillColor: String? = null
+        val paints = mutableListOf(SvgPaint())
 
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
-                    depth++
                     when (parser.name) {
-                        "g" -> {
-                            groupFillColor = parser.getAttributeValue(null, "fill")
+                        "svg", "g" -> {
+                            paints.add(paints.last().withAttributes(parser))
                         }
 
                         "path" -> {
-                            writePath(serializer, parser, customFillColor ?: groupFillColor)
+                            writePath(serializer, parser, parser.getAttributeValue(null, "d"), paints.last())
                         }
 
                         "circle", "rect", "ellipse", "polygon", "polyline" -> {
-                            val pathData = convertShapeToPath(parser)
-                            writePathFromData(
-                                serializer,
-                                pathData,
-                                customFillColor ?: groupFillColor
-                            )
+                            writePath(serializer, parser, convertShapeToPath(parser), paints.last())
                         }
                     }
                 }
 
                 XmlPullParser.END_TAG -> {
-                    depth--
-                    if (parser.name == "g") {
-                        groupFillColor = null
+                    if (parser.name == "g" || parser.name == "svg") {
+                        paints.removeAt(paints.lastIndex)
                     }
                 }
             }
@@ -337,32 +377,62 @@ class SvgUtils(private val context: Context) {
     private fun writePath(
         serializer: XmlSerializer,
         parser: XmlPullParser,
-        inheritedFill: String?
+        pathData: String?,
+        inheritedPaint: SvgPaint
     ) {
-        val pathData = parser.getAttributeValue(null, "d")
-        val fill = parser.getAttributeValue(null, "fill") ?: inheritedFill ?: "#000000"
+        if (pathData.isNullOrBlank()) return
+        val paint = inheritedPaint.withAttributes(parser)
+        val opacity = parser.getAttributeValue(null, "opacity")?.toFloatOrNull() ?: 1f
+        serializer.startTag(null, "path")
+        serializer.attribute(null, "android:pathData", pathData)
+        serializer.attribute(null, "android:fillColor", resolveSvgColor(paint.fill, paint.color))
+        writeAlpha(serializer, "fillAlpha", opacity, paint.fillOpacity)
+        if (!paint.stroke.trim().equals("none", true)) {
+            serializer.attribute(null, "android:strokeColor", resolveSvgColor(paint.stroke, paint.color))
+            val size = paint.strokeWidth.trim().removeSuffix("px").toFloatOrNull()
+                ?.takeIf { it.isFinite() && it >= 0f } ?: 1f
+            serializer.attribute(null, "android:strokeWidth", size.toString())
+            writeAlpha(serializer, "strokeAlpha", opacity, paint.strokeOpacity)
+        }
+        serializer.endTag(null, "path")
+    }
 
-        if (pathData != null) {
-            serializer.startTag(null, "path")
-            serializer.attribute(null, "android:pathData", pathData)
-            serializer.attribute(null, "android:fillColor", fill)
-
-            // Handle opacity if present
-            parser.getAttributeValue(null, "opacity")?.toFloatOrNull()?.let { opacity ->
-                if (opacity < 1.0f) {
-                    serializer.attribute(null, "android:fillAlpha", opacity.toString())
-                }
-            }
-
-            serializer.endTag(null, "path")
+    private fun writeAlpha(serializer: XmlSerializer, attribute: String, opacity: Float, channel: String) {
+        val alpha = opacity * (channel.toFloatOrNull() ?: 1f)
+        if (alpha.isFinite() && alpha < 1f) {
+            serializer.attribute(null, "android:$attribute", alpha.coerceAtLeast(0f).toString())
         }
     }
 
-    private fun writePathFromData(serializer: XmlSerializer, pathData: String, fill: String?) {
-        serializer.startTag(null, "path")
-        serializer.attribute(null, "android:pathData", pathData)
-        serializer.attribute(null, "android:fillColor", fill ?: "#000000")
-        serializer.endTag(null, "path")
+    private fun resolveSvgColor(value: String, currentColor: String): String {
+        val color = if (value.trim().equals("currentColor", true)) currentColor.trim() else value.trim()
+        if (color.equals("none", true)) return "#00000000"
+        if (HEX.matches(color)) {
+            val hex = color.substring(1)
+            return when (hex.length) {
+                3 -> "#" + hex.map { "$it$it" }.joinToString("")
+                4 -> "#" + (hex.last() + hex.substring(0, 3)).map { "$it$it" }.joinToString("")
+                8 -> "#" + hex.substring(6) + hex.substring(0, 6)
+                else -> color
+            }
+        }
+        val components = RGB.matchEntire(color)?.groupValues?.get(1)?.split(',')?.map { it.trim() }
+        if (components != null && components.size in 3..4) {
+            val rgb = components.take(3).map { component ->
+                if (component.endsWith('%')) {
+                    component.dropLast(1).toFloatOrNull()?.takeIf { it.isFinite() }
+                        ?.let { (it.coerceIn(0f, 100f) * 255f / 100f).roundToInt() }
+                } else {
+                    component.toIntOrNull()?.coerceIn(0, 255)
+                }
+            }
+            val alpha = if (components.size == 4) components[3].toFloatOrNull() else 1f
+            if (rgb.none { it == null } && alpha != null && alpha.isFinite()) {
+                return String.format(Locale.ROOT, "#%02X%02X%02X%02X",
+                    (alpha.coerceIn(0f, 1f) * 255f).roundToInt(), rgb[0], rgb[1], rgb[2])
+            }
+        }
+        return SVG_NAMED_COLORS[color.lowercase(Locale.ROOT)] ?: "#000000"
     }
 
     private fun convertShapeToPath(parser: XmlPullParser): String {
@@ -390,6 +460,15 @@ class SvgUtils(private val context: Context) {
                 val rx = parser.getAttributeValue(null, "rx")?.toFloatOrNull() ?: 0f
                 val ry = parser.getAttributeValue(null, "ry")?.toFloatOrNull() ?: 0f
                 createEllipsePath(cx, cy, rx, ry)
+            }
+
+            "polygon", "polyline" -> {
+                val closed = parser.name == "polygon"
+                val points = parser.getAttributeValue(null, "points").orEmpty()
+                val coordinates = POINT.findAll(points).map { it.value }.toList()
+                if (coordinates.size % 2 != 0 || coordinates.size < (if (closed) 6 else 4)) return ""
+                val pairs = coordinates.chunked(2)
+                "M " + pairs.joinToString(" L ") { it.joinToString(",") } + if (closed) " Z" else ""
             }
 
             else -> ""

@@ -41,6 +41,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
@@ -270,16 +271,16 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         String fileName;
         if (image.isSvg()) {
             fileName = name + ".xml";
-            Path svg =
+            Path svgCopy =
                     files.stage(
                             Paths.get(
                                     SketchwarePaths.getProjectConvertedVectorFilePath(
                                             sc_id, name)));
-            Files.copy(source, svg);
-            Path vector = files.stage(directory.resolve(fileName));
+            Path vectorOutput = files.stage(directory.resolve(fileName));
             IconColor color = iconColors.get(name);
-            String fill = color != null && color.fill() != null ? color.fill() : "#FFFFFF";
-            svgUtils.convert(svg.toString(), vector.getParent().toString(), fill);
+            String fill =
+                    color == null ? null : Objects.requireNonNullElse(color.fill(), "#FFFFFF");
+            svgUtils.convert(source, vectorOutput, svgCopy, fill);
         } else if (image.resFullName.endsWith(".xml")) {
             fileName = name + ".xml";
             Path target = directory.resolve(fileName);

@@ -425,17 +425,17 @@ public class IconImportConsistencyTest {
                             "terminal_2",
                             "automation"
                         }) {
-                    Path copy = root.resolve(name + "_" + style + ".svg");
-                    Files.write(copy, pack.getSvg(name));
-                    Path output = root.resolve("vectors");
-                    svg.convert(copy.toString(), output.toString(), "#123456");
+                    String baseName = name + "_" + style;
+                    Path source = root.resolve(baseName + ".svg");
+                    Path vector = root.resolve(baseName + ".xml");
+                    Path tintedCopy = root.resolve(baseName + "_tinted.svg");
+                    Files.write(source, pack.getSvg(name));
+                    svg.convert(source, vector, tintedCopy, "#123456");
                     var parser = Xml.newPullParser();
                     parser.setInput(
                             new StringReader(
                                     new String(
-                                            Files.readAllBytes(
-                                                    output.resolve(name + "_" + style + ".xml")),
-                                            StandardCharsets.UTF_8)));
+                                            Files.readAllBytes(vector), StandardCharsets.UTF_8)));
                     Bitmap bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
                     Canvas canvas = new Canvas(bitmap);
                     Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
