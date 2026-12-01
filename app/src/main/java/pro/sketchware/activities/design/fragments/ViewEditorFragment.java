@@ -2,8 +2,6 @@ package pro.sketchware.activities.design.fragments;
 
 import android.animation.ObjectAnimator;
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -13,17 +11,26 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
-
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.MenuHost;
 import androidx.core.view.MenuProvider;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
-
-import pro.sketchware.beans.HistoryViewBean;
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.xmlpull.v1.XmlPullParserException;
+import pro.sketchware.R;
 import pro.sketchware.activities.design.DesignActivity;
 import pro.sketchware.activities.design.DesignEditorViewModel;
 import pro.sketchware.activities.editor.LogicEditorActivity;
@@ -32,33 +39,19 @@ import pro.sketchware.activities.editor.view.DraggingListener;
 import pro.sketchware.activities.editor.view.ViewEditor;
 import pro.sketchware.activities.editor.view.ViewProperty;
 import pro.sketchware.activities.editor.view.palette.PaletteWidget;
-
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
-import org.xmlpull.v1.XmlPullParserException;
-
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
-import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
+import pro.sketchware.beans.HistoryViewBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.callback.BuildCallback;
-import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.callback.ViewEditorCallback;
-import pro.sketchware.core.project.ViewHistoryManager;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.core.layout.XmlLayoutParser;
+import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.ViewHistoryManager;
+import pro.sketchware.core.project.WidgetCollectionManager;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.ViewUtil;
 
 public class ViewEditorFragment extends DesignProjectFragment implements MenuProvider {
 
@@ -78,8 +71,7 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     private WidgetsCreatorManager widgetsCreatorManager;
 
-    public ViewEditorFragment() {
-    }
+    public ViewEditorFragment() {}
 
     public static ViewEditorFragment newInstance(String projectId) {
         ViewEditorFragment fragment = new ViewEditorFragment();
@@ -95,74 +87,81 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         widgetsCreatorManager = new WidgetsCreatorManager(this);
         viewEditor.widgetsCreatorManager = widgetsCreatorManager;
         viewProperty = requireActivity().findViewById(R.id.view_property);
-        viewProperty.setOnPropertyListener(new ViewEditorCallback() {
-            @Override
-            public void onFavoritesChanged() {
-                viewEditor.setFavoriteData(WidgetCollectionManager.getInstance().getWidgets());
-            }
+        viewProperty.setOnPropertyListener(
+                new ViewEditorCallback() {
+                    @Override
+                    public void onFavoritesChanged() {
+                        viewEditor.setFavoriteData(
+                                WidgetCollectionManager.getInstance().getWidgets());
+                    }
 
-            @Override
-            public void onPropertyRequested(String xmlName, ViewBean viewBean) {
-                openPropertyActivity(viewBean);
-            }
-        });
-        viewProperty.setOnPropertyValueChangedListener(viewBean -> {
-            refreshView(viewBean.id);
-            invalidateOptionsMenu();
-        });
-        viewProperty.setOnPropertyDeleted(viewBean -> {
-            viewEditor.deleteWidget(viewBean);
-            if (requireActivity() instanceof DesignActivity designActivity) {
-                designActivity.hideViewPropertyView();
-            }
-            SketchwareUtil.toast(Helper.getResString(R.string.common_word_deleted));
-        });
-        viewProperty.setOnEventClickListener(eventBean -> toLogicEditorActivity(eventBean.targetId, eventBean.eventName));
+                    @Override
+                    public void onPropertyRequested(String xmlName, ViewBean viewBean) {
+                        openPropertyActivity(viewBean);
+                    }
+                });
+        viewProperty.setOnPropertyValueChangedListener(
+                viewBean -> {
+                    refreshView(viewBean.id);
+                    invalidateOptionsMenu();
+                });
+        viewProperty.setOnPropertyDeleted(
+                viewBean -> {
+                    viewEditor.deleteWidget(viewBean);
+                    if (requireActivity() instanceof DesignActivity designActivity) {
+                        designActivity.hideViewPropertyView();
+                    }
+                    SketchwareUtil.toast(Helper.getResString(R.string.common_word_deleted));
+                });
+        viewProperty.setOnEventClickListener(
+                eventBean -> toLogicEditorActivity(eventBean.targetId, eventBean.eventName));
         viewProperty.setOnPropertyTargetChangeListener(viewEditor::updateSelection);
-        viewEditor.setOnWidgetSelectedListener(new BuildCallback() {
-            @Override
-            public void onSelectionChanged() {
-                updatePropertyViews();
-                viewProperty.refreshPropertyGroups();
-            }
+        viewEditor.setOnWidgetSelectedListener(
+                new BuildCallback() {
+                    @Override
+                    public void onSelectionChanged() {
+                        updatePropertyViews();
+                        viewProperty.refreshPropertyGroups();
+                    }
 
-            @Override
-            public void onViewSelected(String viewId) {
-                selectPropertyWidget(viewId);
-            }
+                    @Override
+                    public void onViewSelected(String viewId) {
+                        selectPropertyWidget(viewId);
+                    }
 
-            @Override
-            public void onViewSelectedWithProperty(boolean showProperty, String viewId) {
-                if (!viewId.isEmpty()) {
-                    selectPropertyWidget(viewId);
-                }
+                    @Override
+                    public void onViewSelectedWithProperty(boolean showProperty, String viewId) {
+                        if (!viewId.isEmpty()) {
+                            selectPropertyWidget(viewId);
+                        }
 
-                ViewEditorFragment.this.togglePropertyView(showProperty);
-            }
-        });
-        viewEditor.setOnDraggingListener(new DraggingListener() {
-            @Override
-            public boolean isAdmobEnabled() {
-                return projectLibraries().getAdmob().isEnabled();
-            }
+                        ViewEditorFragment.this.togglePropertyView(showProperty);
+                    }
+                });
+        viewEditor.setOnDraggingListener(
+                new DraggingListener() {
+                    @Override
+                    public boolean isAdmobEnabled() {
+                        return projectLibraries().getAdmob().isEnabled();
+                    }
 
-            @Override
-            public void onDragStarted() {
-                isDragging = true;
-                ((DesignActivity) requireActivity()).setTouchEventEnabled(false);
-            }
+                    @Override
+                    public void onDragStarted() {
+                        isDragging = true;
+                        ((DesignActivity) requireActivity()).setTouchEventEnabled(false);
+                    }
 
-            @Override
-            public boolean isGoogleMapEnabled() {
-                return projectLibraries().getGoogleMap().isEnabled();
-            }
+                    @Override
+                    public boolean isGoogleMapEnabled() {
+                        return projectLibraries().getGoogleMap().isEnabled();
+                    }
 
-            @Override
-            public void onDragEnded() {
-                isDragging = false;
-                ((DesignActivity) requireActivity()).setTouchEventEnabled(true);
-            }
-        });
+                    @Override
+                    public void onDragEnded() {
+                        isDragging = false;
+                        ((DesignActivity) requireActivity()).setTouchEventEnabled(true);
+                    }
+                });
         viewEditor.setOnHistoryChangeListener(this::onViewHistoryChanged);
         viewEditor.setFavoriteData(WidgetCollectionManager.getInstance().getWidgets());
     }
@@ -216,8 +215,11 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         if (isPropertyViewVisible == showProperty) return;
         cancelAnimations();
         isPropertyViewVisible = showProperty;
-        ObjectAnimator animator = showProperty ? showPropertyViewAnimator : hidePropertyViewAnimator;
-        animator.setFloatValues(viewProperty.getTranslationY(), showProperty ? 0.0f : getPropertyPanelHiddenTranslationY());
+        ObjectAnimator animator =
+                showProperty ? showPropertyViewAnimator : hidePropertyViewAnimator;
+        animator.setFloatValues(
+                viewProperty.getTranslationY(),
+                showProperty ? 0.0f : getPropertyPanelHiddenTranslationY());
         animator.start();
     }
 
@@ -236,8 +238,10 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     }
 
     private void cancelAnimations() {
-        if (showPropertyViewAnimator != null && showPropertyViewAnimator.isRunning()) showPropertyViewAnimator.cancel();
-        if (hidePropertyViewAnimator != null && hidePropertyViewAnimator.isRunning()) hidePropertyViewAnimator.cancel();
+        if (showPropertyViewAnimator != null && showPropertyViewAnimator.isRunning())
+            showPropertyViewAnimator.cancel();
+        if (hidePropertyViewAnimator != null && hidePropertyViewAnimator.isRunning())
+            hidePropertyViewAnimator.cancel();
     }
 
     private void selectPropertyWidget(String viewId) {
@@ -255,21 +259,32 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     private void schedulePropertyPanelWarmUp() {
         cancelPropertyPanelWarmUp();
-        if (!isAdded() || !isResumed() || !getUserVisibleHint() || viewProperty == null
-                || projectFileBean == null || propertyContentPrepared || isPropertyViewVisible) return;
-        propertyPanelWarmUpRunnable = () -> {
-            propertyPanelWarmUpRunnable = null;
-            if (!isAdded() || !isResumed() || !getUserVisibleHint() || getView() == null
-                    || projectFileBean == null || propertyContentPrepared || isPropertyViewVisible) {
-                return;
-            }
-            if (propertyViewsDirty) {
-                updatePropertyViews();
-            }
-            startAnimation();
-            viewProperty.warmUpPropertyContent();
-            propertyContentPrepared = true;
-        };
+        if (!isAdded()
+                || !isResumed()
+                || !getUserVisibleHint()
+                || viewProperty == null
+                || projectFileBean == null
+                || propertyContentPrepared
+                || isPropertyViewVisible) return;
+        propertyPanelWarmUpRunnable =
+                () -> {
+                    propertyPanelWarmUpRunnable = null;
+                    if (!isAdded()
+                            || !isResumed()
+                            || !getUserVisibleHint()
+                            || getView() == null
+                            || projectFileBean == null
+                            || propertyContentPrepared
+                            || isPropertyViewVisible) {
+                        return;
+                    }
+                    if (propertyViewsDirty) {
+                        updatePropertyViews();
+                    }
+                    startAnimation();
+                    viewProperty.warmUpPropertyContent();
+                    propertyContentPrepared = true;
+                };
         viewProperty.postDelayed(propertyPanelWarmUpRunnable, 250L);
     }
 
@@ -280,19 +295,22 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         }
     }
 
-    @Override public void setUserVisibleHint(boolean visible) {
+    @Override
+    public void setUserVisibleHint(boolean visible) {
         super.setUserVisibleHint(visible);
         // This editor's pager uses visible hints for its retained tabs.
         if (visible) schedulePropertyPanelWarmUp();
         else cancelPropertyPanelWarmUp();
     }
 
-    @Override public void onResume() {
+    @Override
+    public void onResume() {
         super.onResume();
         schedulePropertyPanelWarmUp();
     }
 
-    @Override public void onDestroyView() {
+    @Override
+    public void onDestroyView() {
         cancelPropertyPanelWarmUp();
         cancelAnimations();
         super.onDestroyView();
@@ -327,7 +345,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidgetLayout("", "RelativeLayout");
         widgetsCreatorManager.addWidgetsByTitle("Layouts");
 
-        viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_androidx_components), 0);
+        viewEditor.paletteWidget.extraTitle(
+                Helper.getResString(R.string.logic_editor_category_androidx_components), 0);
         viewEditor.extraWidgetLayout("", "TabLayout");
         viewEditor.extraWidgetLayout("", "BottomNavigationView");
         viewEditor.extraWidgetLayout("", "CollapsingToolbarLayout");
@@ -354,7 +373,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.addWidget(PaletteWidget.WidgetType.h, "", "WebView", "WebView");
         widgetsCreatorManager.addWidgetsByTitle("Widgets");
 
-        viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_list), 1);
+        viewEditor.paletteWidget.extraTitle(
+                Helper.getResString(R.string.logic_editor_category_list), 1);
         viewEditor.addWidget(PaletteWidget.WidgetType.e, "", "ListView", "ListView");
         viewEditor.extraWidget("", "GridView", "GridView");
         viewEditor.extraWidget("", "RecyclerView", "RecyclerView");
@@ -362,7 +382,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidget("", "ViewPager", "ViewPager");
         widgetsCreatorManager.addWidgetsByTitle("List");
 
-        viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_library), 1);
+        viewEditor.paletteWidget.extraTitle(
+                Helper.getResString(R.string.logic_editor_category_library), 1);
         viewEditor.extraWidget("", "WaveSideBar", "WaveSideBar");
         viewEditor.extraWidget("", "PatternLockView", "PatternLockView");
         viewEditor.extraWidget("", "CodeView", "CodeView");
@@ -370,14 +391,16 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidget("", "OTPView", "OTPView");
         widgetsCreatorManager.addWidgetsByTitle("Library");
 
-        viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_google), 1);
+        viewEditor.paletteWidget.extraTitle(
+                Helper.getResString(R.string.logic_editor_category_google), 1);
         viewEditor.addWidget(PaletteWidget.WidgetType.l, "", "AdView", "AdView");
         viewEditor.addWidget(PaletteWidget.WidgetType.n, "", "MapView", "MapView");
         viewEditor.extraWidget("", "SignInButton", "SignInButton");
         viewEditor.extraWidget("", "YoutubePlayer", "YoutubePlayer");
         widgetsCreatorManager.addWidgetsByTitle("Google");
 
-        viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_date_time), 1);
+        viewEditor.paletteWidget.extraTitle(
+                Helper.getResString(R.string.logic_editor_category_date_time), 1);
         viewEditor.extraWidget("", "AnalogClock", "AnalogClock");
         viewEditor.extraWidget("", "DigitalClock", "DigitalClock");
         viewEditor.extraWidget("", "TimePicker", "TimePicker");
@@ -389,14 +412,17 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     private void startAnimation() {
         if (showPropertyViewAnimator == null) {
-            showPropertyViewAnimator = ObjectAnimator.ofFloat(viewProperty, View.TRANSLATION_Y, 0.0F);
+            showPropertyViewAnimator =
+                    ObjectAnimator.ofFloat(viewProperty, View.TRANSLATION_Y, 0.0F);
             showPropertyViewAnimator.setDuration(700L);
             showPropertyViewAnimator.setInterpolator(new DecelerateInterpolator());
         }
 
         if (hidePropertyViewAnimator == null) {
             if (getActivity() == null) return;
-            hidePropertyViewAnimator = ObjectAnimator.ofFloat(viewProperty, View.TRANSLATION_Y, getPropertyPanelHiddenTranslationY());
+            hidePropertyViewAnimator =
+                    ObjectAnimator.ofFloat(
+                            viewProperty, View.TRANSLATION_Y, getPropertyPanelHiddenTranslationY());
             hidePropertyViewAnimator.setDuration(300L);
             hidePropertyViewAnimator.setInterpolator(new DecelerateInterpolator());
         }
@@ -420,7 +446,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     private void onRedo() {
         if (!isDragging) {
-            HistoryViewBean historyViewBean = ViewHistoryManager.getInstance(sc_id).redo(projectFileBean.getXmlName());
+            HistoryViewBean historyViewBean =
+                    ViewHistoryManager.getInstance(sc_id).redo(projectFileBean.getXmlName());
             if (historyViewBean != null) {
                 propertyViewsDirty = true;
                 int actionType = historyViewBean.getActionType();
@@ -428,7 +455,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     for (ViewBean viewBean : historyViewBean.getAddedData()) {
                         projectData().addView(projectFileBean.getXmlName(), viewBean);
                     }
-                    viewEditor.setSelectedItem(viewEditor.addViews(historyViewBean.getAddedData(), false), false);
+                    viewEditor.setSelectedItem(
+                            viewEditor.addViews(historyViewBean.getAddedData(), false), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_UPDATE) {
                     ViewBean prevUpdateData = historyViewBean.getPrevUpdateData();
                     ViewBean currentUpdateData = historyViewBean.getCurrentUpdateData();
@@ -437,9 +465,13 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     }
 
                     if (currentUpdateData.id.equals("_fab")) {
-                        projectData().getFabView(projectFileBean.getXmlName()).copy(currentUpdateData);
+                        projectData()
+                                .getFabView(projectFileBean.getXmlName())
+                                .copy(currentUpdateData);
                     } else {
-                        projectData().getViewBean(projectFileBean.getXmlName(), prevUpdateData.id).copy(currentUpdateData);
+                        projectData()
+                                .getViewBean(projectFileBean.getXmlName(), prevUpdateData.id)
+                                .copy(currentUpdateData);
                     }
 
                     viewEditor.setSelectedItem(viewEditor.selectView(currentUpdateData), false);
@@ -451,11 +483,14 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     viewEditor.clearSelection();
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {
                     ViewBean movedData = historyViewBean.getMovedData();
-                    ViewBean viewBean = projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
+                    ViewBean viewBean =
+                            projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
                     viewBean.copy(movedData);
                     viewEditor.setSelectedItem(viewEditor.moveView(viewBean, false), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_OVERRIDE) {
-                    projectData().viewMap.put(projectFileBean.getXmlName(), historyViewBean.getAddedData());
+                    projectData()
+                            .viewMap
+                            .put(projectFileBean.getXmlName(), historyViewBean.getAddedData());
                     refreshAllViews();
                 }
             }
@@ -489,7 +524,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     private void onUndo() {
         if (!isDragging) {
-            HistoryViewBean historyViewBean = ViewHistoryManager.getInstance(sc_id).undo(projectFileBean.getXmlName());
+            HistoryViewBean historyViewBean =
+                    ViewHistoryManager.getInstance(sc_id).undo(projectFileBean.getXmlName());
             if (historyViewBean != null) {
                 propertyViewsDirty = true;
                 int actionType = historyViewBean.getActionType();
@@ -508,17 +544,21 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     if (currentUpdateData.id.equals("_fab")) {
                         projectData().getFabView(projectFileBean.getXmlName()).copy(prevUpdateData);
                     } else {
-                        projectData().getViewBean(projectFileBean.getXmlName(), currentUpdateData.id).copy(prevUpdateData);
+                        projectData()
+                                .getViewBean(projectFileBean.getXmlName(), currentUpdateData.id)
+                                .copy(prevUpdateData);
                     }
                     viewEditor.setSelectedItem(viewEditor.selectView(prevUpdateData), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_REMOVE) {
                     for (ViewBean view : historyViewBean.getRemovedData()) {
                         projectData().addView(projectFileBean.getXmlName(), view);
                     }
-                    viewEditor.setSelectedItem(viewEditor.addViews(historyViewBean.getRemovedData(), false), false);
+                    viewEditor.setSelectedItem(
+                            viewEditor.addViews(historyViewBean.getRemovedData(), false), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {
                     ViewBean movedData = historyViewBean.getMovedData();
-                    ViewBean viewBean = projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
+                    ViewBean viewBean =
+                            projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
                     viewBean.preIndex = movedData.index;
                     viewBean.index = movedData.preIndex;
                     viewBean.parent = movedData.preParent;
@@ -527,7 +567,9 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     viewBean.preParentType = movedData.parentType;
                     viewEditor.setSelectedItem(viewEditor.moveView(viewBean, false), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_OVERRIDE) {
-                    projectData().viewMap.put(projectFileBean.getXmlName(), historyViewBean.getRemovedData());
+                    projectData()
+                            .viewMap
+                            .put(projectFileBean.getXmlName(), historyViewBean.getRemovedData());
                     refreshAllViews();
                 }
             }
@@ -536,7 +578,9 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     }
 
     public void updatePropertyViews() {
-        ArrayList<ViewBean> viewBeanArrayList = ProjectDataStore.getSortedRootViews(projectData().getViews(projectFileBean.getXmlName()));
+        ArrayList<ViewBean> viewBeanArrayList =
+                ProjectDataStore.getSortedRootViews(
+                        projectData().getViews(projectFileBean.getXmlName()));
         ViewBean viewBean;
         if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
             viewBean = projectData().getFabView(projectFileBean.getXmlName());
@@ -553,8 +597,14 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         menu.findItem(R.id.menu_view_redo).setEnabled(false);
         menu.findItem(R.id.menu_view_undo).setEnabled(false);
         if (projectFileBean != null) {
-            menu.findItem(R.id.menu_view_redo).setEnabled(ViewHistoryManager.getInstance(sc_id).canRedo(projectFileBean.getXmlName()));
-            menu.findItem(R.id.menu_view_undo).setEnabled(ViewHistoryManager.getInstance(sc_id).canUndo(projectFileBean.getXmlName()));
+            menu.findItem(R.id.menu_view_redo)
+                    .setEnabled(
+                            ViewHistoryManager.getInstance(sc_id)
+                                    .canRedo(projectFileBean.getXmlName()));
+            menu.findItem(R.id.menu_view_undo)
+                    .setEnabled(
+                            ViewHistoryManager.getInstance(sc_id)
+                                    .canUndo(projectFileBean.getXmlName()));
         }
     }
 
@@ -614,12 +664,14 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(Helper.getResString(R.string.menu_import_xml_title))
                 .setView(scrollView)
-                .setPositiveButton(R.string.common_word_import, (dialog, which) -> {
-                    String layoutXml = layoutInput.getText().toString().trim();
-                    String dimensXml = dimensInput.getText().toString().trim();
-                    if (layoutXml.isEmpty()) return;
-                    performImport(layoutXml, dimensXml.isEmpty() ? null : dimensXml);
-                })
+                .setPositiveButton(
+                        R.string.common_word_import,
+                        (dialog, which) -> {
+                            String layoutXml = layoutInput.getText().toString().trim();
+                            String dimensXml = dimensInput.getText().toString().trim();
+                            if (layoutXml.isEmpty()) return;
+                            performImport(layoutXml, dimensXml.isEmpty() ? null : dimensXml);
+                        })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
     }
@@ -671,28 +723,36 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
             viewEditor.addViews(importedViews, true);
             invalidateOptionsMenu();
 
-            String msg = String.format(Helper.getResString(R.string.menu_import_xml_success), importedViews.size());
+            String msg =
+                    String.format(
+                            Helper.getResString(R.string.menu_import_xml_success),
+                            importedViews.size());
             if (!result.warnings.isEmpty()) {
                 msg += "\n" + result.warnings.size() + " warning(s)";
             }
             SketchwareUtil.toast(msg);
 
         } catch (XmlPullParserException | IOException e) {
-            String msg = String.format(Helper.getResString(R.string.menu_import_xml_error), e.getMessage());
+            String msg =
+                    String.format(
+                            Helper.getResString(R.string.menu_import_xml_error), e.getMessage());
             SketchwareUtil.toast(msg);
         }
     }
+
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
                 .activeProjectFile()
-                .observe(getViewLifecycleOwner(), projectFile -> {
-                    if (projectFile != null) {
-                        initialize(projectFile);
-                    }
-                });
+                .observe(
+                        getViewLifecycleOwner(),
+                        projectFile -> {
+                            if (projectFile != null) {
+                                initialize(projectFile);
+                            }
+                        });
         invalidateOptionsMenu();
     }
 
@@ -705,7 +765,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     public void onConfigurationChanged(@NonNull Configuration newConfiguration) {
         super.onConfigurationChanged(newConfiguration);
         cancelAnimations();
-        viewProperty.setTranslationY(isPropertyViewVisible ? 0.0f : getPropertyPanelHiddenTranslationY());
+        viewProperty.setTranslationY(
+                isPropertyViewVisible ? 0.0f : getPropertyPanelHiddenTranslationY());
         viewEditor.setScreenType(newConfiguration.orientation);
         viewEditor.isLayoutChanged = true;
     }
@@ -713,28 +774,33 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        propertyLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == -1 && result.getData() != null) {
-                        updateViewDisplay(result.getData().getParcelableExtra("bean"));
-                    }
-                    Intent data = result.getData();
-                    if (data != null && data.getBooleanExtra("is_edit_image", false)) {
-                        for (ViewBean viewBean : projectData().getViews(projectFileBean.getXmlName())) {
-                            updateViewDisplay(viewBean);
-                        }
-                        if (isFabEnabled) {
-                            updateViewDisplay(projectData().getFabView(projectFileBean.getXmlName()));
-                        }
-                    }
-                    invalidateOptionsMenu();
-                });
+        propertyLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == -1 && result.getData() != null) {
+                                updateViewDisplay(result.getData().getParcelableExtra("bean"));
+                            }
+                            Intent data = result.getData();
+                            if (data != null && data.getBooleanExtra("is_edit_image", false)) {
+                                for (ViewBean viewBean :
+                                        projectData().getViews(projectFileBean.getXmlName())) {
+                                    updateViewDisplay(viewBean);
+                                }
+                                if (isFabEnabled) {
+                                    updateViewDisplay(
+                                            projectData().getFabView(projectFileBean.getXmlName()));
+                                }
+                            }
+                            invalidateOptionsMenu();
+                        });
     }
 
     @Override
     public View onCreateView(LayoutInflater layoutInflater, ViewGroup parent, Bundle bundle) {
         sc_id = requireProjectId();
-        ViewGroup viewGroup = (ViewGroup) layoutInflater.inflate(R.layout.fr_graphic_editor, parent, false);
+        ViewGroup viewGroup =
+                (ViewGroup) layoutInflater.inflate(R.layout.fr_graphic_editor, parent, false);
         initialize(viewGroup);
         return viewGroup;
     }

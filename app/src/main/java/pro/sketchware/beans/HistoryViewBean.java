@@ -1,9 +1,7 @@
 package pro.sketchware.beans;
 
 import androidx.annotation.NonNull;
-
 import java.util.ArrayList;
-
 import pro.sketchware.util.format.ReflectiveToString;
 
 public class HistoryViewBean extends ReflectiveToString {

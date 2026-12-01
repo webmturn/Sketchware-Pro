@@ -8,42 +8,38 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-
-import pro.sketchware.widgets.ColorPickerDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Objects;
-
-import pro.sketchware.util.Helper;
-import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.R;
-import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.activities.resourceseditor.ResourceEditorDraftState;
-import pro.sketchware.activities.resourceseditor.ResourceEditorSnapshotCache;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSaveResult;
+import pro.sketchware.activities.resourceseditor.ResourceEditorSnapshotCache;
+import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.activities.resourceseditor.components.adapters.ColorsAdapter;
 import pro.sketchware.activities.resourceseditor.components.utils.ColorsEditorManager;
+import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.core.resources.ColorModel;
 import pro.sketchware.databinding.ColorEditorAddBinding;
 import pro.sketchware.databinding.ResourcesEditorFragmentBinding;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.PropertiesUtil;
 import pro.sketchware.util.SketchwareUtil;
-import pro.sketchware.util.XmlUtil;
+import pro.sketchware.widgets.ColorPickerDialog;
 
 public class ColorsEditor extends ResourceEditorFragment {
 
     private final ResourceEditorSnapshotCache draftSnapshots = new ResourceEditorSnapshotCache();
 
-    @Override protected void invalidateDraftSnapshot(Object changedModel) {
+    @Override
+    protected void invalidateDraftSnapshot(Object changedModel) {
         if (changedModel == null) draftSnapshots.invalidateAll();
         else draftSnapshots.invalidate(changedModel);
     }
@@ -66,7 +62,10 @@ public class ColorsEditor extends ResourceEditorFragment {
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+    public View onCreateView(
+            @NonNull LayoutInflater inflater,
+            @Nullable ViewGroup container,
+            @Nullable Bundle savedInstanceState) {
         binding = ResourcesEditorFragmentBinding.inflate(inflater, container, false);
         initialize();
         return binding.getRoot();
@@ -90,7 +89,8 @@ public class ColorsEditor extends ResourceEditorFragment {
     }
 
     @Override
-    public void restoreSnapshot(@NonNull ResourceEditorDraftState.Snapshot snapshot, String filePath) {
+    public void restoreSnapshot(
+            @NonNull ResourceEditorDraftState.Snapshot snapshot, String filePath) {
         draftSnapshots.invalidateAll();
         ResourceEditorDraftState.apply(snapshot, colorList, notesMap);
         contentPath = filePath;
@@ -118,11 +118,13 @@ public class ColorsEditor extends ResourceEditorFragment {
 
         ArrayList<ColorModel> defaultColors = new ArrayList<>();
 
-        if ((activity.variant.isEmpty() || hasUnsavedChanges) && !FileUtil.isExistFile(contentPath)) {
+        if ((activity.variant.isEmpty() || hasUnsavedChanges)
+                && !FileUtil.isExistFile(contentPath)) {
             String generatedContent = activity.projectFilePaths.getXMLColor();
             colorsEditorManager.parseColorsXML(defaultColors, generatedContent);
         } else {
-            colorsEditorManager.parseColorsXML(defaultColors, FileUtil.readFileIfExist(contentPath));
+            colorsEditorManager.parseColorsXML(
+                    defaultColors, FileUtil.readFileIfExist(contentPath));
         }
         HashMap<Integer, String> defaultNotes = new HashMap<>(colorsEditorManager.notesMap);
 
@@ -144,31 +146,49 @@ public class ColorsEditor extends ResourceEditorFragment {
                     newColorNames.add(color.getColorName());
                 }
 
-                colorList.removeIf(existingColor -> newColorNames.contains(existingColor.getColorName()));
+                colorList.removeIf(
+                        existingColor -> newColorNames.contains(existingColor.getColorName()));
             } else {
                 colorList.clear();
             }
             colorList.addAll(defaultColors);
         }
 
-        activity.runOnUiThread(() -> {
-            if (!isAdded() || getActivity() == null || binding == null || activity.isFinishing() || activity.isDestroyed()) return;
-            notesMap = rebuildNotesMap(existingColors, existingNotes, defaultColors, defaultNotes, colorList);
-            adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-            binding.recyclerView.setAdapter(adapter);
-            activity.checkForInvalidResources();
-            updateNoContentLayout();
-            if (hasUnsavedChanges) {
-                contentPath = activity.colorsFilePath;
-            }
-        });
+        activity.runOnUiThread(
+                () -> {
+                    if (!isAdded()
+                            || getActivity() == null
+                            || binding == null
+                            || activity.isFinishing()
+                            || activity.isDestroyed()) return;
+                    notesMap =
+                            rebuildNotesMap(
+                                    existingColors,
+                                    existingNotes,
+                                    defaultColors,
+                                    defaultNotes,
+                                    colorList);
+                    adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
+                    binding.recyclerView.setAdapter(adapter);
+                    activity.checkForInvalidResources();
+                    updateNoContentLayout();
+                    if (hasUnsavedChanges) {
+                        contentPath = activity.colorsFilePath;
+                    }
+                });
     }
 
     private void updateNoContentLayout() {
         if (colorList.isEmpty()) {
             binding.noContentLayout.setVisibility(View.VISIBLE);
-            binding.noContentTitle.setText(String.format(Helper.getResString(R.string.resource_manager_no_list_title), Helper.getResString(R.string.resource_type_color)));
-            binding.noContentBody.setText(String.format(Helper.getResString(R.string.resource_manager_no_list_body), Helper.getResString(R.string.resource_type_color_lower)));
+            binding.noContentTitle.setText(
+                    String.format(
+                            Helper.getResString(R.string.resource_manager_no_list_title),
+                            Helper.getResString(R.string.resource_type_color)));
+            binding.noContentBody.setText(
+                    String.format(
+                            Helper.getResString(R.string.resource_manager_no_list_body),
+                            Helper.getResString(R.string.resource_type_color_lower)));
         } else {
             binding.noContentLayout.setVisibility(View.GONE);
         }
@@ -197,9 +217,19 @@ public class ColorsEditor extends ResourceEditorFragment {
             if (defaultColors.containsKey(colorModel.getColorName())) {
                 dialogBinding.colorKeyInput.setEnabled(false);
             }
-            dialogBinding.stringHeaderInput.setText(originalIndex >= 0 ? notesMap.getOrDefault(originalIndex, "") : "");
-            dialogBinding.colorPreview.setBackgroundColor(PropertiesUtil.parseColor(colorsEditorManager.getColorValue(activity.getApplicationContext(), colorModel.getColorValue(), 3, isNightVariant)));
-            dialogBinding.importantNote.setVisibility(defaultColors.containsKey(colorModel.getColorName()) ? View.VISIBLE : View.GONE);
+            dialogBinding.stringHeaderInput.setText(
+                    originalIndex >= 0 ? notesMap.getOrDefault(originalIndex, "") : "");
+            dialogBinding.colorPreview.setBackgroundColor(
+                    PropertiesUtil.parseColor(
+                            colorsEditorManager.getColorValue(
+                                    activity.getApplicationContext(),
+                                    colorModel.getColorValue(),
+                                    3,
+                                    isNightVariant)));
+            dialogBinding.importantNote.setVisibility(
+                    defaultColors.containsKey(colorModel.getColorName())
+                            ? View.VISIBLE
+                            : View.GONE);
 
             dialog.setTitle(R.string.color_title_edit);
 
@@ -208,127 +238,175 @@ public class ColorsEditor extends ResourceEditorFragment {
             dialogBinding.colorPreview.setBackgroundColor(0xFFFFFF);
         }
 
-        dialogBinding.colorValueInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+        dialogBinding.colorValueInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
 
-            @Override
-            public void afterTextChanged(Editable s) {
-                String value = s.toString();
-                if (value.startsWith("#") && !PropertiesUtil.isHexColor(value)) {
-                    dialogBinding.colorValueInputLayout.setError(Helper.getResString(R.string.error_invalid_hex_color_caps));
-                    return;
-                }
-                dialogBinding.colorValueInput.setError(null);
-                dialogBinding.colorPreview.setBackgroundColor(PropertiesUtil.parseColor(colorsEditorManager.getColorValue(activity.getApplicationContext(), s.toString(), 3, isNightVariant)));
-            }
-        });
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        String value = s.toString();
+                        if (value.startsWith("#") && !PropertiesUtil.isHexColor(value)) {
+                            dialogBinding.colorValueInputLayout.setError(
+                                    Helper.getResString(R.string.error_invalid_hex_color_caps));
+                            return;
+                        }
+                        dialogBinding.colorValueInput.setError(null);
+                        dialogBinding.colorPreview.setBackgroundColor(
+                                PropertiesUtil.parseColor(
+                                        colorsEditorManager.getColorValue(
+                                                activity.getApplicationContext(),
+                                                s.toString(),
+                                                3,
+                                                isNightVariant)));
+                    }
+                });
 
-        dialogBinding.colorKeyInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+        dialogBinding.colorKeyInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
 
-            @Override
-            public void afterTextChanged(Editable s) {
-                boolean showNote = defaultColors.containsKey(s.toString());
-                if (!showNote) dialogBinding.colorGuide.collapseImmediately();
-                dialogBinding.importantNote.setVisibility(showNote ? View.VISIBLE : View.GONE);
-            }
-        });
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        boolean showNote = defaultColors.containsKey(s.toString());
+                        if (!showNote) dialogBinding.colorGuide.collapseImmediately();
+                        dialogBinding.importantNote.setVisibility(
+                                showNote ? View.VISIBLE : View.GONE);
+                    }
+                });
 
-        dialog.setPositiveButton(R.string.common_word_save, (v1, which) -> {
-            String key = Objects.requireNonNull(dialogBinding.colorKeyInput.getText()).toString();
-            String value = Objects.requireNonNull(dialogBinding.colorValueInput.getText()).toString();
+        dialog.setPositiveButton(
+                R.string.common_word_save,
+                (v1, which) -> {
+                    String key =
+                            Objects.requireNonNull(dialogBinding.colorKeyInput.getText())
+                                    .toString();
+                    String value =
+                            Objects.requireNonNull(dialogBinding.colorValueInput.getText())
+                                    .toString();
 
-            if (key.isEmpty() || value.isEmpty()) {
-                SketchwareUtil.toastError(Helper.getResString(R.string.error_fill_all_fields), Toast.LENGTH_SHORT);
-                return;
-            }
+                    if (key.isEmpty() || value.isEmpty()) {
+                        SketchwareUtil.toastError(
+                                Helper.getResString(R.string.error_fill_all_fields),
+                                Toast.LENGTH_SHORT);
+                        return;
+                    }
 
-            if (value.startsWith("#")) {
-                if (!PropertiesUtil.isHexColor(value)) {
-                    SketchwareUtil.toastError(Helper.getResString(R.string.error_invalid_hex_color));
-                    return;
-                }
-            }
+                    if (value.startsWith("#")) {
+                        if (!PropertiesUtil.isHexColor(value)) {
+                            SketchwareUtil.toastError(
+                                    Helper.getResString(R.string.error_invalid_hex_color));
+                            return;
+                        }
+                    }
 
-            if (colorModel != null) {
-                int currentIndex = colorList.indexOf(colorModel);
-                if (currentIndex < 0) {
-                    SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
-                    return;
-                }
-                colorModel.setColorName(key);
-                colorModel.setColorValue(value);
+                    if (colorModel != null) {
+                        int currentIndex = colorList.indexOf(colorModel);
+                        if (currentIndex < 0) {
+                            SketchwareUtil.toastError(
+                                    Helper.getResString(R.string.common_error_an_error_occurred));
+                            return;
+                        }
+                        colorModel.setColorName(key);
+                        colorModel.setColorValue(value);
 
-                String headerInput = Objects.requireNonNull(dialogBinding.stringHeaderInput.getText()).toString();
-                if (headerInput.isEmpty()) {
-                    notesMap.remove(currentIndex);
-                } else {
-                    notesMap.put(currentIndex, headerInput);
-                }
-                adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-                binding.recyclerView.setAdapter(adapter);
+                        String headerInput =
+                                Objects.requireNonNull(dialogBinding.stringHeaderInput.getText())
+                                        .toString();
+                        if (headerInput.isEmpty()) {
+                            notesMap.remove(currentIndex);
+                        } else {
+                            notesMap.put(currentIndex, headerInput);
+                        }
+                        adapter =
+                                new ColorsAdapter(
+                                        colorsEditorManager, colorList, activity, notesMap);
+                        binding.recyclerView.setAdapter(adapter);
 
-            } else {
-                addColor(key, value, Objects.requireNonNull(dialogBinding.stringHeaderInput.getText()).toString());
-            }
-            markDraftChanged(colorModel != null ? colorModel :
-                    colorList.isEmpty() ? null : colorList.get(colorList.size() - 1));
-            updateNoContentLayout();
-        });
+                    } else {
+                        addColor(
+                                key,
+                                value,
+                                Objects.requireNonNull(dialogBinding.stringHeaderInput.getText())
+                                        .toString());
+                    }
+                    markDraftChanged(
+                            colorModel != null
+                                    ? colorModel
+                                    : colorList.isEmpty()
+                                            ? null
+                                            : colorList.get(colorList.size() - 1));
+                    updateNoContentLayout();
+                });
 
-        dialogBinding.colorPreviewCard.setOnClickListener(v -> {
-            ColorPickerDialog colorPicker = new ColorPickerDialog(activity, Objects.requireNonNull(dialogBinding.colorValueInput.getText()).toString(), false, false, activity.sc_id);
-            colorPicker.setColorPickerCallback(new ColorPickerDialog.OnColorPickedListener() {
-                @Override
-                public void onColorPicked(int colorInt) {
-                    String selectedColorHex = String.format("#%06X", colorInt & 0x00FFFFFF);
-                    dialogBinding.colorPreviewCard.setCardBackgroundColor(PropertiesUtil.parseColor(selectedColorHex));
-                    dialogBinding.colorValueInput.setText(selectedColorHex);
-                }
+        dialogBinding.colorPreviewCard.setOnClickListener(
+                v -> {
+                    ColorPickerDialog colorPicker =
+                            new ColorPickerDialog(
+                                    activity,
+                                    Objects.requireNonNull(dialogBinding.colorValueInput.getText())
+                                            .toString(),
+                                    false,
+                                    false,
+                                    activity.sc_id);
+                    colorPicker.setColorPickerCallback(
+                            new ColorPickerDialog.OnColorPickedListener() {
+                                @Override
+                                public void onColorPicked(int colorInt) {
+                                    String selectedColorHex =
+                                            String.format("#%06X", colorInt & 0x00FFFFFF);
+                                    dialogBinding.colorPreviewCard.setCardBackgroundColor(
+                                            PropertiesUtil.parseColor(selectedColorHex));
+                                    dialogBinding.colorValueInput.setText(selectedColorHex);
+                                }
 
-                @Override
-                public void onResourceColorPicked(String resourceName, int color) {
-                }
-            });
-            colorPicker.materialColorAttr((attr, attrColor) -> dialogBinding.colorValueInput.setText("?" + attr));
-            colorPicker.showAtLocation(v, Gravity.CENTER, 0, 0);
-        });
+                                @Override
+                                public void onResourceColorPicked(String resourceName, int color) {}
+                            });
+                    colorPicker.materialColorAttr(
+                            (attr, attrColor) -> dialogBinding.colorValueInput.setText("?" + attr));
+                    colorPicker.showAtLocation(v, Gravity.CENTER, 0, 0);
+                });
 
         if (colorModel != null && !defaultColors.containsKey(colorModel.getColorName())) {
-            dialog.setNeutralButton(R.string.common_word_delete, (v1, which) -> {
-                int currentIndex = colorList.indexOf(colorModel);
-                if (currentIndex >= 0) {
-                    colorList.remove(colorModel);
-                    notesMap.remove(currentIndex);
-                    HashMap<Integer, String> reindexedNotes = new HashMap<>();
-                    for (java.util.Map.Entry<Integer, String> entry : notesMap.entrySet()) {
-                        int noteIndex = entry.getKey();
-                        reindexedNotes.put(noteIndex > currentIndex ? noteIndex - 1 : noteIndex, entry.getValue());
-                    }
-                    notesMap.clear();
-                    notesMap.putAll(reindexedNotes);
-                } else {
-                    SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
-                    return;
-                }
-                adapter = new ColorsAdapter(colorsEditorManager, colorList, activity, notesMap);
-                binding.recyclerView.setAdapter(adapter);
-                updateNoContentLayout();
-                markDraftChanged(colorModel);
-                v1.dismiss();
-            });
+            dialog.setNeutralButton(
+                    R.string.common_word_delete,
+                    (v1, which) -> {
+                        int currentIndex = colorList.indexOf(colorModel);
+                        if (currentIndex >= 0) {
+                            colorList.remove(colorModel);
+                            notesMap.remove(currentIndex);
+                            HashMap<Integer, String> reindexedNotes = new HashMap<>();
+                            for (java.util.Map.Entry<Integer, String> entry : notesMap.entrySet()) {
+                                int noteIndex = entry.getKey();
+                                reindexedNotes.put(
+                                        noteIndex > currentIndex ? noteIndex - 1 : noteIndex,
+                                        entry.getValue());
+                            }
+                            notesMap.clear();
+                            notesMap.putAll(reindexedNotes);
+                        } else {
+                            SketchwareUtil.toastError(
+                                    Helper.getResString(R.string.common_error_an_error_occurred));
+                            return;
+                        }
+                        adapter =
+                                new ColorsAdapter(
+                                        colorsEditorManager, colorList, activity, notesMap);
+                        binding.recyclerView.setAdapter(adapter);
+                        updateNoContentLayout();
+                        markDraftChanged(colorModel);
+                        v1.dismiss();
+                    });
         }
 
         dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
@@ -342,7 +420,9 @@ public class ColorsEditor extends ResourceEditorFragment {
         ColorModel newItem = new ColorModel(name, value);
         for (int i = 0; i < colorList.size(); i++) {
             if (colorList.get(i).getColorName().equals(name)) {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.error_key_already_exists), name));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.error_key_already_exists), name));
                 return;
             }
         }
@@ -356,11 +436,12 @@ public class ColorsEditor extends ResourceEditorFragment {
         SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
     }
 
-    private <T> HashMap<Integer, String> rebuildNotesMap(ArrayList<T> existingItems,
-                                                         HashMap<Integer, String> existingNotes,
-                                                         ArrayList<T> importedItems,
-                                                         HashMap<Integer, String> importedNotes,
-                                                         ArrayList<T> finalItems) {
+    private <T> HashMap<Integer, String> rebuildNotesMap(
+            ArrayList<T> existingItems,
+            HashMap<Integer, String> existingNotes,
+            ArrayList<T> importedItems,
+            HashMap<Integer, String> importedNotes,
+            ArrayList<T> finalItems) {
         IdentityHashMap<T, Integer> existingIndexes = new IdentityHashMap<>();
         for (int i = 0; i < existingItems.size(); i++) {
             existingIndexes.put(existingItems.get(i), i);
@@ -390,9 +471,15 @@ public class ColorsEditor extends ResourceEditorFragment {
         return rebuiltNotes;
     }
 
-    @Override public String renderXml() { return colorsEditorManager.convertListToXml(colorList, notesMap); }
+    @Override
+    public String renderXml() {
+        return colorsEditorManager.convertListToXml(colorList, notesMap);
+    }
 
-    @Override public String resourcePath() { return contentPath; }
+    @Override
+    public String resourcePath() {
+        return contentPath;
+    }
 
     public ResourceEditorSaveResult.XmlWrite saveColorsFile() {
         if (!hasUnsavedChanges) return ResourceEditorSaveResult.XmlWrite.UNCHANGED;
