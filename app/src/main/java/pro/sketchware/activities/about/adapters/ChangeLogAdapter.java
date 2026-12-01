@@ -1,8 +1,6 @@
 package pro.sketchware.activities.about.adapters;
 
 import static pro.sketchware.util.UI.advancedCorners;
-import static pro.sketchware.util.UI.animateLayoutChanges;
-import static pro.sketchware.util.UI.shadAnim;
 
 import android.annotation.SuppressLint;
 import android.graphics.Color;
@@ -104,16 +102,12 @@ public class ChangeLogAdapter extends RecyclerView.Adapter<ChangeLogAdapter.View
 
         holder.binding.logBackground.setOnClickListener(
                 v -> {
-                    if (showingAdditionalInfoPositions.contains(position)) {
-                        shadAnim(holder.binding.icArrow, "rotation", 180, 220);
-                        holder.binding.viewAdditionalInfo.setVisibility(View.GONE);
-                        showingAdditionalInfoPositions.remove(position);
-                    } else {
-                        shadAnim(holder.binding.icArrow, "rotation", 0, 220);
-                        holder.binding.viewAdditionalInfo.setVisibility(View.VISIBLE);
-                        showingAdditionalInfoPositions.add(position);
+                    int currentPosition = holder.getBindingAdapterPosition();
+                    if (currentPosition == RecyclerView.NO_POSITION) return;
+                    if (!showingAdditionalInfoPositions.add(currentPosition)) {
+                        showingAdditionalInfoPositions.remove(currentPosition);
                     }
-                    animateLayoutChanges(holder.binding.logBackground);
+                    notifyItemChanged(currentPosition);
                 });
 
         if (position == 0) {
