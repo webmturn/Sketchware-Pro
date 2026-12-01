@@ -3817,6 +3817,7 @@ Please try again later"</string>
     <string name="keystore_hint_alias">Keystore alias</string>
     <string name="keystore_hint_password">Alias password</string>
     <string name="keystore_hint_signing_mode">Signing mode</string>
+    <string name="keystore_error_select_mode">Select a signing mode</string>
 
     <!-- ========== MoreBlock ========== -->
     <string name="moreblock_dialog_title_select">Select a more block</string>

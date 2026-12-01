@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -88,8 +89,8 @@ public class LogicClickListener implements View.OnClickListener {
     }
 
     private void addCustomVariable() {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle(R.string.logic_add_custom_variable);
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(logicEditor);
+        builder.setTitle(R.string.logic_add_custom_variable);
 
         AddCustomVariableBinding binding =
                 AddCustomVariableBinding.inflate(logicEditor.getLayoutInflater());
@@ -113,61 +114,65 @@ public class LogicClickListener implements View.OnClickListener {
                         BlockConstants.COMPONENT_TYPES,
                         projectDataManager.getAllIdentifiers(projectFile));
 
-        dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(
-                Helper.getResString(R.string.common_word_add),
-                (v, which) -> {
-                    String variableModifier = Helper.getText(binding.modifier).trim();
-                    String variableType = Helper.getText(binding.type).trim();
-                    String variableName = Helper.getText(binding.name).trim();
-                    String variableInitializer = Helper.getText(binding.initializer).trim();
+        builder.setView(binding.getRoot());
+        builder.setPositiveButton(Helper.getResString(R.string.common_word_add), null);
+        builder.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(
+                        v -> {
+                            String variableModifier = Helper.getText(binding.modifier).trim();
+                            String variableType = Helper.getText(binding.type).trim();
+                            String variableName = Helper.getText(binding.name).trim();
+                            String variableInitializer = Helper.getText(binding.initializer).trim();
 
-                    boolean isValidModifier =
-                            modifiersValidator.isValid() || variableModifier.isEmpty();
-                    boolean isValidType = varTypeValidator.isValid();
-                    boolean isValidName = validator.isValid();
+                            boolean isValidModifier =
+                                    modifiersValidator.isValid() || variableModifier.isEmpty();
+                            boolean isValidType = varTypeValidator.isValid();
+                            boolean isValidName = validator.isValid();
 
-                    if (!isValidModifier) {
-                        binding.modifierLayout.requestFocus();
-                        return;
-                    }
+                            if (!isValidModifier) {
+                                binding.modifierLayout.requestFocus();
+                                return;
+                            }
 
-                    if (isValidType) {
-                        binding.typeLayout.setError(null);
-                        binding.typeLayout.setErrorEnabled(false);
-                    } else {
-                        binding.typeLayout.requestFocus();
-                        if (variableType.isEmpty()) {
-                            binding.typeLayout.setError(
-                                    Helper.getResString(R.string.error_type_empty));
-                            binding.typeLayout.setErrorEnabled(true);
-                        }
-                        return;
-                    }
+                            if (isValidType) {
+                                binding.typeLayout.setError(null);
+                                binding.typeLayout.setErrorEnabled(false);
+                            } else {
+                                binding.typeLayout.requestFocus();
+                                if (variableType.isEmpty()) {
+                                    binding.typeLayout.setError(
+                                            Helper.getResString(R.string.error_type_empty));
+                                    binding.typeLayout.setErrorEnabled(true);
+                                }
+                                return;
+                            }
 
-                    if (isValidName) {
-                        binding.nameLayout.setError(null);
-                        binding.nameLayout.setErrorEnabled(false);
-                    } else {
-                        binding.nameLayout.requestFocus();
-                        if (variableName.isEmpty()) {
-                            binding.nameLayout.setError(
-                                    Helper.getResString(R.string.error_name_empty));
-                            binding.nameLayout.setErrorEnabled(true);
-                        }
-                        return;
-                    }
+                            if (isValidName) {
+                                binding.nameLayout.setError(null);
+                                binding.nameLayout.setErrorEnabled(false);
+                            } else {
+                                binding.nameLayout.requestFocus();
+                                if (variableName.isEmpty()) {
+                                    binding.nameLayout.setError(
+                                            Helper.getResString(R.string.error_name_empty));
+                                    binding.nameLayout.setErrorEnabled(true);
+                                }
+                                return;
+                            }
 
-                    String variable = !variableModifier.isEmpty() ? variableModifier + " " : "";
-                    variable += variableType + " " + variableName;
-                    if (!variableInitializer.isEmpty()) {
-                        variable += " = " + variableInitializer;
-                    }
-                    logicEditor.addVariable(6, variable.trim());
-                    v.dismiss();
-                });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.show();
+                            String variable =
+                                    !variableModifier.isEmpty() ? variableModifier + " " : "";
+                            variable += variableType + " " + variableName;
+                            if (!variableInitializer.isEmpty()) {
+                                variable += " = " + variableInitializer;
+                            }
+                            logicEditor.addVariable(
+                                    ExtraMenuBean.VARIABLE_TYPE_CUSTOM_DECLARATION,
+                                    variable.trim());
+                            dialog.dismiss();
+                        });
 
         // dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         binding.modifierLayout.requestFocus();
@@ -228,8 +233,8 @@ public class LogicClickListener implements View.OnClickListener {
     }
 
     private void addCustomList() {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(logicEditor);
-        dialog.setTitle(R.string.logic_add_custom_list);
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(logicEditor);
+        builder.setTitle(R.string.logic_add_custom_list);
 
         AddCustomListBinding listBinding =
                 AddCustomListBinding.inflate(logicEditor.getLayoutInflater());
@@ -242,49 +247,51 @@ public class LogicClickListener implements View.OnClickListener {
                         BlockConstants.COMPONENT_TYPES,
                         projectDataManager.getAllIdentifiers(projectFile));
 
-        dialog.setView(listBinding.getRoot());
-        dialog.setPositiveButton(
-                Helper.getResString(R.string.common_word_add),
-                (v, which) -> {
-                    String variableType = Helper.getText(listBinding.type);
-                    String variableName = Helper.getText(listBinding.name);
+        builder.setView(listBinding.getRoot());
+        builder.setPositiveButton(Helper.getResString(R.string.common_word_add), null);
+        builder.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(
+                        v -> {
+                            String variableType = Helper.getText(listBinding.type);
+                            String variableName = Helper.getText(listBinding.name);
 
-                    boolean validType = !isEmpty(variableType);
-                    boolean validName = !isEmpty(variableName);
+                            boolean validType = !isEmpty(variableType);
+                            boolean validName = !isEmpty(variableName);
 
-                    if (validType) {
-                        listBinding.typeLayout.setError(null);
-                        listBinding.typeLayout.setErrorEnabled(false);
-                    } else {
-                        if (validName) listBinding.typeLayout.requestFocus();
-                        listBinding.typeLayout.setError(
-                                Helper.getResString(R.string.error_type_empty));
-                        listBinding.typeLayout.setErrorEnabled(true);
-                    }
+                            if (validType) {
+                                listBinding.typeLayout.setError(null);
+                                listBinding.typeLayout.setErrorEnabled(false);
+                            } else {
+                                if (validName) listBinding.typeLayout.requestFocus();
+                                listBinding.typeLayout.setError(
+                                        Helper.getResString(R.string.error_type_empty));
+                                listBinding.typeLayout.setErrorEnabled(true);
+                            }
 
-                    CharSequence nameError = listBinding.nameLayout.getError();
-                    if (nameError == null
-                            || Helper.getResString(R.string.error_name_empty)
-                                    .contentEquals(nameError)) {
-                        if (validName) {
-                            listBinding.nameLayout.setError(null);
-                            listBinding.nameLayout.setErrorEnabled(false);
-                        } else {
-                            listBinding.nameLayout.requestFocus();
-                            listBinding.nameLayout.setError(
-                                    Helper.getResString(R.string.error_name_empty));
-                            listBinding.nameLayout.setErrorEnabled(true);
-                        }
-                    }
+                            CharSequence nameError = listBinding.nameLayout.getError();
+                            if (nameError == null
+                                    || Helper.getResString(R.string.error_name_empty)
+                                            .contentEquals(nameError)) {
+                                if (validName) {
+                                    listBinding.nameLayout.setError(null);
+                                    listBinding.nameLayout.setErrorEnabled(false);
+                                } else {
+                                    listBinding.nameLayout.requestFocus();
+                                    listBinding.nameLayout.setError(
+                                            Helper.getResString(R.string.error_name_empty));
+                                    listBinding.nameLayout.setErrorEnabled(true);
+                                }
+                            }
 
-                    if (validType && validName && validator.isValid()) {
-                        logicEditor.addListVariable(
-                                4, variableType + " " + variableName + " = new ArrayList<>()");
-                        v.dismiss();
-                    }
-                });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.show();
+                            if (validType && validName && validator.isValid()) {
+                                logicEditor.addListVariable(
+                                        4,
+                                        variableType + " " + variableName + " = new ArrayList<>()");
+                                dialog.dismiss();
+                            }
+                        });
 
         // dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         listBinding.typeLayout.requestFocus();

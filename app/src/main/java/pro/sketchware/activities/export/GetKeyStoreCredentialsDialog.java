@@ -1,10 +1,10 @@
 package pro.sketchware.activities.export;
 
 import android.app.Activity;
-import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.widget.ArrayAdapter;
+import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.util.LinkedList;
@@ -16,24 +16,22 @@ import pro.sketchware.util.SketchwareUtil;
 
 public class GetKeyStoreCredentialsDialog {
 
-    private final MaterialAlertDialogBuilder dialog;
+    private final MaterialAlertDialogBuilder builder;
     private final DialogKeystoreCredentialsBinding binding;
     private CredentialsReceiver receiver;
     private SigningMode mode;
 
     public GetKeyStoreCredentialsDialog(
             Activity activity, int iconResourceId, String title, String noticeText) {
-        dialog = new MaterialAlertDialogBuilder(activity);
-        dialog.setIcon(iconResourceId);
-        dialog.setTitle(title);
-        dialog.setMessage(noticeText);
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.setPositiveButton(
-                Helper.getResString(R.string.common_word_next),
-                (dialog1, which) -> onNextButtonClick(dialog1));
+        builder = new MaterialAlertDialogBuilder(activity);
+        builder.setIcon(iconResourceId);
+        builder.setTitle(title);
+        builder.setMessage(noticeText);
+        builder.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        builder.setPositiveButton(Helper.getResString(R.string.common_word_next), null);
 
         binding = DialogKeystoreCredentialsBinding.inflate(LayoutInflater.from(activity));
-        dialog.setView(binding.getRoot());
+        builder.setView(binding.getRoot());
 
         setupSpinner(activity);
     }
@@ -47,6 +45,7 @@ public class GetKeyStoreCredentialsDialog {
         binding.actSigningMode.setOnItemClickListener(
                 (parent, view, position, id) -> {
                     mode = SigningMode.values()[position];
+                    binding.tilSigningMode.setError(null);
                     updateInputFieldsState();
                 });
     }
@@ -66,28 +65,35 @@ public class GetKeyStoreCredentialsDialog {
         binding.tilSigningAlgorithm.setEnabled(signingWithKeyStore);
     }
 
-    private void onNextButtonClick(DialogInterface dialogInterface) {
-        if (mode == SigningMode.OWN_KEY_STORE) {
-            if (new File(SketchwarePaths.getKeystoreFilePath()).exists()) {
-                if (validateInputs()) {
-                    dialogInterface.dismiss();
-                    receiver.gotCredentials(
-                            new Credentials(
-                                    Helper.getText(binding.etSigningAlgorithm),
-                                    Helper.getText(binding.etPassword),
-                                    Helper.getText(binding.etAlias),
-                                    Helper.getText(binding.etPassword)));
-                }
-            } else {
-                SketchwareUtil.toastError(Helper.getResString(R.string.error_keystore_not_found));
-            }
-        } else if (mode == SigningMode.TESTKEY) {
-            dialogInterface.dismiss();
-            receiver.gotCredentials(new Credentials(Helper.getText(binding.etSigningAlgorithm)));
-        } else if (mode == SigningMode.DONT_SIGN) {
-            dialogInterface.dismiss();
-            receiver.gotCredentials(null);
+    private void submit(AlertDialog dialog) {
+        if (mode == null) {
+            binding.tilSigningMode.setError(
+                    Helper.getResString(R.string.keystore_error_select_mode));
+            binding.actSigningMode.requestFocus();
+            return;
         }
+        if (mode == SigningMode.OWN_KEY_STORE) {
+            if (!new File(SketchwarePaths.getKeystoreFilePath()).exists()) {
+                SketchwareUtil.toastError(Helper.getResString(R.string.error_keystore_not_found));
+                return;
+            }
+            if (!validateInputs()) return;
+        }
+        Credentials credentials =
+                switch (mode) {
+                    case OWN_KEY_STORE -> {
+                        String password = Helper.getText(binding.etPassword);
+                        yield new Credentials(
+                                Helper.getText(binding.etSigningAlgorithm),
+                                password,
+                                Helper.getText(binding.etAlias),
+                                password);
+                    }
+                    case TESTKEY -> new Credentials(Helper.getText(binding.etSigningAlgorithm));
+                    case DONT_SIGN -> null;
+                };
+        dialog.dismiss();
+        receiver.gotCredentials(credentials);
     }
 
     private boolean validateInputs() {
@@ -120,7 +126,8 @@ public class GetKeyStoreCredentialsDialog {
 
     public void show() {
         binding.etAlias.requestFocus();
-        dialog.show();
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> submit(dialog));
     }
 
     public void setListener(CredentialsReceiver receiver) {

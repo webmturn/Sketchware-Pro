@@ -827,6 +827,7 @@
     <string name="keystore_hint_alias">密钥库别名</string>
     <string name="keystore_hint_password">别名密码</string>
     <string name="keystore_hint_signing_mode">签名模式</string>
+    <string name="keystore_error_select_mode">请选择签名模式</string>
 
     <!-- ========== MoreBlock ========== -->
     <string name="moreblock_dialog_title_select">选择一个 MoreBlock</string>
