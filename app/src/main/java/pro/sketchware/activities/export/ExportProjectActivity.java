@@ -193,15 +193,10 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         builder.buildBuiltInLibraryInformation();
         project_metadata.generateProjectFiles(
                 hCVar, eCVar, iCVar, builder.getBuiltInLibraryManager());
-        if (MapValueHelper.get(ProjectListManager.getProjectById(sc_id), "custom_icon")) {
-            project_metadata.copyMipmapFolder(
-                    SketchwarePaths.getIconsPath()
-                            + File.separator
-                            + sc_id
-                            + File.separator
-                            + "mipmaps");
-            if (MapValueHelper.get(
-                    ProjectListManager.getProjectById(sc_id), "isIconAdaptive", false)) {
+        if (MapValueHelper.get(sc_metadata, "custom_icon")) {
+            File iconDirectory = new File(SketchwarePaths.getIconsPath(), sc_id);
+            project_metadata.copyMipmapFolder(new File(iconDirectory, "mipmaps").getPath());
+            if (MapValueHelper.get(sc_metadata, "isIconAdaptive", false)) {
                 project_metadata.createLauncherIconXml(
                         """
                         <?xml version="1.0" encoding="utf-8"?>
@@ -210,6 +205,8 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                         <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
                         <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
                         </adaptive-icon>""");
+            } else {
+                project_metadata.copyAppIcon(new File(iconDirectory, "icon.png").getPath());
             }
         }
         project_metadata.deleteValuesV21Directory();
@@ -266,17 +263,8 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
             file_utility.deleteFileByPath(exportedSourcesZipPath);
         }
 
-        ArrayList<String> toExclude = new ArrayList<>();
-        if (!new File(
-                        SketchwarePaths.getProjectJavaPath(sc_id)
-                                + File.separator
-                                + "SketchApplication.java")
-                .exists()) {
-            toExclude.add("SketchApplication.java");
-        }
-        toExclude.add("DebugActivity.java");
-
-        new ZipUtil().createZipFile(exportedSourcesZipPath, toCompress, toExclude);
+        // The generated Application references DebugActivity even in Android Studio exports.
+        new ZipUtil().createZipFile(exportedSourcesZipPath, toCompress, new ArrayList<>());
         project_metadata.prepareBuildDirectories();
         return exportedFilename;
     }
