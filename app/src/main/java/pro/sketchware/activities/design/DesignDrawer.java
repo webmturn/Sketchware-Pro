@@ -13,72 +13,70 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
-
 import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.shape.MaterialShapeDrawable;
 import com.google.android.material.shape.MaterialShapeUtils;
 import com.google.android.material.shape.ShapeAppearanceModel;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.DesignDrawerItemBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
 
 public class DesignDrawer extends LinearLayout {
     @SuppressLint("NonConstantResourceId")
-    private final View.OnClickListener drawerItemClickListener = v -> {
-        if (!(getContext() instanceof Activity activity)) return;
-        if (!(activity instanceof DesignActivity designActivity)) return;
-        int id = v.getId();
+    private final View.OnClickListener drawerItemClickListener =
+            v -> {
+                if (!(getContext() instanceof Activity activity)) return;
+                if (!(activity instanceof DesignActivity designActivity)) return;
+                int id = v.getId();
 
-        if (id == R.id.item_library_manager) {
-            designActivity.toLibraryManager();
-        } else if (id == R.id.item_view_manager) {
-            designActivity.toViewManager();
-        } else if (id == R.id.item_image_manager) {
-            designActivity.toImageManager();
-        } else if (id == R.id.item_sound_manager) {
-            designActivity.toSoundManager();
-        } else if (id == R.id.item_font_manager) {
-            designActivity.toFontManager();
-        } else if (id == R.id.item_java_manager) {
-            designActivity.toJavaManager();
-        } else if (id == R.id.item_resource_manager) {
-            designActivity.toResourceManager();
-        } else if (id == R.id.item_resource_editor) {
-            designActivity.toResourceEditor();
-        } else if (id == R.id.item_assets_manager) {
-            designActivity.toAssetManager();
-        } else if (id == R.id.item_permission_manager) {
-            designActivity.toPermissionManager();
-        } else if (id == R.id.item_appcompat_manager) {
-            designActivity.toAppCompatInjectionManager();
-        } else if (id == R.id.item_manifest_manager) {
-            designActivity.toAndroidManifestManager();
-        } else if (id == R.id.item_used_custom_blocks) {
-            designActivity.toCustomBlocksViewer();
-        } else if (id == R.id.item_code_shrinking_manager) {
-            designActivity.toProguardManager();
-        } else if (id == R.id.item_stringfog_manager) {
-            designActivity.toStringFogManager();
-        } else if (id == R.id.item_show_src) {
-            designActivity.toSourceCodeViewer();
-        } else if (id == R.id.item_xml_command_manager) {
-            designActivity.toXMLCommandManager();
-        } else if (id == R.id.item_logcat_reader) {
-            designActivity.toLogReader();
-        } else if (id == R.id.item_collection_manager) {
-            designActivity.toCollectionManager();
-        } else {
-            throw new IllegalArgumentException("Invalid item id: " + id);
-        }
-    };
+                if (id == R.id.item_library_manager) {
+                    designActivity.toLibraryManager();
+                } else if (id == R.id.item_view_manager) {
+                    designActivity.toViewManager();
+                } else if (id == R.id.item_image_manager) {
+                    designActivity.toImageManager();
+                } else if (id == R.id.item_sound_manager) {
+                    designActivity.toSoundManager();
+                } else if (id == R.id.item_font_manager) {
+                    designActivity.toFontManager();
+                } else if (id == R.id.item_java_manager) {
+                    designActivity.toJavaManager();
+                } else if (id == R.id.item_resource_manager) {
+                    designActivity.toResourceManager();
+                } else if (id == R.id.item_resource_editor) {
+                    designActivity.toResourceEditor();
+                } else if (id == R.id.item_assets_manager) {
+                    designActivity.toAssetManager();
+                } else if (id == R.id.item_permission_manager) {
+                    designActivity.toPermissionManager();
+                } else if (id == R.id.item_appcompat_manager) {
+                    designActivity.toAppCompatInjectionManager();
+                } else if (id == R.id.item_manifest_manager) {
+                    designActivity.toAndroidManifestManager();
+                } else if (id == R.id.item_used_custom_blocks) {
+                    designActivity.toCustomBlocksViewer();
+                } else if (id == R.id.item_code_shrinking_manager) {
+                    designActivity.toProguardManager();
+                } else if (id == R.id.item_stringfog_manager) {
+                    designActivity.toStringFogManager();
+                } else if (id == R.id.item_show_src) {
+                    designActivity.toSourceCodeViewer();
+                } else if (id == R.id.item_xml_command_manager) {
+                    designActivity.toXMLCommandManager();
+                } else if (id == R.id.item_logcat_reader) {
+                    designActivity.toLogReader();
+                } else if (id == R.id.item_collection_manager) {
+                    designActivity.toCollectionManager();
+                } else {
+                    throw new IllegalArgumentException("Invalid item id: " + id);
+                }
+            };
 
     public DesignDrawer(Context context) {
         this(context, null);
@@ -91,13 +89,16 @@ public class DesignDrawer extends LinearLayout {
         setFocusable(true);
         setClickable(true);
 
-        ShapeAppearanceModel shape = ShapeAppearanceModel.builder()
-                .setTopLeftCornerSize(SketchwareUtil.dpToPx(24))
-                .setBottomLeftCornerSize(SketchwareUtil.dpToPx(24))
-                .build();
+        ShapeAppearanceModel shape =
+                ShapeAppearanceModel.builder()
+                        .setTopLeftCornerSize(SketchwareUtil.dpToPx(24))
+                        .setBottomLeftCornerSize(SketchwareUtil.dpToPx(24))
+                        .build();
 
         MaterialShapeDrawable background = new MaterialShapeDrawable(shape);
-        background.setFillColor(ColorStateList.valueOf(ThemeUtils.getColor(context, R.attr.colorSurfaceContainerLow)));
+        background.setFillColor(
+                ColorStateList.valueOf(
+                        ThemeUtils.getColor(context, R.attr.colorSurfaceContainerLow)));
         background.initializeElevationOverlay(context);
         setBackground(background);
         setElevation(3f);
@@ -116,27 +117,122 @@ public class DesignDrawer extends LinearLayout {
         UI.addSystemWindowInsetToPadding(this, false, false, true, false);
 
         addDrawerSubheaderItem(R.string.design_drawer_menu_title, content);
-        addDrawerItem(R.id.item_library_manager, R.drawable.ic_mtrl_category, R.string.design_drawer_menu_title_library, R.string.design_drawer_menu_description_library, content);
-        addDrawerItem(R.id.item_view_manager, R.drawable.ic_mtrl_devices, R.string.design_drawer_menu_title_view, R.string.design_drawer_menu_description_view, content);
-        addDrawerItem(R.id.item_image_manager, R.drawable.ic_mtrl_image, R.string.design_drawer_menu_title_image, R.string.design_drawer_menu_description_image, content);
-        addDrawerItem(R.id.item_sound_manager, R.drawable.ic_mtrl_music, R.string.design_drawer_menu_title_sound, R.string.design_drawer_menu_description_sound, content);
-        addDrawerItem(R.id.item_font_manager, R.drawable.ic_mtrl_font, R.string.design_drawer_menu_title_font, R.string.design_drawer_menu_description_font, content);
-        addDrawerItem(R.id.item_java_manager, R.drawable.ic_mtrl_java, R.string.text_title_menu_java, R.string.text_subtitle_menu_java, content);
-        addDrawerItem(R.id.item_resource_manager, R.drawable.ic_mtrl_folder, R.string.text_title_menu_resource, R.string.text_subtitle_menu_resource, content);
-        addDrawerItem(R.id.item_resource_editor, R.drawable.ic_mtrl_folder_code, R.string.text_title_menu_resource_editor, R.string.text_subtitle_menu_resource_editor, content);
-        addDrawerItem(R.id.item_assets_manager, R.drawable.ic_mtrl_file_present, R.string.text_title_menu_assets, R.string.text_subtitle_menu_assets, content);
-        addDrawerItem(R.id.item_permission_manager, R.drawable.ic_mtrl_shield_check, R.string.text_title_menu_permission, R.string.text_subtitle_menu_permission, content);
-        addDrawerItem(R.id.item_appcompat_manager, R.drawable.ic_mtrl_inject, R.string.design_drawer_menu_injection, R.string.design_drawer_menu_injection_subtitle, content);
-        addDrawerItem(R.id.item_manifest_manager, R.drawable.ic_mtrl_deployed_code, R.string.design_drawer_menu_androidmanifest, R.string.design_drawer_menu_androidmanifest_subtitle, content);
-        addDrawerItem(R.id.item_used_custom_blocks, R.drawable.ic_mtrl_block, R.string.design_drawer_menu_customblocks, R.string.design_drawer_menu_customblocks_subtitle, content);
-        addDrawerItem(R.id.item_code_shrinking_manager, R.drawable.ic_mtrl_shield_lock, R.string.design_drawer_menu_proguard, R.string.design_drawer_menu_proguard_subtitle, content);
-        addDrawerItem(R.id.item_stringfog_manager, R.drawable.ic_mtrl_regular_expression, R.string.design_drawer_menu_stringfog, R.string.design_drawer_menu_stringfog_subtitle, content);
-        addDrawerItem(R.id.item_show_src, R.drawable.ic_mtrl_frame_source, R.string.design_drawer_menu_title_source_code, R.string.design_drawer_menu_description_source_code, content);
-        addDrawerItem(R.id.item_xml_command_manager, R.drawable.ic_mtrl_code, R.string.design_drawer_menu_title_xml_command, R.string.design_drawer_menu_description_xml_command, content);
-        addDrawerItem(R.id.item_logcat_reader, R.drawable.ic_mtrl_article, R.string.design_drawer_menu_title_logcat_reader, R.string.design_drawer_menu_subtitle_logcat_reader, content);
+        addDrawerItem(
+                R.id.item_library_manager,
+                R.drawable.ic_mtrl_category,
+                R.string.design_drawer_menu_title_library,
+                R.string.design_drawer_menu_description_library,
+                content);
+        addDrawerItem(
+                R.id.item_view_manager,
+                R.drawable.ic_mtrl_devices,
+                R.string.design_drawer_menu_title_view,
+                R.string.design_drawer_menu_description_view,
+                content);
+        addDrawerItem(
+                R.id.item_image_manager,
+                R.drawable.ic_mtrl_image,
+                R.string.design_drawer_menu_title_image,
+                R.string.design_drawer_menu_description_image,
+                content);
+        addDrawerItem(
+                R.id.item_sound_manager,
+                R.drawable.ic_mtrl_music,
+                R.string.design_drawer_menu_title_sound,
+                R.string.design_drawer_menu_description_sound,
+                content);
+        addDrawerItem(
+                R.id.item_font_manager,
+                R.drawable.ic_mtrl_font,
+                R.string.design_drawer_menu_title_font,
+                R.string.design_drawer_menu_description_font,
+                content);
+        addDrawerItem(
+                R.id.item_java_manager,
+                R.drawable.ic_mtrl_java,
+                R.string.text_title_menu_java,
+                R.string.text_subtitle_menu_java,
+                content);
+        addDrawerItem(
+                R.id.item_resource_manager,
+                R.drawable.ic_mtrl_folder,
+                R.string.text_title_menu_resource,
+                R.string.text_subtitle_menu_resource,
+                content);
+        addDrawerItem(
+                R.id.item_resource_editor,
+                R.drawable.ic_mtrl_folder_code,
+                R.string.text_title_menu_resource_editor,
+                R.string.text_subtitle_menu_resource_editor,
+                content);
+        addDrawerItem(
+                R.id.item_assets_manager,
+                R.drawable.ic_mtrl_file_present,
+                R.string.text_title_menu_assets,
+                R.string.text_subtitle_menu_assets,
+                content);
+        addDrawerItem(
+                R.id.item_permission_manager,
+                R.drawable.ic_mtrl_shield_check,
+                R.string.text_title_menu_permission,
+                R.string.text_subtitle_menu_permission,
+                content);
+        addDrawerItem(
+                R.id.item_appcompat_manager,
+                R.drawable.ic_mtrl_inject,
+                R.string.design_drawer_menu_injection,
+                R.string.design_drawer_menu_injection_subtitle,
+                content);
+        addDrawerItem(
+                R.id.item_manifest_manager,
+                R.drawable.ic_mtrl_deployed_code,
+                R.string.design_drawer_menu_androidmanifest,
+                R.string.design_drawer_menu_androidmanifest_subtitle,
+                content);
+        addDrawerItem(
+                R.id.item_used_custom_blocks,
+                R.drawable.ic_mtrl_block,
+                R.string.design_drawer_menu_customblocks,
+                R.string.design_drawer_menu_customblocks_subtitle,
+                content);
+        addDrawerItem(
+                R.id.item_code_shrinking_manager,
+                R.drawable.ic_mtrl_shield_lock,
+                R.string.design_drawer_menu_proguard,
+                R.string.design_drawer_menu_proguard_subtitle,
+                content);
+        addDrawerItem(
+                R.id.item_stringfog_manager,
+                R.drawable.ic_mtrl_regular_expression,
+                R.string.design_drawer_menu_stringfog,
+                R.string.design_drawer_menu_stringfog_subtitle,
+                content);
+        addDrawerItem(
+                R.id.item_show_src,
+                R.drawable.ic_mtrl_frame_source,
+                R.string.design_drawer_menu_title_source_code,
+                R.string.design_drawer_menu_description_source_code,
+                content);
+        addDrawerItem(
+                R.id.item_xml_command_manager,
+                R.drawable.ic_mtrl_code,
+                R.string.design_drawer_menu_title_xml_command,
+                R.string.design_drawer_menu_description_xml_command,
+                content);
+        addDrawerItem(
+                R.id.item_logcat_reader,
+                R.drawable.ic_mtrl_article,
+                R.string.design_drawer_menu_title_logcat_reader,
+                R.string.design_drawer_menu_subtitle_logcat_reader,
+                content);
 
         addDrawerDivider(content);
-        addDrawerItem(R.id.item_collection_manager, R.drawable.ic_mtrl_bookmark, R.string.design_drawer_menu_title_collection, R.string.design_drawer_menu_description_collection, content);
+        addDrawerItem(
+                R.id.item_collection_manager,
+                R.drawable.ic_mtrl_bookmark,
+                R.string.design_drawer_menu_title_collection,
+                R.string.design_drawer_menu_description_collection,
+                content);
     }
 
     @Override
@@ -159,7 +255,10 @@ public class DesignDrawer extends LinearLayout {
                 // nothing
                 break;
             case MeasureSpec.AT_MOST:
-                widthSpec = MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthSpec), maxWidth), MeasureSpec.EXACTLY);
+                widthSpec =
+                        MeasureSpec.makeMeasureSpec(
+                                Math.min(MeasureSpec.getSize(widthSpec), maxWidth),
+                                MeasureSpec.EXACTLY);
                 break;
             case MeasureSpec.UNSPECIFIED:
                 widthSpec = MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY);
@@ -168,9 +267,13 @@ public class DesignDrawer extends LinearLayout {
         super.onMeasure(widthSpec, heightSpec);
     }
 
-    private void addDrawerItem(int id, int iconResId, int titleResId, int descriptionResId, ViewGroup view) {
+    private void addDrawerItem(
+            int id, int iconResId, int titleResId, int descriptionResId, ViewGroup view) {
         DrawerItem drawerItem = new DrawerItem(getContext());
-        drawerItem.setContent(iconResId, Helper.getResString(drawerItem, titleResId), Helper.getResString(drawerItem, descriptionResId));
+        drawerItem.setContent(
+                iconResId,
+                Helper.getResString(drawerItem, titleResId),
+                Helper.getResString(drawerItem, descriptionResId));
         drawerItem.setOnClickListener(id, drawerItemClickListener);
         view.addView(drawerItem);
     }
@@ -181,7 +284,8 @@ public class DesignDrawer extends LinearLayout {
         subheader.setGravity(Gravity.CENTER_VERTICAL);
         subheader.setText(subheaderResId);
 
-        LayoutParams textLp = new LayoutParams(LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LayoutParams textLp =
+                new LayoutParams(LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.topMargin = SketchwareUtil.dpToPx(8);
         textLp.bottomMargin = SketchwareUtil.dpToPx(8);
         textLp.setMarginStart(SketchwareUtil.dpToPx(20));
@@ -195,7 +299,8 @@ public class DesignDrawer extends LinearLayout {
         divider.setDividerInsetEnd(SketchwareUtil.dpToPx(20));
         divider.setDividerInsetStart(SketchwareUtil.dpToPx(20));
 
-        LayoutParams dividerLp = new LayoutParams(LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LayoutParams dividerLp =
+                new LayoutParams(LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dividerLp.topMargin = SketchwareUtil.dpToPx(8);
         dividerLp.bottomMargin = SketchwareUtil.dpToPx(8);
 
