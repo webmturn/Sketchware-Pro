@@ -64,6 +64,7 @@ import pro.sketchware.util.xml.XmlBuilder;
 import pro.sketchware.util.xml.XmlBuilderHelper;
 
 public class ProjectFilePaths {
+    private static final int GRADLE_EXPORT_COMPILE_SDK = 36;
 
     /**
      * Firebase Database storage location RegExp matcher to remove unwanted parts of storage URL to
@@ -356,7 +357,7 @@ public class ProjectFilePaths {
         fileUtil.writeText(
                 appDirectoryPath + File.separator + "build.gradle",
                 ComponentCodeGenerator.getBuildGradleString(
-                        VAR_DEFAULT_TARGET_SDK_VERSION,
+                        GRADLE_EXPORT_COMPILE_SDK,
                         VAR_DEFAULT_MIN_SDK_VERSION,
                         projectSettings.getValue(
                                 ProjectSettings.SETTING_TARGET_SDK_VERSION,

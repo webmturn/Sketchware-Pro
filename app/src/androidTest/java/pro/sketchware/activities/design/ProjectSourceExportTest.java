@@ -25,6 +25,7 @@ import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.activities.export.ExportProjectActivity;
 import pro.sketchware.core.project.ProjectListManager;
+import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
 
@@ -34,6 +35,8 @@ public class ProjectSourceExportTest {
     public void exportedZipContainsTheManifestApplicationAndCustomIcon() throws Exception {
         try (var project = new ProjectEditorPersistenceTest.Fixture()) {
             project.seed(false, false);
+            new ProjectSettings(project.id)
+                    .setValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, "33");
             String name = "SourceExportTest-" + UUID.randomUUID();
             var metadata = ProjectListManager.getProjectById(project.id);
             metadata.put("my_ws_name", name);
@@ -75,6 +78,16 @@ public class ProjectSourceExportTest {
                 }
                 assertTrue("Android Studio export did not complete", finished.get());
                 try (ZipFile exported = new ZipFile(zip)) {
+                    var buildFile = exported.getEntry("app/build.gradle");
+                    assertNotNull(buildFile);
+                    try (var input = exported.getInputStream(buildFile)) {
+                        String gradle =
+                                new String(
+                                        FileUtil.readFromInputStream(input),
+                                        StandardCharsets.UTF_8);
+                        assertTrue(gradle.contains("compileSdk 36"));
+                        assertTrue(gradle.contains("targetSdkVersion 33"));
+                    }
                     String java = "app/src/main/java/test/f01/editor/";
                     assertNotNull(exported.getEntry(java + "SketchApplication.java"));
                     assertNotNull(exported.getEntry(java + "DebugActivity.java"));
