@@ -50,6 +50,8 @@ public class ProjectSourceExportTest {
             }
             File zip = new File(SketchwarePaths.getSketchwarePath(), "export_src/" + name + ".zip");
             assertFalse(zip.exists());
+            Files.createDirectories(zip.toPath().getParent());
+            Files.write(zip.toPath(), new byte[] {1, 2, 3});
             Intent intent =
                     new Intent(
                                     InstrumentationRegistry.getInstrumentation().getTargetContext(),

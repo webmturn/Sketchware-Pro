@@ -3,6 +3,7 @@ package pro.sketchware.util.io;
 import android.content.Context;
 import android.util.Log;
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -10,7 +11,12 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -56,43 +62,6 @@ public class ZipUtil {
         }
     }
 
-    public int addDirectoryToZip(
-            String basePath,
-            File directory,
-            ZipOutputStream zipOutputStream,
-            ArrayList<String> excludedPaths) {
-        File[] files = directory.listFiles();
-        if (files == null) return 0;
-        if (files.length == 0) {
-            String absPath = directory.getAbsolutePath();
-            addFileToZip(
-                    basePath,
-                    absPath.substring(basePath.length(), absPath.length()),
-                    zipOutputStream);
-        }
-        int count = 0;
-        for (File file : files) {
-            if (file.isDirectory()) {
-                addDirectoryToZip(basePath, file, zipOutputStream, excludedPaths);
-            }
-            if (file.isFile()) {
-                String absPath = file.getAbsolutePath();
-                String relPath = absPath.substring(basePath.length(), absPath.length());
-                boolean excluded = false;
-                for (String exclude : excludedPaths) {
-                    if (absPath.contains(exclude)) {
-                        excluded = true;
-                        break;
-                    }
-                }
-                if (!excluded && addFileToZip(basePath, relPath, zipOutputStream)) {
-                    count++;
-                }
-            }
-        }
-        return count;
-    }
-
     public void extractZipStream(InputStream inputStream, String destinationPath) {
         byte[] buffer = new byte[1024];
         String destinationDir = destinationPath;
@@ -134,51 +103,45 @@ public class ZipUtil {
         extractZipStream(new FileInputStream(zipFilePath), destinationPath);
     }
 
-    public void createZipFile(
-            String zipFilePath,
-            ArrayList<String> sourceDirectoryPaths,
-            ArrayList<String> excludedPaths) {
-        try (FileOutputStream fos = new FileOutputStream(zipFilePath);
-                ZipOutputStream zos = new ZipOutputStream(fos)) {
-            for (String sourceDirectoryPath : sourceDirectoryPaths) {
-                addDirectoryToZip(
-                        sourceDirectoryPath, new File(sourceDirectoryPath), zos, excludedPaths);
-            }
-        } catch (IOException | RuntimeException e) {
-            Log.w("ZipUtil", "Failed to create zip file: " + zipFilePath, e);
+    public static void zipDirectory(Path source, Path destination) throws IOException {
+        Path directory = source.toAbsolutePath().normalize();
+        Path target = destination.toAbsolutePath().normalize();
+        if (!Files.isDirectory(directory) || target.startsWith(directory)) {
+            throw new IOException("Invalid directory for ZIP export: " + directory);
         }
-    }
-
-    public boolean addFileToZip(
-            String basePath, String relativePath, ZipOutputStream zipOutputStream) {
-        File file = new File(basePath + relativePath);
-        if (!file.isFile()) {
-            try {
-                if (zipOutputStream != null) zipOutputStream.closeEntry();
-            } catch (IOException e) {
-                Log.w("ZipUtil", "Failed to close zip entry", e);
+        Path outputDirectory = target.getParent();
+        Files.createDirectories(outputDirectory);
+        Path pending = Files.createTempFile(outputDirectory, ".export-", ".zip.tmp");
+        try {
+            try (var zip =
+                    new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(pending)))) {
+                Files.walkFileTree(
+                        directory,
+                        new SimpleFileVisitor<>() {
+                            @Override
+                            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                                    throws IOException {
+                                if (!attrs.isRegularFile()) {
+                                    throw new IOException(
+                                            "Cannot include non-regular file in export: " + file);
+                                }
+                                Path relative = directory.relativize(file);
+                                String name = relative.toString().replace(File.separatorChar, '/');
+                                zip.putNextEntry(new ZipEntry(name));
+                                Files.copy(file, zip);
+                                zip.closeEntry();
+                                return FileVisitResult.CONTINUE;
+                            }
+                        });
             }
-            return false;
-        }
-        try (FileInputStream fis = new FileInputStream(file);
-                BufferedInputStream bis = new BufferedInputStream(fis)) {
-            ZipEntry entry = new ZipEntry(relativePath);
-            zipOutputStream.putNextEntry(entry);
-            byte[] buffer = new byte[1024];
-            int len;
-            while ((len = bis.read(buffer)) > 0) {
-                zipOutputStream.write(buffer, 0, len);
-            }
-        } catch (IOException | RuntimeException e) {
-            Log.w("ZipUtil", "Failed to add file to zip: " + basePath + relativePath, e);
+            Files.move(
+                    pending,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
         } finally {
-            try {
-                if (zipOutputStream != null) zipOutputStream.closeEntry();
-            } catch (IOException e) {
-                Log.w("ZipUtil", "Failed to close zip entry", e);
-            }
+            Files.deleteIfExists(pending);
         }
-        return true;
     }
 
     public byte[] readFileToBytes(String filePath) {

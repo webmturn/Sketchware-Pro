@@ -18,8 +18,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.Security;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.ExecutorService;
 import org.spongycastle.jce.provider.BouncyCastleProvider;
@@ -246,25 +247,14 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     pathNativeLibraries, new File(project_metadata.generatedFilesPath, "jniLibs"));
         }
 
-        ArrayList<String> toCompress = new ArrayList<>();
         GradleLocalLibraries.copyAars(
                 project_metadata.sc_id,
                 new File(project_metadata.appDirectoryPath, "libs").toPath());
-        toCompress.add(project_metadata.projectMyscPath);
         String exportedFilename = MapValueHelper.getString(sc_metadata, "my_ws_name") + ".zip";
 
-        String exportedSourcesZipPath =
-                SketchwarePaths.getSketchwarePath()
-                        + File.separator
-                        + "export_src"
-                        + File.separator
-                        + exportedFilename;
-        if (file_utility.exists(exportedSourcesZipPath)) {
-            file_utility.deleteFileByPath(exportedSourcesZipPath);
-        }
-
-        // The generated Application references DebugActivity even in Android Studio exports.
-        new ZipUtil().createZipFile(exportedSourcesZipPath, toCompress, new ArrayList<>());
+        Path exportFile =
+                Paths.get(SketchwarePaths.getSketchwarePath(), "export_src", exportedFilename);
+        ZipUtil.zipDirectory(Paths.get(project_metadata.projectMyscPath), exportFile);
         project_metadata.prepareBuildDirectories();
         return exportedFilename;
     }
