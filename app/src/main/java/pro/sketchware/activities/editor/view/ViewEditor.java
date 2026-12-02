@@ -33,6 +33,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.resources.MaterialAttributes;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import pro.sketchware.R;
@@ -62,6 +63,7 @@ import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.core.project.RemovedViewLogic;
+import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
@@ -395,69 +397,19 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                     }
                 } else {
                     viewPane.resetView(false);
-                    if (currentTouchedView instanceof WidgetPaletteIcon uyVar) {
+                    if (currentTouchedView instanceof WidgetPaletteIcon favorite) {
                         ArrayList<ViewBean> widgetViews = new ArrayList<>();
+                        ResourceManager resources = ProjectDataManager.getResourceManager(scId);
                         EncryptedFileUtil fileUtil = new EncryptedFileUtil();
-                        boolean areImagesAdded = false;
-                        for (int idx = 0; idx < uyVar.getData().size(); idx++) {
-                            ViewBean viewBean = uyVar.getData().get(idx);
+                        boolean imagesAdded = false;
+                        for (ViewBean viewBean : favorite.getData()) {
                             widgetViews.add(viewBean.clone());
-                            String backgroundResource = viewBean.layout.backgroundResource;
-                            String resName = viewBean.image.resName;
-                            if (!ProjectDataManager.getResourceManager(scId)
-                                            .hasImage(backgroundResource)
-                                    && ImageCollectionManager.getInstance()
-                                            .hasResource(backgroundResource)) {
-                                ProjectResourceBean bgResource =
-                                        ImageCollectionManager.getInstance()
-                                                .getResourceByName(backgroundResource);
-                                try {
-                                    fileUtil.copyFile(
-                                            SketchwarePaths.getCollectionPath()
-                                                    + File.separator
-                                                    + "image"
-                                                    + File.separator
-                                                    + "data"
-                                                    + File.separator
-                                                    + bgResource.resFullName,
-                                            SketchwarePaths.getImagesPath()
-                                                    + File.separator
-                                                    + scId
-                                                    + File.separator
-                                                    + bgResource.resFullName);
-                                } catch (Exception e) {
-                                    LogUtil.e("ViewEditor", "", e);
-                                }
-                                ProjectDataManager.getResourceManager(scId).images.add(bgResource);
-                                areImagesAdded = true;
-                            }
-                            if (!ProjectDataManager.getResourceManager(scId).hasImage(resName)
-                                    && ImageCollectionManager.getInstance().hasResource(resName)) {
-                                ProjectResourceBean imgResource =
-                                        ImageCollectionManager.getInstance()
-                                                .getResourceByName(resName);
-                                try {
-                                    fileUtil.copyFile(
-                                            SketchwarePaths.getCollectionPath()
-                                                    + File.separator
-                                                    + "image"
-                                                    + File.separator
-                                                    + "data"
-                                                    + File.separator
-                                                    + imgResource.resFullName,
-                                            SketchwarePaths.getImagesPath()
-                                                    + File.separator
-                                                    + scId
-                                                    + File.separator
-                                                    + imgResource.resFullName);
-                                } catch (Exception ex) {
-                                    LogUtil.e("ViewEditor", "", ex);
-                                }
-                                ProjectDataManager.getResourceManager(scId).images.add(imgResource);
-                                areImagesAdded = true;
-                            }
+                            String background = viewBean.layout.backgroundResource;
+                            imagesAdded |= copyFavoriteImage(resources, fileUtil, background);
+                            imagesAdded |=
+                                    copyFavoriteImage(resources, fileUtil, viewBean.image.resName);
                         }
-                        if (areImagesAdded) {
+                        if (imagesAdded) {
                             SketchToast.toast(
                                             getContext(),
                                             Helper.getResString(
@@ -576,6 +528,25 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         } else {
             screenType = 1;
         }
+    }
+
+    private boolean copyFavoriteImage(
+            ResourceManager resources, EncryptedFileUtil fileUtil, String name) {
+        if (name == null || name.isEmpty() || resources.hasImage(name)) return false;
+        ProjectResourceBean image = ImageCollectionManager.getInstance().getResourceByName(name);
+        if (image == null) return false;
+        File collectionImages = new File(SketchwarePaths.getCollectionPath(), "image/data");
+        File projectImages = new File(SketchwarePaths.getImagesPath(), scId);
+        try {
+            fileUtil.copyFile(
+                    new File(collectionImages, image.resFullName).getPath(),
+                    new File(projectImages, image.resFullName).getPath());
+        } catch (IOException e) {
+            LogUtil.e("ViewEditor", "Cannot copy favorite image " + name, e);
+            return false;
+        }
+        resources.images.add(image);
+        return true;
     }
 
     private void initialize(Context context) {

@@ -22,14 +22,18 @@ public class ImageCollectionManager extends BaseCollectionManager {
         return instance;
     }
 
-    public ProjectResourceBean getResourceByName(String resourceName) {
-        for (ProjectResourceBean resource : getResources()) {
-            if (resource.resName.equals(resourceName)) return resource;
+    public synchronized ProjectResourceBean getResourceByName(String resourceName) {
+        if (resourceName == null || resourceName.isEmpty()) return null;
+        if (collections == null) initialize();
+        for (CollectionBean collection : collections) {
+            if (resourceName.equals(collection.name)) return toImageResource(collection);
         }
         return null;
     }
 
-    public void renameResource(ProjectResourceBean resourceBean, String newName, boolean save) {
+    public synchronized void renameResource(
+            ProjectResourceBean resourceBean, String newName, boolean save) {
+        if (collections == null) initialize();
         for (int i = collections.size() - 1; i >= 0; i--) {
             CollectionBean collection = collections.get(i);
             if (collection.name.equals(resourceBean.resName)) {
@@ -45,7 +49,8 @@ public class ImageCollectionManager extends BaseCollectionManager {
         addResource(sourcePath, resourceBean, true);
     }
 
-    public void addResource(String sourcePath, ProjectResourceBean resourceBean, boolean save)
+    public synchronized void addResource(
+            String sourcePath, ProjectResourceBean resourceBean, boolean save)
             throws CompileException {
         if (collections == null) initialize();
         for (CollectionBean collection : collections) {
@@ -91,7 +96,7 @@ public class ImageCollectionManager extends BaseCollectionManager {
         if (save) saveCollections();
     }
 
-    public void addResources(
+    public synchronized void addResources(
             String category, ArrayList<ProjectResourceBean> resources, boolean save)
             throws CompileException {
         if (collections == null) initialize();
@@ -165,7 +170,8 @@ public class ImageCollectionManager extends BaseCollectionManager {
         return resource.resFullName;
     }
 
-    public void removeResource(String resourceName, boolean save) {
+    public synchronized void removeResource(String resourceName, boolean save) {
+        if (collections == null) initialize();
         Iterator<CollectionBean> it = collections.iterator();
         while (it.hasNext()) {
             CollectionBean collection = it.next();
@@ -185,27 +191,20 @@ public class ImageCollectionManager extends BaseCollectionManager {
     }
 
     public boolean hasResource(String resourceName) {
-        for (ProjectResourceBean resource : getResources()) {
-            if (resource.resName.equals(resourceName)) return true;
-        }
-        return false;
+        return getResourceByName(resourceName) != null;
     }
 
-    public void clearCollections() {
-        super.clearCollections();
-        instance = null;
-    }
-
-    public ArrayList<ProjectResourceBean> getResources() {
+    public synchronized ArrayList<ProjectResourceBean> getResources() {
         if (collections == null) initialize();
         ArrayList<ProjectResourceBean> resources = new ArrayList<>();
         for (CollectionBean collection : collections) {
-            resources.add(
-                    new ProjectResourceBean(
-                            ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                            collection.name,
-                            collection.data));
+            resources.add(toImageResource(collection));
         }
         return resources;
+    }
+
+    private static ProjectResourceBean toImageResource(CollectionBean collection) {
+        return new ProjectResourceBean(
+                ProjectResourceBean.PROJECT_RES_TYPE_FILE, collection.name, collection.data);
     }
 }
