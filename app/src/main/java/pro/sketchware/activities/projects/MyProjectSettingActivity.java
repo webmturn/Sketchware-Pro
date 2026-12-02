@@ -24,6 +24,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,7 @@ import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.resources.ProjectAppName;
 import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.core.validation.AppNameValidator;
 import pro.sketchware.core.validation.PackageNameValidator;
@@ -617,41 +619,34 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity
             activity.finish();
         }
 
-        private void doWork() {
+        private void doWork() throws IOException {
             var activity = this.activity.get();
             if (activity == null) return;
             HashMap<String, Object> data = new HashMap<>();
             data.put("sc_id", activity.sc_id);
             data.put("my_sc_pkg_name", Helper.getText(activity.binding.etPackageName));
             data.put("my_ws_name", Helper.getText(activity.binding.etProjectName));
-            data.put("my_app_name", Helper.getText(activity.binding.etAppName));
+            String appName = Helper.getText(activity.binding.etAppName);
+            data.put("my_app_name", appName);
+            data.put("custom_icon", activity.projectHasCustomIcon);
+            data.put("isIconAdaptive", activity.isIconAdaptive);
+            data.put("sc_ver_code", Helper.getText(activity.binding.verCode));
+            data.put("sc_ver_name", Helper.getText(activity.binding.verName));
+            data.put("sketchware_ver", DeviceUtil.getVersionCode(activity.getApplicationContext()));
+            for (int i = 0; i < activity.themeColorKeys.length; i++) {
+                data.put(activity.themeColorKeys[i], activity.projectThemeColors[i]);
+            }
+
+            String stringsFile =
+                    SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "strings.xml");
+            ProjectAppName.updateResource(Paths.get(stringsFile), appName);
             if (activity.updatingExistingProject) {
-                data.put("custom_icon", activity.projectHasCustomIcon);
-                data.put("isIconAdaptive", activity.isIconAdaptive);
-                data.put("sc_ver_code", Helper.getText(activity.binding.verCode));
-                data.put("sc_ver_name", Helper.getText(activity.binding.verName));
-                data.put(
-                        "sketchware_ver",
-                        DeviceUtil.getVersionCode(activity.getApplicationContext()));
-                for (int i = 0; i < activity.themeColorKeys.length; i++) {
-                    data.put(activity.themeColorKeys[i], activity.projectThemeColors[i]);
-                }
                 ProjectListManager.updateProject(activity.sc_id, data);
-                updateProjectResourcesContents(data);
+                updateProjectColors(activity);
             } else {
                 data.put("my_sc_reg_dt", new DateTimeUtil().formatCurrentTime("yyyyMMddHHmmss"));
-                data.put("custom_icon", activity.projectHasCustomIcon);
-                data.put("isIconAdaptive", activity.isIconAdaptive);
-                data.put("sc_ver_code", Helper.getText(activity.binding.verCode));
-                data.put("sc_ver_name", Helper.getText(activity.binding.verName));
-                data.put(
-                        "sketchware_ver",
-                        DeviceUtil.getVersionCode(activity.getApplicationContext()));
-                for (int i = 0; i < activity.themeColorKeys.length; i++) {
-                    data.put(activity.themeColorKeys[i], activity.projectThemeColors[i]);
-                }
                 ProjectListManager.saveProject(activity.sc_id, data);
-                updateProjectResourcesContents(data);
+                updateProjectColors(activity);
                 SketchwarePaths.clearPreferenceData(
                         activity.getApplicationContext(), activity.sc_id);
                 new EncryptedFileUtil()
@@ -675,24 +670,9 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity
             }
         }
 
-        private void updateProjectResourcesContents(HashMap<String, Object> data) {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            String stringsFilePath =
-                    SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "strings.xml");
+        private static void updateProjectColors(MyProjectSettingActivity activity) {
             String colorsFilePath =
                     SketchwarePaths.getProjectResourceValuesFilePath(activity.sc_id, "colors.xml");
-            Object appNameValue = data.get("my_app_name");
-            String newAppName = appNameValue != null ? appNameValue.toString() : "";
-
-            if (FileUtil.isExistFile(stringsFilePath)) {
-                String xmlContent = FileUtil.readFile(stringsFilePath);
-                xmlContent =
-                        xmlContent.replaceAll(
-                                "(<string\\s+name=\"app_name\">)(.*?)(</string>)",
-                                "$1" + newAppName + "$3");
-                FileUtil.writeFile(stringsFilePath, xmlContent);
-            }
 
             if (FileUtil.isExistFile(colorsFilePath)) {
                 String xmlContent = FileUtil.readFile(colorsFilePath);

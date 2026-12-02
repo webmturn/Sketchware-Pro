@@ -56,6 +56,7 @@ import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.resources.ProjectAppName;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.MapValueHelper;
 import pro.sketchware.util.io.EncryptedFileUtil;
@@ -1619,7 +1620,7 @@ public class ProjectFilePaths {
             return FileUtil.readFile(filePath);
         }
         XmlBuilderHelper stringsFileBuilder = new XmlBuilderHelper();
-        stringsFileBuilder.addNonTranslatableString("app_name", applicationName);
+        stringsFileBuilder.rootBuilder.addChildNode(ProjectAppName.createResource(applicationName));
         return applyStoredXmlCommandsIfNeeded("strings.xml", stringsFileBuilder.toCode());
     }
 

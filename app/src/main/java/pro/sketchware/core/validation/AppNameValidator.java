@@ -2,13 +2,10 @@ package pro.sketchware.core.validation;
 
 import android.content.Context;
 import com.google.android.material.textfield.TextInputLayout;
-import java.util.regex.Pattern;
 import pro.sketchware.R;
 import pro.sketchware.util.Helper;
 
 public class AppNameValidator extends BaseValidator {
-
-    private static final Pattern APP_NAME_PATTERN = Pattern.compile(".*[&\"'<>].*");
 
     public AppNameValidator(Context context, TextInputLayout textInputLayout) {
         super(context, textInputLayout);
@@ -16,17 +13,14 @@ public class AppNameValidator extends BaseValidator {
 
     @Override
     public void onTextChanged(CharSequence s, int start, int before, int count) {
-        if (s.toString().trim().length() == 0) {
+        int length = s.toString().trim().length();
+        if (length == 0) {
             textInputLayout.setErrorEnabled(true);
             textInputLayout.setError(Helper.getResString(R.string.invalid_value_min_lenth, 1));
             valid = false;
-        } else if (s.toString().trim().length() > 50) {
+        } else if (length > 50) {
             textInputLayout.setErrorEnabled(true);
             textInputLayout.setError(Helper.getResString(R.string.invalid_value_max_lenth, 50));
-            valid = false;
-        } else if (APP_NAME_PATTERN.matcher(s.toString()).matches()) {
-            textInputLayout.setErrorEnabled(true);
-            textInputLayout.setError(Helper.getResString(R.string.invalid_value_rule_5));
             valid = false;
         } else {
             textInputLayout.setErrorEnabled(false);

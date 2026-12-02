@@ -3,6 +3,7 @@ package pro.sketchware.activities.design;
 import static org.junit.Assert.*;
 
 import android.content.Intent;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.inspector.WindowInspector;
 import android.widget.EditText;
@@ -14,6 +15,9 @@ import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.google.android.material.textfield.TextInputLayout;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
@@ -22,11 +26,51 @@ import pro.sketchware.R;
 import pro.sketchware.activities.projects.MyProjectSettingActivity;
 import pro.sketchware.activities.projects.VersionDialog;
 import pro.sketchware.core.project.ProjectListManager;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.XmlUtil;
 
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 29)
 public class ProjectVersionControlTest {
     private static final int MAX_CODE = 2_100_000_000;
+
+    @Test(timeout = 30000)
+    public void savesLiteralAppNameInMetadataAndResources() throws Exception {
+        try (Project project = new Project()) {
+            var strings =
+                    Paths.get(
+                            SketchwarePaths.getProjectResourceValuesFilePath(
+                                    project.fixture.id, "strings.xml"));
+            Files.createDirectories(strings.getParent());
+            Files.write(
+                    strings,
+                    "<resources><string name=\"app_name\">Old</string></resources>"
+                            .getBytes(StandardCharsets.UTF_8));
+            String name = "O'Brien $9 & <Tools> \"Beta\" \\bin";
+
+            project.scenario.onActivity(
+                    activity -> {
+                        activity.binding.etAppName.setText(name);
+                        activity.findViewById(R.id.ok_button).performClick();
+                    });
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (project.scenario.getState() != Lifecycle.State.DESTROYED
+                    && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(50);
+            }
+
+            assertEquals(Lifecycle.State.DESTROYED, project.scenario.getState());
+            assertEquals(
+                    name, ProjectListManager.getProjectById(project.fixture.id).get("my_app_name"));
+            var xml =
+                    XmlUtil.newSecureDocumentBuilderFactory()
+                            .newDocumentBuilder()
+                            .parse(strings.toFile());
+            assertEquals(
+                    "\"O'Brien $9 & <Tools> \\\"Beta\\\" \\\\bin\"",
+                    xml.getElementsByTagName("string").item(0).getTextContent());
+        }
+    }
 
     @Test(timeout = 30000)
     public void invalidCodesKeepTheDialogOpenAndNeverReachTheSaveCallback() throws Exception {
