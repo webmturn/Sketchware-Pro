@@ -1,14 +1,10 @@
 package pro.sketchware.core.validation;
 
-
-import pro.sketchware.util.Helper;
 import android.content.Context;
-
 import com.google.android.material.textfield.TextInputLayout;
-
 import java.util.regex.Pattern;
-
 import pro.sketchware.R;
+import pro.sketchware.util.Helper;
 
 public class AppNameValidator extends BaseValidator {
 
@@ -36,6 +32,5 @@ public class AppNameValidator extends BaseValidator {
             textInputLayout.setErrorEnabled(false);
             valid = true;
         }
-
     }
 }
