@@ -34,6 +34,7 @@ import java.util.stream.Stream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.manage.ViewSelectorActivity;
 import pro.sketchware.activities.editor.manage.view.fragments.CustomViewFilesFragment;
 import pro.sketchware.activities.editor.manage.view.fragments.ViewFilesFragment;
 import pro.sketchware.beans.ProjectFileBean;
@@ -278,6 +279,58 @@ public class PresetEntryTest {
                 : code == ViewPresetRequestCodes.LIST_ITEM
                         ? ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW
                         : ProjectFileBean.PROJECT_FILE_TYPE_DRAWER;
+    }
+
+    @Test(timeout = 30000)
+    public void viewSelectorUsesTheDrawerRowEvenWithOnlyOneActivity() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            Intent intent =
+                    new Intent(context(), ViewSelectorActivity.class)
+                            .putExtra("sc_id", fixture.id)
+                            .putExtra("current_xml", LAYOUTS[2])
+                            .putExtra("is_custom_view", true);
+            Instrumentation.ActivityMonitor monitor =
+                    instrumentation()
+                            .addMonitor(PresetSettingActivity.class.getName(), null, false);
+            try (ActivityScenario<ViewSelectorActivity> scenario =
+                    ActivityScenario.launch(intent)) {
+                Map<String, List<String>> before = fixture.views();
+                waitUntil(
+                        () -> {
+                            AtomicBoolean clicked = new AtomicBoolean();
+                            scenario.onActivity(
+                                    selector -> {
+                                        RecyclerView list = selector.findViewById(R.id.list_xml);
+                                        RecyclerView.ViewHolder row =
+                                                list.findViewHolderForAdapterPosition(1);
+                                        if (row != null) {
+                                            UIHelper.lastClickTime = 0;
+                                            clicked.set(
+                                                    row.itemView
+                                                            .findViewById(R.id.img_preset_setting)
+                                                            .performClick());
+                                        }
+                                    });
+                            return clicked.get();
+                        });
+                Activity preset = instrumentation().waitForMonitorWithTimeout(monitor, 10000);
+                assertTrue(preset instanceof PresetSettingActivity);
+                assertEquals(
+                        ViewPresetRequestCodes.DRAWER,
+                        preset.getIntent().getIntExtra("request_code", -1));
+                try {
+                    onMain(() -> preset.findViewById(R.id.common_dialog_ok_button).performClick());
+                    clickConfirmation();
+                    waitUntil(() -> scenario.getState() == Lifecycle.State.RESUMED);
+                    assertEquals(7, fixture.views().get(LAYOUTS[2]).size());
+                    assertOtherLayoutsUnchanged(before, fixture.views(), LAYOUTS[2]);
+                } finally {
+                    onMain(preset::finish);
+                }
+            } finally {
+                instrumentation().removeMonitor(monitor);
+            }
+        }
     }
 
     private static String firstPreset(int code) {

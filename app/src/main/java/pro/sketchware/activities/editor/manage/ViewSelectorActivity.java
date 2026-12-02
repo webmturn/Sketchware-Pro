@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -35,16 +36,14 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
     private ActivityResultLauncher<Intent> editActivityLauncher;
     private ActivityResultLauncher<Intent> addCustomViewLauncher;
     private ActivityResultLauncher<Intent> presetLauncher;
-    private int lastPresetRequestCode;
+    private String pendingPresetXml;
     private final int[] widgetTypeCounts = new int[ViewBean.VIEW_TYPE_COUNT];
     private final int TAB_ACTIVITY = ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY;
     private final int TAB_CUSTOM_VIEW = ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW;
     private ViewSelectorAdapter viewSelectorAdapter;
     private String sc_id;
-    private ProjectFileBean projectFile;
     private String currentXml;
     private int selectedTab;
-    private boolean isCustomView = false;
     private FileSelectorPopupSelectXmlBinding binding;
 
     private int getViewIcon(int i) {
@@ -117,45 +116,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         editActivityLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> {
-                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                                ProjectFileBean projectFile =
-                                        result.getData().getParcelableExtra("project_file");
-                                if (projectFile == null) return;
-                                ProjectFileBean activity =
-                                        ProjectDataManager.getFileManager(sc_id)
-                                                .getActivities()
-                                                .get(viewSelectorAdapter.selectedItem);
-                                activity.keyboardSetting = projectFile.keyboardSetting;
-                                activity.orientation = projectFile.orientation;
-                                activity.options = projectFile.options;
-                                if (projectFile.hasActivityOption(
-                                        ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-                                    if (ProjectDataManager.getFileManager(sc_id)
-                                                    .getFileByXmlName(
-                                                            projectFile.getDrawerXmlName())
-                                            == null) {
-                                        ProjectDataManager.getFileManager(sc_id)
-                                                .addFile(2, projectFile.getDrawerName());
-                                    }
-                                } else {
-                                    ProjectDataManager.getFileManager(sc_id)
-                                            .removeFile(2, projectFile.getDrawerName());
-                                }
-                                if (projectFile.hasActivityOption(
-                                                ProjectFileBean.OPTION_ACTIVITY_DRAWER)
-                                        || projectFile.hasActivityOption(
-                                                ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                                    ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn =
-                                            "Y";
-                                }
-                                viewSelectorAdapter.notifyItemChanged(
-                                        viewSelectorAdapter.selectedItem);
-                                Intent intent = new Intent();
-                                intent.putExtra("project_file", projectFile);
-                                setResult(RESULT_OK, intent);
-                            }
-                        });
+                        this::applyActivityEdit);
         addCustomViewLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
@@ -180,50 +141,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         presetLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> {
-                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                                ProjectFileBean presetData =
-                                        result.getData().getParcelableExtra("preset_data");
-                                if (presetData == null) return;
-                                if (lastPresetRequestCode == ViewPresetRequestCodes.ACTIVITY) {
-                                    ProjectFileBean activity =
-                                            ProjectDataManager.getFileManager(sc_id)
-                                                    .getActivities()
-                                                    .get(viewSelectorAdapter.selectedItem);
-                                    activity.keyboardSetting = presetData.keyboardSetting;
-                                    activity.orientation = presetData.orientation;
-                                    activity.options = presetData.options;
-                                    if (presetData.hasActivityOption(
-                                                    ProjectFileBean.OPTION_ACTIVITY_DRAWER)
-                                            || presetData.hasActivityOption(
-                                                    ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                                        ProjectDataManager.getLibraryManager(sc_id)
-                                                        .getCompat()
-                                                        .useYn =
-                                                "Y";
-                                    }
-                                    replaceWithPresetViews(
-                                            presetData, activity, lastPresetRequestCode);
-                                    ProjectDataManager.getFileManager(sc_id).refreshNameLists();
-                                    viewSelectorAdapter.notifyDataSetChanged();
-                                    Intent resultIntent = new Intent();
-                                    resultIntent.putExtra("project_file", activity);
-                                    setResult(RESULT_OK, resultIntent);
-                                } else {
-                                    ProjectFileBean customView =
-                                            ProjectDataManager.getFileManager(sc_id)
-                                                    .getCustomViews()
-                                                    .get(viewSelectorAdapter.selectedItem);
-                                    replaceWithPresetViews(
-                                            presetData, customView, lastPresetRequestCode);
-                                    ProjectDataManager.getFileManager(sc_id).refreshNameLists();
-                                    viewSelectorAdapter.notifyDataSetChanged();
-                                    Intent resultIntent = new Intent();
-                                    resultIntent.putExtra("project_file", customView);
-                                    setResult(RESULT_OK, resultIntent);
-                                }
-                            }
-                        });
+                        this::applyPresetResult);
         binding = FileSelectorPopupSelectXmlBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
@@ -231,17 +149,19 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
             Intent intent = getIntent();
             sc_id = intent.getStringExtra("sc_id");
             currentXml = intent.getStringExtra("current_xml");
-            isCustomView = intent.getBooleanExtra("is_custom_view", false);
+            selectedTab =
+                    intent.getBooleanExtra("is_custom_view", false)
+                            ? TAB_CUSTOM_VIEW
+                            : TAB_ACTIVITY;
         } else {
             sc_id = savedInstanceState.getString("sc_id");
             currentXml = savedInstanceState.getString("current_xml");
-            isCustomView = savedInstanceState.getBoolean("is_custom_view");
-        }
-
-        if (isCustomView) {
-            selectedTab = TAB_CUSTOM_VIEW;
-        } else {
-            selectedTab = TAB_ACTIVITY;
+            int defaultTab =
+                    savedInstanceState.getBoolean("is_custom_view")
+                            ? TAB_CUSTOM_VIEW
+                            : TAB_ACTIVITY;
+            selectedTab = savedInstanceState.getInt("selected_tab", defaultTab);
+            pendingPresetXml = savedInstanceState.getString("pending_preset_xml");
         }
 
         binding.optionsSelector.check(
@@ -303,8 +223,66 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
     public void onSaveInstanceState(Bundle outState) {
         outState.putString("sc_id", sc_id);
         outState.putString("current_xml", currentXml);
-        outState.putBoolean("is_custom_view", isCustomView);
+        outState.putInt("selected_tab", selectedTab);
+        outState.putString("pending_preset_xml", pendingPresetXml);
         super.onSaveInstanceState(outState);
+    }
+
+    private void applyActivityEdit(ActivityResult result) {
+        Intent data = result.getData();
+        if (result.getResultCode() != RESULT_OK || data == null) return;
+        ProjectFileBean edited = data.getParcelableExtra("project_file");
+        if (edited == null) return;
+
+        ProjectFileManager files = ProjectDataManager.getFileManager(sc_id);
+        ProjectFileBean activity = files.getFileByXmlName(edited.getXmlName());
+        if (activity == null || activity.fileType != ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+            return;
+        }
+
+        activity.keyboardSetting = edited.keyboardSetting;
+        activity.orientation = edited.orientation;
+        activity.options = edited.options;
+
+        boolean hasDrawer = activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER);
+        if (hasDrawer) {
+            if (files.getFileByXmlName(activity.getDrawerXmlName()) == null) {
+                files.addFile(ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, activity.getDrawerName());
+            }
+        } else {
+            files.removeFile(ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, activity.getDrawerName());
+        }
+        if (hasDrawer || activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+            ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
+        }
+        viewSelectorAdapter.notifyDataSetChanged();
+        setResult(RESULT_OK, new Intent().putExtra("project_file", edited));
+    }
+
+    private void applyPresetResult(ActivityResult result) {
+        String targetXml = pendingPresetXml;
+        pendingPresetXml = null;
+        Intent data = result.getData();
+        if (result.getResultCode() != RESULT_OK || data == null || targetXml == null) return;
+
+        ProjectFileBean preset = data.getParcelableExtra("preset_data");
+        ProjectFileManager files = ProjectDataManager.getFileManager(sc_id);
+        ProjectFileBean target = files.getFileByXmlName(targetXml);
+        if (preset == null || target == null) return;
+
+        if (target.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+            target.keyboardSetting = preset.keyboardSetting;
+            target.orientation = preset.orientation;
+            target.options = preset.options;
+            if (target.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                    || target.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+                ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
+            }
+        }
+        replaceWithPresetViews(preset, target, presetRequestCode(target));
+        files.refreshNameLists();
+        viewSelectorAdapter.notifyDataSetChanged();
+        setResult(RESULT_OK, new Intent().putExtra("project_file", target));
     }
 
     private void addPresetViews(ProjectFileBean projectFile, ArrayList<ViewBean> presetViews) {
@@ -383,17 +361,19 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         }
     }
 
-    private int getRequestCode(ProjectFileBean projectFileBean) {
-        if (selectedTab == 0) {
-            return ViewPresetRequestCodes.ACTIVITY;
-        }
-        return projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW
-                ? ViewPresetRequestCodes.LIST_ITEM
-                : ViewPresetRequestCodes.DRAWER;
+    private static int presetRequestCode(ProjectFileBean projectFileBean) {
+        return switch (projectFileBean.fileType) {
+            case ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW -> ViewPresetRequestCodes.LIST_ITEM;
+            case ProjectFileBean.PROJECT_FILE_TYPE_DRAWER -> ViewPresetRequestCodes.DRAWER;
+            default -> ViewPresetRequestCodes.ACTIVITY;
+        };
     }
 
     private class ViewSelectorAdapter extends RecyclerView.Adapter<ViewSelectorAdapter.ViewHolder> {
-        private int selectedItem = -1;
+        private ArrayList<ProjectFileBean> visibleFiles() {
+            ProjectFileManager files = ProjectDataManager.getFileManager(sc_id);
+            return selectedTab == TAB_ACTIVITY ? files.getActivities() : files.getCustomViews();
+        }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder viewHolder, int position) {
@@ -454,13 +434,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         @Override
         public int getItemCount() {
             binding.emptyMessage.setVisibility(View.GONE);
-            ProjectFileManager ProjectFileManager = ProjectDataManager.getFileManager(sc_id);
-            ArrayList<ProjectFileBean> list =
-                    switch (selectedTab) {
-                        case TAB_ACTIVITY -> ProjectFileManager.getActivities();
-                        case TAB_CUSTOM_VIEW -> ProjectFileManager.getCustomViews();
-                        default -> null;
-                    };
+            ArrayList<ProjectFileBean> list = visibleFiles();
             int size = list != null ? list.size() : 0;
             if (size == 0) {
                 binding.emptyMessage.setVisibility(View.VISIBLE);
@@ -477,21 +451,8 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                 itemBinding.cardView.setOnClickListener(
                         v -> {
                             if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                selectedItem = pos;
-                                ProjectFileManager ProjectFileManager =
-                                        ProjectDataManager.getFileManager(sc_id);
-                                ArrayList<ProjectFileBean> list =
-                                        switch (selectedTab) {
-                                            case TAB_ACTIVITY -> ProjectFileManager.getActivities();
-                                            case TAB_CUSTOM_VIEW ->
-                                                    ProjectFileManager.getCustomViews();
-                                            default -> null;
-                                        };
-                                if (list != null) {
-                                    projectFile = list.get(pos);
-                                }
+                                ProjectFileBean projectFile = selectedFile();
+                                if (projectFile == null) return;
                                 Intent intent = new Intent();
                                 intent.putExtra("project_file", projectFile);
                                 setResult(RESULT_OK, intent);
@@ -501,16 +462,11 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                 itemBinding.actionContainer.setOnClickListener(
                         v -> {
                             if (selectedTab == TAB_ACTIVITY && !UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                selectedItem = pos;
+                                ProjectFileBean projectFile = selectedFile();
+                                if (projectFile == null) return;
                                 Intent intent =
                                         new Intent(getApplicationContext(), AddViewActivity.class);
-                                intent.putExtra(
-                                        "project_file",
-                                        ProjectDataManager.getFileManager(sc_id)
-                                                .getActivities()
-                                                .get(pos));
+                                intent.putExtra("project_file", projectFile);
                                 intent.putExtra("request_code", 265);
                                 editActivityLauncher.launch(intent);
                             }
@@ -518,24 +474,26 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                 itemBinding.imgPresetSetting.setOnClickListener(
                         v -> {
                             if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                selectedItem = pos;
-                                int requestCode =
-                                        getRequestCode(
-                                                ProjectDataManager.getFileManager(sc_id)
-                                                        .getActivities()
-                                                        .get(pos));
+                                ProjectFileBean projectFile = selectedFile();
+                                if (projectFile == null) return;
                                 Intent intent =
                                         new Intent(
                                                 getApplicationContext(),
                                                 PresetSettingActivity.class);
-                                intent.putExtra("request_code", requestCode);
+                                intent.putExtra("request_code", presetRequestCode(projectFile));
                                 intent.putExtra("edit_mode", true);
-                                lastPresetRequestCode = requestCode;
+                                pendingPresetXml = projectFile.getXmlName();
                                 presetLauncher.launch(intent);
                             }
                         });
+            }
+
+            private ProjectFileBean selectedFile() {
+                int position = getBindingAdapterPosition();
+                ArrayList<ProjectFileBean> files = visibleFiles();
+                return files != null && position >= 0 && position < files.size()
+                        ? files.get(position)
+                        : null;
             }
         }
     }
