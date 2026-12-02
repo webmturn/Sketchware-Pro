@@ -11,6 +11,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.text.TextUtils;
+import android.text.format.DateFormat;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -24,6 +26,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.StringRes;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.graphics.drawable.DrawerArrowDrawable;
@@ -35,6 +38,7 @@ import com.google.android.material.resources.MaterialAttributes;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.view.item.ItemHorizontalScrollView;
@@ -111,7 +115,9 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private int paletteSwitchGeneration;
     private LinearLayout bgStatus;
     private TextView fileName;
-    private ImageView imgPhoneTopBg;
+    private TextView statusClock;
+    private ImageView statusSignal;
+    private ImageView statusBattery;
     private LinearLayout toolbar;
     private ImageView toolbarNavigation;
     private TextView toolbarTitle;
@@ -578,27 +584,31 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         shape.addView(screenContainer);
 
         bgStatus = new LinearLayout(context);
+        bgStatus.setId(R.id.preview_status_bar);
         bgStatus.setBackgroundColor(ContextCompat.getColor(context, R.color.editor_statusbar_bg));
         bgStatus.setOrientation(LinearLayout.HORIZONTAL);
         bgStatus.setGravity(Gravity.CENTER_VERTICAL);
+        bgStatus.setPaddingRelative((int) (dip * 8f), 0, (int) (dip * 8f), 0);
         bgStatus.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, (int) (dip * 25f)));
 
         fileName = new TextView(context);
         fileName.setTextColor(Color.WHITE);
+        fileName.setSingleLine(true);
+        fileName.setEllipsize(TextUtils.TruncateAt.END);
         fileName.setLayoutParams(
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        fileName.setPadding((int) (dip * 8f), 0, 0, 0);
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        fileName.setPaddingRelative(0, 0, (int) (dip * 6f), 0);
         fileName.setGravity(Gravity.CENTER_VERTICAL);
         bgStatus.addView(fileName);
 
-        imgPhoneTopBg = new ImageView(context);
-        imgPhoneTopBg.setImageResource(R.drawable.phone_bg_top);
-        imgPhoneTopBg.setLayoutParams(
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        imgPhoneTopBg.setScaleType(ImageView.ScaleType.FIT_END);
-        bgStatus.addView(imgPhoneTopBg);
+        statusSignal = addStatusIcon(R.drawable.ic_mtrl_signal);
+        statusBattery = addStatusIcon(R.drawable.ic_mtrl_battery);
+        statusClock = new TextView(context);
+        statusClock.setTextColor(Color.WHITE);
+        statusClock.setTextSize(12);
+        statusClock.setSingleLine(true);
+        statusClock.setText(DateFormat.getTimeFormat(context).format(new Date()));
+        bgStatus.addView(statusClock);
         shape.addView(bgStatus);
 
         toolbar = new LinearLayout(context);
@@ -654,6 +664,17 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     public void removeViews(ArrayList<ViewBean> views) {
         for (int i = views.size() - 1; i >= 0; i--) removeView(views.get(i));
+    }
+
+    private ImageView addStatusIcon(@DrawableRes int icon) {
+        ImageView view = new ImageView(getContext());
+        view.setImageResource(icon);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = (int) (dip * 16f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
+        params.setMarginEnd((int) (dip * 4f));
+        bgStatus.addView(view, params);
+        return view;
     }
 
     private void clearCollectionWidget() {
@@ -929,8 +950,10 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             toolbarColor = ProjectThemeColors.getColor(scId, ProjectThemeColors.COLOR_PRIMARY);
         }
         bgStatus.setBackgroundColor(statusColor);
-        imgPhoneTopBg.setBackgroundColor(statusColor);
-        imgPhoneTopBg.setImageTintList(material3 ? ColorStateList.valueOf(statusText) : null);
+        ColorStateList statusTint = ColorStateList.valueOf(statusText);
+        statusSignal.setImageTintList(statusTint);
+        statusBattery.setImageTintList(statusTint);
+        statusClock.setTextColor(statusText);
         fileName.setTextColor(statusText);
         toolbar.setBackgroundColor(toolbarColor);
         toolbarTitle.setTextColor(toolbarText);

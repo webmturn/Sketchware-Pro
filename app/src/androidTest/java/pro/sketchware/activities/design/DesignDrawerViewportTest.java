@@ -109,6 +109,7 @@ public class DesignDrawerViewportTest {
                                     WindowInsetsCompat original =
                                             ViewCompat.getRootWindowInsets(drawer);
                                     assertNotNull(original);
+                                    assertTrue(scroll.getClipToPadding());
                                     Insets initial =
                                             original.getInsets(
                                                     WindowInsetsCompat.Type.systemBars()

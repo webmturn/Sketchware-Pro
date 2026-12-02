@@ -124,6 +124,33 @@ public class PreviewLayoutParamsTest {
     }
 
     @Test
+    public void longLayoutNameLeavesSpaceForTheStatusIcons() {
+        onMain(
+                () -> {
+                    ViewEditor editor = new ViewEditor(new Environment(320).preview);
+                    editor.initialize(
+                            projectId,
+                            new ProjectFileBean(
+                                    ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY,
+                                    "long_name_".repeat(12)));
+                    LinearLayout bar = editor.findViewById(R.id.preview_status_bar);
+                    int width = 280;
+                    int height = 50;
+                    bar.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    bar.layout(0, 0, width, height);
+                    TextView title = (TextView) bar.getChildAt(0);
+                    assertTrue(title.getLayout().getEllipsisCount(0) > 0);
+                    for (int i = 1; i < bar.getChildCount(); i++) {
+                        View indicator = bar.getChildAt(i);
+                        assertTrue(indicator.getWidth() > 0);
+                        assertTrue(indicator.getRight() <= width - bar.getPaddingRight());
+                    }
+                });
+    }
+
+    @Test
     public void toolbarNavigationFollowsTheActiveLayoutOptions() {
         onMain(
                 () -> {

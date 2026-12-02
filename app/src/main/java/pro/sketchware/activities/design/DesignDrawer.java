@@ -106,7 +106,7 @@ public class DesignDrawer extends LinearLayout {
 
         ScrollView scrollView = new ScrollView(context);
         scrollView.setFillViewport(true);
-        scrollView.setClipToPadding(false);
+        scrollView.setVerticalScrollBarEnabled(false);
         addView(scrollView, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout content = new LinearLayout(getContext());
