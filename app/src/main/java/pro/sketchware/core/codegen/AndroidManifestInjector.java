@@ -7,6 +7,10 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import pro.sketchware.R;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
@@ -15,6 +19,10 @@ import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.xml.XmlBuilder;
 
 public class AndroidManifestInjector {
+    // Keep quoted values intact so XML entities survive the merge.
+    private static final Pattern XML_ATTRIBUTE =
+            Pattern.compile(
+                    "\\G\\s*([:_\\p{L}][:_\\p{L}\\p{M}\\p{N}.\\-]*)\\s*=\\s*(\"[^\"]*\"|'[^']*')");
 
     public static File getPathAndroidManifestAttributeInjection(String sc_id) {
         return new File(SketchwarePaths.getAndroidManifestAttributesPath(sc_id));
@@ -116,24 +124,24 @@ public class AndroidManifestInjector {
         int javaIdx = actName.indexOf(".java");
         String className = javaIdx >= 0 ? actName.substring(0, javaIdx) : actName;
         boolean hasActivityOverride = false;
-        StringBuilder applied = new StringBuilder();
+        Map<String, String> sharedAttributes = new LinkedHashMap<>();
+        Map<String, String> activityAttributes = new LinkedHashMap<>();
 
         for (int i = 0; i < attributes.size(); i++) {
             HashMap<String, Object> attribute = attributes.get(i);
-            Object name = attribute.get("name");
-            if (!(name instanceof String)) {
+            if (!(attribute.get("name") instanceof String owner)) {
                 SketchwareUtil.toastError(
                         String.format(
                                 Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
                 continue;
             }
-            boolean matchesActivity = className.equals(name);
-            if (!matchesActivity && !"_apply_for_all_activities".equals(name)) continue;
+            boolean matchesActivity = className.equals(owner);
+            if (!matchesActivity && !"_apply_for_all_activities".equals(owner)) continue;
 
             hasActivityOverride |= matchesActivity;
             if (attribute.get("value") instanceof String value) {
-                activityTag.addAttributeValue(value);
-                applied.append(value).append('\n');
+                readActivityAttributes(
+                        value, matchesActivity ? activityAttributes : sharedAttributes, owner);
             } else {
                 SketchwareUtil.toastError(
                         String.format(
@@ -141,10 +149,29 @@ public class AndroidManifestInjector {
             }
         }
 
-        return new ActivityOverrides(hasActivityOverride, applied.toString());
+        sharedAttributes.putAll(activityAttributes);
+        // The generated activity name comes from its project file.
+        sharedAttributes.remove("android:name");
+        sharedAttributes.forEach(
+                (name, value) -> activityTag.addAttributeValue(name + "=" + value));
+        return new ActivityOverrides(hasActivityOverride, sharedAttributes.keySet());
     }
 
-    record ActivityOverrides(boolean activitySpecific, String attributes) {
+    private static void readActivityAttributes(
+            String value, Map<String, String> attributes, String owner) {
+        String text = value.trim();
+        var matcher = XML_ATTRIBUTE.matcher(text);
+        int end = 0;
+        while (matcher.find()) {
+            attributes.put(matcher.group(1), matcher.group(2));
+            end = matcher.end();
+        }
+        if (end != text.length()) {
+            throw new IllegalArgumentException("Invalid manifest attributes for " + owner);
+        }
+    }
+
+    record ActivityOverrides(boolean activitySpecific, Set<String> attributes) {
         boolean contains(String name) {
             return attributes.contains("android:" + name);
         }

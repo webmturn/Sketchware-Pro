@@ -102,8 +102,8 @@ public class GeneratedWindowCompatibilityTest {
             Files.write(
                     overrides,
                     """
-                    [{"name":"_apply_for_all_activities","value":"android:windowSoftInputMode=\\"adjustPan\\""},
-                     {"name":"MainActivity","value":"android:enableOnBackInvokedCallback=\\"true\\""}]
+                    [{"name":"MainActivity","value":"android:windowSoftInputMode='adjustNothing' android:enableOnBackInvokedCallback=\\"true\\""},
+                     {"name":"_apply_for_all_activities","value":"android:windowSoftInputMode=\\"adjustPan\\" android:label=\\"Input &amp; output\\""}]
                     """
                             .getBytes(StandardCharsets.UTF_8));
             var overridden = manifest(paths, activities, data);
@@ -112,9 +112,27 @@ public class GeneratedWindowCompatibilityTest {
                     activity(overridden, ".PlainActivity")
                             .getAttribute("android:windowSoftInputMode"));
             assertEquals(
+                    "adjustNothing",
+                    activity(overridden, ".MainActivity")
+                            .getAttribute("android:windowSoftInputMode"));
+            assertEquals(
+                    "Input & output",
+                    activity(overridden, ".MainActivity").getAttribute("android:label"));
+            assertEquals(
                     "true",
                     activity(overridden, ".MainActivity")
                             .getAttribute("android:enableOnBackInvokedCallback"));
+
+            Files.write(
+                    overrides,
+                    """
+                    [{"name":"MainActivity","value":"android:label=\\"Help for android:windowSoftInputMode\\""}]
+                    """
+                            .getBytes(StandardCharsets.UTF_8));
+            assertEquals(
+                    "stateVisible|adjustResize",
+                    activity(manifest(paths, activities, data), ".MainActivity")
+                            .getAttribute("android:windowSoftInputMode"));
         }
     }
 
