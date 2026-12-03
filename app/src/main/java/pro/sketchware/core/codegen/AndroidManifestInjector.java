@@ -3,16 +3,14 @@ package pro.sketchware.core.codegen;
 import static pro.sketchware.util.GsonUtils.getGson;
 
 import com.google.gson.JsonParseException;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.xml.XmlBuilder;
 
@@ -34,7 +32,8 @@ public class AndroidManifestInjector {
         return new File(SketchwarePaths.getAndroidManifestAppComponentsPath(sc_id));
     }
 
-    private static ArrayList<HashMap<String, Object>> readAndroidManifestAttributeInjections(String sc_id) {
+    private static ArrayList<HashMap<String, Object>> readAndroidManifestAttributeInjections(
+            String sc_id) {
         ArrayList<HashMap<String, Object>> attributes;
 
         parseAttributes:
@@ -45,7 +44,11 @@ public class AndroidManifestInjector {
                 File injections = getPathAndroidManifestAttributeInjection(sc_id);
 
                 if (injections.exists()) {
-                    attributes = getGson().fromJson(FileUtil.readFile(injections.getAbsolutePath()), Helper.TYPE_MAP_LIST);
+                    attributes =
+                            getGson()
+                                    .fromJson(
+                                            FileUtil.readFile(injections.getAbsolutePath()),
+                                            Helper.TYPE_MAP_LIST);
 
                     if (attributes == null) {
                         errorMessage = "result == null";
@@ -62,14 +65,18 @@ public class AndroidManifestInjector {
             }
 
             attributes = new ArrayList<>();
-            SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_parse_failed), errorMessage));
+            SketchwareUtil.toastError(
+                    String.format(
+                            Helper.getResString(R.string.manifest_error_parse_failed),
+                            errorMessage));
         }
 
         return attributes;
     }
 
     public static void injectManifestPermissions(XmlBuilder manifestRoot, String sc_id) {
-        ArrayList<HashMap<String, Object>> attributes = readAndroidManifestAttributeInjections(sc_id);
+        ArrayList<HashMap<String, Object>> attributes =
+                readAndroidManifestAttributeInjections(sc_id);
 
         for (int i = 0; i < attributes.size(); i++) {
             HashMap<String, Object> attribute = attributes.get(i);
@@ -85,10 +92,15 @@ public class AndroidManifestInjector {
                         manifestRoot.addChildNode(usesPermissionTag);
                     }
                 } else {
-                    SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_value), i + 1));
+                    SketchwareUtil.toastError(
+                            String.format(
+                                    Helper.getResString(R.string.manifest_error_invalid_value),
+                                    i + 1));
                 }
             } else {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
             }
         }
     }
@@ -97,8 +109,10 @@ public class AndroidManifestInjector {
         applyApplicationAttributeInjections(applicationTag, sc_id);
     }
 
-    public static boolean injectActivityAttributes(XmlBuilder activityTag, String sc_id, String actName) {
-        ArrayList<HashMap<String, Object>> attributes = readAndroidManifestAttributeInjections(sc_id);
+    public static boolean injectActivityAttributes(
+            XmlBuilder activityTag, String sc_id, String actName) {
+        ArrayList<HashMap<String, Object>> attributes =
+                readAndroidManifestAttributeInjections(sc_id);
         int javaIdx = actName.indexOf(".java");
         String className = javaIdx >= 0 ? actName.substring(0, javaIdx) : actName;
 
@@ -112,7 +126,9 @@ public class AndroidManifestInjector {
                     return true;
                 }
             } else {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
             }
         }
 
@@ -135,8 +151,10 @@ public class AndroidManifestInjector {
         return isActivityAttributeUsed("android:exported", sc_id, activityName);
     }
 
-    public static boolean isActivityAttributeUsed(String attribute, String sc_id, String activityName) {
-        ArrayList<HashMap<String, Object>> attributes = readAndroidManifestAttributeInjections(sc_id);
+    public static boolean isActivityAttributeUsed(
+            String attribute, String sc_id, String activityName) {
+        ArrayList<HashMap<String, Object>> attributes =
+                readAndroidManifestAttributeInjections(sc_id);
         int javaIdx = activityName.indexOf(".java");
         String className = javaIdx >= 0 ? activityName.substring(0, javaIdx) : activityName;
 
@@ -153,11 +171,16 @@ public class AndroidManifestInjector {
                             return true;
                         }
                     } else {
-                        SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_value), i + 1));
+                        SketchwareUtil.toastError(
+                                String.format(
+                                        Helper.getResString(R.string.manifest_error_invalid_value),
+                                        i + 1));
                     }
                 }
             } else {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
             }
         }
 
@@ -179,7 +202,8 @@ public class AndroidManifestInjector {
     }
 
     public static void setLauncherActivity(String projectId, String launcherActivityName) {
-        FileUtil.writeFile(getPathAndroidManifestLauncherActivity(projectId).getAbsolutePath(),
+        FileUtil.writeFile(
+                getPathAndroidManifestLauncherActivity(projectId).getAbsolutePath(),
                 launcherActivityName);
     }
 
@@ -208,12 +232,15 @@ public class AndroidManifestInjector {
                             for (int k = 3; k < manifestLines.size(); k++) {
                                 String line = manifestLines.get(k);
                                 String _line = manifestLines.get(k - 1);
-                                if (line.contains("android:name=\"") && line.contains((String) name) && _line.contains("<activity")) {
+                                if (line.contains("android:name=\"")
+                                        && line.contains((String) name)
+                                        && _line.contains("<activity")) {
                                     for (int q = k; q < manifestLines.size(); q++) {
                                         String v = manifestLines.get(q);
                                         String v2 = manifestLines.get(q - 1);
                                         if (v.matches("^\t\t<[a-zA-Z_-]+[^>]")) {
-                                            boolean hasShortClosing = false, spaceBeforeClosing = false;
+                                            boolean hasShortClosing = false,
+                                                    spaceBeforeClosing = false;
 
                                             if (v2.contains("\"/>")) {
                                                 hasShortClosing = true;
@@ -223,10 +250,26 @@ public class AndroidManifestInjector {
                                             }
 
                                             if (hasShortClosing) {
-                                                manifestLines.set(q - 1, manifestLines.get(q - 1).replace(spaceBeforeClosing ? "\" />" : "\"/>", "\">"));
-                                                manifestLines.set(q - 1, manifestLines.get(q - 1) + "\r\n" + value + "\r\n" + "</activity>");
+                                                manifestLines.set(
+                                                        q - 1,
+                                                        manifestLines
+                                                                .get(q - 1)
+                                                                .replace(
+                                                                        spaceBeforeClosing
+                                                                                ? "\" />"
+                                                                                : "\"/>",
+                                                                        "\">"));
+                                                manifestLines.set(
+                                                        q - 1,
+                                                        manifestLines.get(q - 1)
+                                                                + "\r\n"
+                                                                + value
+                                                                + "\r\n"
+                                                                + "</activity>");
                                             } else {
-                                                manifestLines.set(q - 2, manifestLines.get(q - 2) + "\r\n" + value);
+                                                manifestLines.set(
+                                                        q - 2,
+                                                        manifestLines.get(q - 2) + "\r\n" + value);
                                             }
                                             break;
                                         }
@@ -242,7 +285,9 @@ public class AndroidManifestInjector {
         File appComponents = getPathAndroidManifestAppComponents(projectId);
         if (appComponents.exists()) {
             String appComponentsContent;
-            if (!(appComponentsContent = FileUtil.readFile(appComponents.getAbsolutePath())).trim().isEmpty()) {
+            if (!(appComponentsContent = FileUtil.readFile(appComponents.getAbsolutePath()))
+                    .trim()
+                    .isEmpty()) {
                 String lastComponentLine = manifestLines.get(manifestLines.size() - 3);
                 String mergedLine = lastComponentLine + "\r\n" + appComponentsContent;
                 manifestLines.set(manifestLines.size() - 3, mergedLine);
@@ -256,8 +301,10 @@ public class AndroidManifestInjector {
         return returnValue.toString();
     }
 
-    private static void applyApplicationAttributeInjections(XmlBuilder applicationTag, String sc_id) {
-        ArrayList<HashMap<String, Object>> attributes = readAndroidManifestAttributeInjections(sc_id);
+    private static void applyApplicationAttributeInjections(
+            XmlBuilder applicationTag, String sc_id) {
+        ArrayList<HashMap<String, Object>> attributes =
+                readAndroidManifestAttributeInjections(sc_id);
 
         boolean themeInjected = false;
         for (int i = 0; i < attributes.size(); i++) {
@@ -275,11 +322,16 @@ public class AndroidManifestInjector {
                             themeInjected = true;
                         }
                     } else {
-                        SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_value), i + 1));
+                        SketchwareUtil.toastError(
+                                String.format(
+                                        Helper.getResString(R.string.manifest_error_invalid_value),
+                                        i + 1));
                     }
                 }
             } else {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
             }
         }
 
@@ -288,8 +340,10 @@ public class AndroidManifestInjector {
         }
     }
 
-    private static void applyActivityAttributeInjections(XmlBuilder activityTag, String sc_id, String actName) {
-        ArrayList<HashMap<String, Object>> attributes = readAndroidManifestAttributeInjections(sc_id);
+    private static void applyActivityAttributeInjections(
+            XmlBuilder activityTag, String sc_id, String actName) {
+        ArrayList<HashMap<String, Object>> attributes =
+                readAndroidManifestAttributeInjections(sc_id);
         int javaIdx = actName.indexOf(".java");
         String className = javaIdx >= 0 ? actName.substring(0, javaIdx) : actName;
 
@@ -304,11 +358,16 @@ public class AndroidManifestInjector {
                     if (value instanceof String) {
                         activityTag.addAttributeValue((String) value);
                     } else {
-                        SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_value), i + 1));
+                        SketchwareUtil.toastError(
+                                String.format(
+                                        Helper.getResString(R.string.manifest_error_invalid_value),
+                                        i + 1));
                     }
                 }
             } else {
-                SketchwareUtil.toastError(String.format(Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                SketchwareUtil.toastError(
+                        String.format(
+                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
             }
         }
     }
