@@ -25,12 +25,57 @@ import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.codegen.ActivityCodeGenerator;
 import pro.sketchware.core.codegen.ManifestGenerator;
+import pro.sketchware.core.codegen.PermissionManager;
 import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 
 @RunWith(AndroidJUnit4.class)
 public class DisabledBlocksTest {
+    @Test
+    public void permissionCommandsOnlyApplyInEnabledStacks() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            var data = new ProjectDataStore(fixture.id);
+            String activity = ProjectFileBean.DEFAULT_JAVA_NAME;
+            var branch = new BlockBean("1", "if %b", "e", "if");
+            branch.parameters.add("true");
+            branch.subStack1 = 2;
+            branch.nextBlock = 3;
+            var add = new BlockBean("2", "add %m.Permission", " ", "addPermission");
+            add.parameters.add("RECORD_AUDIO");
+            var remove = new BlockBean("3", "remove %m.Permission", " ", "removePermission");
+            remove.parameters.add("CAMERA");
+            data.putBlocks(
+                    activity,
+                    "onCreate_initializeLogic",
+                    new ArrayList<>(List.of(branch, add, remove)));
+
+            branch.disabled = true;
+            remove.disabled = true;
+            var permissions = new PermissionManager(data, activity);
+            assertFalse(permissions.hasNewPermission());
+            String code = permissions.writePermission(true, BuildConfig.PERMISSION_CAMERA);
+            assertTrue(code.contains("Manifest.permission.CAMERA"));
+            assertFalse(code.contains("Manifest.permission.RECORD_AUDIO"));
+
+            branch.disabled = false;
+            add.disabled = true;
+            remove.disabled = false;
+            code =
+                    new PermissionManager(data, activity)
+                            .writePermission(true, BuildConfig.PERMISSION_CAMERA);
+            assertFalse(code.contains("requestPermissions"));
+
+            add.disabled = false;
+            permissions = new PermissionManager(data, activity);
+            assertTrue(permissions.hasNewPermission());
+            code = permissions.writePermission(false, BuildConfig.PERMISSION_CAMERA);
+            assertTrue(code.contains("Manifest.permission.RECORD_AUDIO"));
+            assertFalse(code.contains("Manifest.permission.CAMERA"));
+        }
+    }
+
     @Test
     public void youtubePlayerViewOrEnabledListenerAddsNetworkPermissions() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

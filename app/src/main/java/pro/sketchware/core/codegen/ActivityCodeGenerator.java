@@ -102,7 +102,7 @@ public class ActivityCodeGenerator {
         buildConfig = jqVar;
         mll = sharedMll;
         settings = sharedSettings;
-        permissionManager = new PermissionManager(eCVar.projectId, projectFileBean.getJavaName());
+        permissionManager = new PermissionManager(eCVar, projectFileBean.getJavaName());
         layoutGenerator = new LayoutGenerator(buildConfig, projectFileBean);
         isViewBindingEnabled =
                 settings.getValue(

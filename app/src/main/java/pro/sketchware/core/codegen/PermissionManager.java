@@ -2,40 +2,38 @@ package pro.sketchware.core.codegen;
 
 import android.os.Build;
 import java.util.ArrayList;
-import java.util.Map.Entry;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.StringJoiner;
 import pro.sketchware.beans.BlockBean;
+import pro.sketchware.core.block.BlockTraversal;
 import pro.sketchware.core.project.BuildConfig;
-import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 
 public class PermissionManager {
 
-    private final String javaName;
-    private final String sc_id;
+    private final ArrayList<String> addedPermissions = new ArrayList<>();
+    private final Set<String> removedPermissions = new HashSet<>();
     public boolean hasPermission = false;
 
-    public PermissionManager(String id, String javaName) {
-        this.javaName = javaName;
-        sc_id = id;
-    }
-
-    private ArrayList<String> addedPermissions() {
-        ArrayList<String> permList = new ArrayList<>();
-        for (Entry<String, ArrayList<BlockBean>> blocks :
-                ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(javaName).entrySet()) {
-            for (BlockBean block : blocks.getValue()) {
-                if (block.opCode.equals("addPermission")) {
-                    String firstParam = block.parameters.get(0);
-                    if (!firstParam.trim().isEmpty()) {
-                        if (firstParam.startsWith("Manifest")) {
-                            permList.add(firstParam);
-                        } else {
-                            permList.add("Manifest.permission." + firstParam);
-                        }
-                    }
+    public PermissionManager(ProjectDataStore project, String javaName) {
+        for (var blocks : project.getBlockMap(javaName).values()) {
+            for (BlockBean block : BlockTraversal.reachableEnabledBlocks(blocks)) {
+                switch (block.opCode) {
+                    case "addPermission" -> addPermissionName(block, addedPermissions);
+                    case "removePermission" -> addPermissionName(block, removedPermissions);
                 }
             }
         }
-        return permList;
+    }
+
+    private static void addPermissionName(BlockBean block, Collection<String> names) {
+        if (block.parameters.isEmpty() || block.parameters.get(0) == null) return;
+        String name = block.parameters.get(0).trim();
+        if (!name.isEmpty()) {
+            names.add(name.startsWith("Manifest") ? name : "Manifest.permission." + name);
+        }
     }
 
     private static String formatPermission(boolean isAppCompat, String permission) {
@@ -48,30 +46,8 @@ public class PermissionManager {
         }
     }
 
-    private void addReqPermission(ArrayList<PermissionEntry> permissions) {
-        for (String permission : addedPermissions()) {
-            permissions.add(new PermissionEntry(permission, null));
-        }
-    }
-
-    private void removePermission(ArrayList<PermissionEntry> permissions) {
-        for (Entry<String, ArrayList<BlockBean>> blocks :
-                ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(javaName).entrySet()) {
-            for (BlockBean block : blocks.getValue()) {
-                if (block.opCode.equals("removePermission")
-                        && !block.parameters.get(0).trim().isEmpty()) {
-                    String permission =
-                            block.parameters.get(0).startsWith("Manifest")
-                                    ? block.parameters.get(0)
-                                    : ("Manifest.permission." + block.parameters.get(0));
-                    permissions.removeIf(entry -> entry.permission.equals(permission));
-                }
-            }
-        }
-    }
-
     public boolean hasNewPermission() {
-        return !addedPermissions().isEmpty();
+        return !addedPermissions.isEmpty();
     }
 
     private static void addSystemPermissions(
@@ -151,96 +127,61 @@ public class PermissionManager {
 
     public String writePermission(boolean isAppCompat, int permissionFlags) {
         ArrayList<PermissionEntry> permissions = new ArrayList<>();
-        StringBuilder permissionCode = new StringBuilder();
-
-        addReqPermission(permissions);
+        for (String permission : addedPermissions) {
+            permissions.add(new PermissionEntry(permission, null));
+        }
         addSystemPermissions(permissions, permissionFlags);
+        permissions.removeIf(entry -> removedPermissions.contains(entry.permission));
 
-        if (isAppCompat) {
-            removePermission(permissions);
-
-            if (!permissions.isEmpty()) {
-                permissionCode.append("if (");
-
-                for (int i = 0; i < permissions.size(); i++) {
-                    if (i != 0) permissionCode.append("\r\n|| ");
-                    permissionCode.append(permissions.get(i).getCheckExpression(true));
-                }
-
-                permissionCode.append(") {" + ActivityCodeGenerator.EOL);
-                permissionCode.append(
-                        "ArrayList<String> _permissions = new ArrayList<>();"
-                                + ActivityCodeGenerator.EOL);
-                for (PermissionEntry permission : permissions) {
-                    permissionCode
-                            .append(permission.getRequestCode())
-                            .append(ActivityCodeGenerator.EOL);
-                }
-                permissionCode.append(
-                        "ActivityCompat.requestPermissions(this, _permissions.toArray(new String[0]), "
-                                + GeneratedPermissionRequestCodes.INITIALIZE_LOGIC
-                                + ");"
-                                + ActivityCodeGenerator.EOL
-                                + "} else {"
-                                + ActivityCodeGenerator.EOL
-                                + "initializeLogic();"
-                                + ActivityCodeGenerator.EOL
-                                + "}"
-                                + ActivityCodeGenerator.EOL);
-            }
-
-        } else {
-            removePermission(permissions);
-
-            if (!permissions.isEmpty()) {
-                permissionCode.append(
-                        "if (Build.VERSION.SDK_INT >= "
-                                + Build.VERSION_CODES.M
-                                + ") {"
-                                + ActivityCodeGenerator.EOL
-                                + "if (");
-
-                for (int i = 0; i < permissions.size(); i++) {
-                    if (i != 0) permissionCode.append(ActivityCodeGenerator.EOL + "||");
-                    permissionCode.append(permissions.get(i).getCheckExpression(false));
-                }
-
-                permissionCode.append(") {" + ActivityCodeGenerator.EOL);
-                permissionCode.append(
-                        "ArrayList<String> _permissions = new ArrayList<>();"
-                                + ActivityCodeGenerator.EOL);
-                for (PermissionEntry permission : permissions) {
-                    permissionCode
-                            .append(permission.getRequestCode())
-                            .append(ActivityCodeGenerator.EOL);
-                }
-                permissionCode.append(
-                        "requestPermissions(_permissions.toArray(new String[0]), "
-                                + GeneratedPermissionRequestCodes.INITIALIZE_LOGIC
-                                + ");"
-                                + ActivityCodeGenerator.EOL
-                                + "} else {"
-                                + ActivityCodeGenerator.EOL
-                                + "initializeLogic();"
-                                + ActivityCodeGenerator.EOL
-                                + "}"
-                                + ActivityCodeGenerator.EOL
-                                + "} else {"
-                                + ActivityCodeGenerator.EOL
-                                + "initializeLogic();"
-                                + ActivityCodeGenerator.EOL
-                                + "}"
-                                + ActivityCodeGenerator.EOL);
-            }
-        }
-
+        String lineEnd = ActivityCodeGenerator.EOL;
         hasPermission = !permissions.isEmpty();
+        if (!hasPermission) return "initializeLogic();" + lineEnd;
 
-        if (permissionCode.toString().trim().isEmpty()) {
-            return "initializeLogic();" + ActivityCodeGenerator.EOL;
-        } else {
-            return ActivityCodeGenerator.EOL + permissionCode;
+        StringBuilder code = new StringBuilder(lineEnd);
+        if (!isAppCompat) {
+            code.append("if (Build.VERSION.SDK_INT >= ")
+                    .append(Build.VERSION_CODES.M)
+                    .append(") {")
+                    .append(lineEnd);
         }
+
+        StringJoiner checks = new StringJoiner(lineEnd + (isAppCompat ? "|| " : "||"));
+        for (PermissionEntry permission : permissions) {
+            checks.add(permission.getCheckExpression(isAppCompat));
+        }
+        code.append("if (")
+                .append(checks)
+                .append(") {")
+                .append(lineEnd)
+                .append("ArrayList<String> _permissions = new ArrayList<>();")
+                .append(lineEnd);
+        for (PermissionEntry permission : permissions) {
+            code.append(permission.getRequestCode()).append(lineEnd);
+        }
+
+        code.append(
+                        isAppCompat
+                                ? "ActivityCompat.requestPermissions(this, "
+                                : "requestPermissions(")
+                .append("_permissions.toArray(new String[0]), ")
+                .append(GeneratedPermissionRequestCodes.INITIALIZE_LOGIC)
+                .append(");")
+                .append(lineEnd)
+                .append("} else {")
+                .append(lineEnd)
+                .append("initializeLogic();")
+                .append(lineEnd)
+                .append("}")
+                .append(lineEnd);
+        if (!isAppCompat) {
+            code.append("} else {")
+                    .append(lineEnd)
+                    .append("initializeLogic();")
+                    .append(lineEnd)
+                    .append("}")
+                    .append(lineEnd);
+        }
+        return code.toString();
     }
 
     private static class PermissionEntry {
