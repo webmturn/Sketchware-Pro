@@ -1,5 +1,7 @@
 package pro.sketchware.core.project;
 
+import static pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_TARGET_SDK_VERSION;
+
 import android.app.Application;
 import android.content.pm.ApplicationInfo;
 import android.util.Log;
@@ -124,6 +126,17 @@ public class ProjectSettings {
     public String getValue(String key, String defaultValue) {
         String value = settings.get(key);
         return value == null || value.isEmpty() ? defaultValue : value;
+    }
+
+    public int getTargetSdkVersion() {
+        try {
+            return Integer.parseInt(
+                    getValue(
+                            SETTING_TARGET_SDK_VERSION,
+                            String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
+        } catch (NumberFormatException ignored) {
+            return VAR_DEFAULT_TARGET_SDK_VERSION;
+        }
     }
 
     /** Resolves the Application class using Android's relative and fully qualified name rules. */

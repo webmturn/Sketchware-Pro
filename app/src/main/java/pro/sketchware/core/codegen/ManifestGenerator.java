@@ -1,7 +1,6 @@
 package pro.sketchware.core.codegen;
 
 import static android.text.TextUtils.isEmpty;
-import static pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_TARGET_SDK_VERSION;
 
 import android.Manifest;
 import android.app.Service;
@@ -487,17 +486,7 @@ public class ManifestGenerator {
      */
     public void setProjectFilePaths(ProjectFilePaths projectFilePaths) {
         settings = new ProjectSettings(projectFilePaths.sc_id);
-        int targetSdkVersion;
-        try {
-            targetSdkVersion =
-                    Integer.parseInt(
-                            settings.getValue(
-                                    ProjectSettings.SETTING_TARGET_SDK_VERSION,
-                                    String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
-        } catch (NumberFormatException ignored) {
-            targetSdkVersion = VAR_DEFAULT_TARGET_SDK_VERSION;
-        }
-        targetsSdkVersion31OrHigher = targetSdkVersion >= Build.VERSION_CODES.S;
+        targetsSdkVersion31OrHigher = settings.getTargetSdkVersion() >= Build.VERSION_CODES.S;
         packageName = projectFilePaths.packageName;
     }
 
@@ -507,16 +496,7 @@ public class ManifestGenerator {
      * @return The AndroidManifest as {@link String}
      */
     public String generateManifest() {
-        int targetSdkVersion;
-        try {
-            targetSdkVersion =
-                    Integer.parseInt(
-                            settings.getValue(
-                                    ProjectSettings.SETTING_TARGET_SDK_VERSION,
-                                    String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
-        } catch (NumberFormatException ignored) {
-            targetSdkVersion = VAR_DEFAULT_TARGET_SDK_VERSION;
-        }
+        int targetSdkVersion = settings.getTargetSdkVersion();
         boolean addRequestLegacyExternalStorage = targetSdkVersion == Build.VERSION_CODES.Q;
 
         manifestXml.addAttribute("", "package", buildConfig.packageName);
@@ -666,17 +646,24 @@ public class ManifestGenerator {
                 activityTag.addAttribute(
                         "android", "name", "." + javaName.substring(0, javaName.indexOf(".java")));
 
-                if (!AndroidManifestInjector.injectActivityAttributes(
-                        activityTag, buildConfig.sc_id, projectFileBean.getJavaName())) {
-                    activityTag.addAttribute(
-                            "android",
-                            "configChanges",
-                            "orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout");
-                    activityTag.addAttribute("android", "hardwareAccelerated", "true");
-                    activityTag.addAttribute("android", "supportsPictureInPicture", "true");
+                var overrides =
+                        AndroidManifestInjector.injectActivityAttributes(
+                                activityTag, buildConfig.sc_id, javaName);
+                if (!overrides.activitySpecific()) {
+                    if (!overrides.contains("configChanges")) {
+                        activityTag.addAttribute(
+                                "android",
+                                "configChanges",
+                                "orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout");
+                    }
+                    if (!overrides.contains("hardwareAccelerated")) {
+                        activityTag.addAttribute("android", "hardwareAccelerated", "true");
+                    }
+                    if (!overrides.contains("supportsPictureInPicture")) {
+                        activityTag.addAttribute("android", "supportsPictureInPicture", "true");
+                    }
                 }
-                if (!AndroidManifestInjector.isActivityThemeUsed(
-                        buildConfig.sc_id, projectFileBean.getJavaName())) {
+                if (!overrides.contains("theme")) {
                     if (buildConfig.isAppCompatEnabled) {
                         if (projectFileBean.hasActivityOption(
                                 ProjectFileBean.OPTION_ACTIVITY_FULLSCREEN)) {
@@ -696,8 +683,7 @@ public class ManifestGenerator {
                         activityTag.addAttribute("android", "theme", "@style/NoActionBar");
                     }
                 }
-                if (!AndroidManifestInjector.isActivityOrientationUsed(
-                        buildConfig.sc_id, projectFileBean.getJavaName())) {
+                if (!overrides.contains("screenOrientation")) {
                     int orientation = projectFileBean.orientation;
                     if (orientation == ProjectFileBean.ORIENTATION_PORTRAIT) {
                         activityTag.addAttribute("android", "screenOrientation", "portrait");
@@ -705,11 +691,16 @@ public class ManifestGenerator {
                         activityTag.addAttribute("android", "screenOrientation", "landscape");
                     }
                 }
-                if (!AndroidManifestInjector.isActivityKeyboardUsed(
-                        buildConfig.sc_id, projectFileBean.getJavaName())) {
+                if (!overrides.contains("windowSoftInputMode")) {
                     String keyboardSetting =
                             ActivityConfigConstants.getKeyboardSettingName(
                                     projectFileBean.keyboardSetting);
+                    if (targetSdkVersion >= 35) {
+                        keyboardSetting =
+                                keyboardSetting.isEmpty()
+                                        ? "adjustResize"
+                                        : keyboardSetting + "|adjustResize";
+                    }
                     if (!keyboardSetting.isEmpty()) {
                         activityTag.addAttribute("android", "windowSoftInputMode", keyboardSetting);
                     }
@@ -723,9 +714,7 @@ public class ManifestGenerator {
                     XmlBuilder categoryTag = new XmlBuilder("category");
                     categoryTag.addAttribute("android", "name", Intent.CATEGORY_LAUNCHER);
                     intentFilterTag.addChildNode(categoryTag);
-                    if (targetsSdkVersion31OrHigher
-                            && !AndroidManifestInjector.isActivityExportedUsed(
-                                    buildConfig.sc_id, javaName)) {
+                    if (targetsSdkVersion31OrHigher && !overrides.contains("exported")) {
                         activityTag.addAttribute("android", "exported", "true");
                     }
                     activityTag.addChildNode(intentFilterTag);

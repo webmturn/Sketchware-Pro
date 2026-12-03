@@ -109,82 +109,45 @@ public class AndroidManifestInjector {
         applyApplicationAttributeInjections(applicationTag, sc_id);
     }
 
-    public static boolean injectActivityAttributes(
+    static ActivityOverrides injectActivityAttributes(
             XmlBuilder activityTag, String sc_id, String actName) {
         ArrayList<HashMap<String, Object>> attributes =
                 readAndroidManifestAttributeInjections(sc_id);
         int javaIdx = actName.indexOf(".java");
         String className = javaIdx >= 0 ? actName.substring(0, javaIdx) : actName;
+        boolean hasActivityOverride = false;
+        StringBuilder applied = new StringBuilder();
 
         for (int i = 0; i < attributes.size(); i++) {
             HashMap<String, Object> attribute = attributes.get(i);
             Object name = attribute.get("name");
-
-            if (name instanceof String) {
-                if (className.equals(name)) {
-                    applyActivityAttributeInjections(activityTag, sc_id, actName);
-                    return true;
-                }
-            } else {
+            if (!(name instanceof String)) {
                 SketchwareUtil.toastError(
                         String.format(
                                 Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                continue;
             }
-        }
+            boolean matchesActivity = className.equals(name);
+            if (!matchesActivity && !"_apply_for_all_activities".equals(name)) continue;
 
-        return false;
-    }
-
-    public static boolean isActivityThemeUsed(String projectId, String actName) {
-        return isActivityAttributeUsed("android:theme", projectId, actName);
-    }
-
-    public static boolean isActivityOrientationUsed(String projectId, String actName) {
-        return isActivityAttributeUsed("android:screenOrientation", projectId, actName);
-    }
-
-    public static boolean isActivityKeyboardUsed(String projectId, String actName) {
-        return isActivityAttributeUsed("android:windowSoftInputMode", projectId, actName);
-    }
-
-    public static boolean isActivityExportedUsed(String sc_id, String activityName) {
-        return isActivityAttributeUsed("android:exported", sc_id, activityName);
-    }
-
-    public static boolean isActivityAttributeUsed(
-            String attribute, String sc_id, String activityName) {
-        ArrayList<HashMap<String, Object>> attributes =
-                readAndroidManifestAttributeInjections(sc_id);
-        int javaIdx = activityName.indexOf(".java");
-        String className = javaIdx >= 0 ? activityName.substring(0, javaIdx) : activityName;
-
-        for (int i = 0; i < attributes.size(); i++) {
-            HashMap<String, Object> attributeMap = attributes.get(i);
-            Object name = attributeMap.get("name");
-
-            if (name instanceof String) {
-                if (className.equals(name) || "_apply_for_all_activities".equals(name)) {
-                    Object value = attributeMap.get("value");
-
-                    if (value instanceof String) {
-                        if (((String) value).contains(attribute)) {
-                            return true;
-                        }
-                    } else {
-                        SketchwareUtil.toastError(
-                                String.format(
-                                        Helper.getResString(R.string.manifest_error_invalid_value),
-                                        i + 1));
-                    }
-                }
+            hasActivityOverride |= matchesActivity;
+            if (attribute.get("value") instanceof String value) {
+                activityTag.addAttributeValue(value);
+                applied.append(value).append('\n');
             } else {
                 SketchwareUtil.toastError(
                         String.format(
-                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
+                                Helper.getResString(R.string.manifest_error_invalid_value), i + 1));
             }
         }
 
-        return false;
+        return new ActivityOverrides(hasActivityOverride, applied.toString());
+    }
+
+    record ActivityOverrides(boolean activitySpecific, String attributes) {
+        boolean contains(String name) {
+            return attributes.contains("android:" + name);
+        }
     }
 
     public static String getLauncherActivity(String projectId) {
@@ -337,38 +300,6 @@ public class AndroidManifestInjector {
 
         if (!themeInjected) {
             applicationTag.addAttributeValue("android:theme=\"@style/AppTheme\"");
-        }
-    }
-
-    private static void applyActivityAttributeInjections(
-            XmlBuilder activityTag, String sc_id, String actName) {
-        ArrayList<HashMap<String, Object>> attributes =
-                readAndroidManifestAttributeInjections(sc_id);
-        int javaIdx = actName.indexOf(".java");
-        String className = javaIdx >= 0 ? actName.substring(0, javaIdx) : actName;
-
-        for (int i = 0; i < attributes.size(); i++) {
-            HashMap<String, Object> attribute = attributes.get(i);
-            Object name = attribute.get("name");
-
-            if (name instanceof String) {
-                if (className.equals(name) || "_apply_for_all_activities".equals(name)) {
-                    Object value = attribute.get("value");
-
-                    if (value instanceof String) {
-                        activityTag.addAttributeValue((String) value);
-                    } else {
-                        SketchwareUtil.toastError(
-                                String.format(
-                                        Helper.getResString(R.string.manifest_error_invalid_value),
-                                        i + 1));
-                    }
-                }
-            } else {
-                SketchwareUtil.toastError(
-                        String.format(
-                                Helper.getResString(R.string.manifest_error_invalid_name), i + 1));
-            }
         }
     }
 }

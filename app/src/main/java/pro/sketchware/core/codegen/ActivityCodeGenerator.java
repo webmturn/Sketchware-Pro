@@ -439,6 +439,9 @@ public class ActivityCodeGenerator {
                         .append(");")
                         .append(EOL);
             }
+            if (settings.getTargetSdkVersion() >= 35) {
+                appendWindowInsets(sb);
+            }
             sb.append("initialize(_savedInstanceState);");
         }
         sb.append(EOL);
@@ -745,9 +748,48 @@ public class ActivityCodeGenerator {
         return CommandBlock.processCommandBlocks(ComponentCodeGenerator.formatCode(code, false));
     }
 
+    private static void appendWindowInsets(StringBuilder code) {
+        // Pad the window content so DrawerLayout and its content share the same safe area.
+        code.append(
+                """
+                if (Build.VERSION.SDK_INT >= 35 && !getWindow().isFloating()) {
+                    boolean _canOptOut = Build.VERSION.SDK_INT < 36
+                            || getApplicationInfo().targetSdkVersion < 36;
+                    int _optOutAttr = _canOptOut ? getResources().getIdentifier(
+                            "windowOptOutEdgeToEdgeEnforcement", "attr", "android") : 0;
+                    android.util.TypedValue _optOut = new android.util.TypedValue();
+                    if (_optOutAttr == 0 || !getTheme().resolveAttribute(_optOutAttr, _optOut, true)
+                            || _optOut.data == 0) {
+                        View _content = findViewById(android.R.id.content);
+                        android.graphics.Rect _contentPadding = new android.graphics.Rect(
+                                _content.getPaddingLeft(), _content.getPaddingTop(),
+                                _content.getPaddingRight(), _content.getPaddingBottom());
+                        _content.setOnApplyWindowInsetsListener((_view, _insets) -> {
+                            int _types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+                            int _adjust = getWindow().getAttributes().softInputMode
+                                    & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST;
+                            if (_adjust == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) {
+                                _types |= WindowInsets.Type.ime();
+                            }
+                            android.graphics.Insets _safeArea = _insets.getInsets(_types);
+                            _view.setPadding(_contentPadding.left + _safeArea.left,
+                                    _contentPadding.top + _safeArea.top,
+                                    _contentPadding.right + _safeArea.right,
+                                    _contentPadding.bottom + _safeArea.bottom);
+                            // Child views receive only the insets the content hasn't applied.
+                            return new WindowInsets.Builder(_insets)
+                                    .setInsets(_types, android.graphics.Insets.NONE).build();
+                        });
+                        _content.requestApplyInsets();
+                    }
+                }
+                """
+                        .replace("\n", EOL));
+    }
+
     /**
-     * Phase 2 of parallel code generation: applies command blocks only. NOT thread-safe — must be
-     * called serially due to CommandBlock shared file I/O.
+     * Phase 2 of parallel code generation: applies command blocks only. Must run serially because
+     * command blocks share files.
      */
     public static String applyCommands(String formattedCode) {
         return CommandBlock.processCommandBlocks(formattedCode);
