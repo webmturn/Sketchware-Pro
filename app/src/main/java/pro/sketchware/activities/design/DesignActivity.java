@@ -1316,15 +1316,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         launchActivity(ResourcesEditorActivity.class, openResourcesManager);
     }
 
-    /** Opens {@link ManageStringFogFragment}. */
-    void toStringFogManager() {
-        var fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.findFragmentByTag("stringFogFragment") == null) {
-            var bottomSheet = new ManageStringFogFragment();
-            bottomSheet.show(fragmentManager, "stringFogFragment");
-        }
-    }
-
     /** Opens {@link ManageFontActivity}. */
     void toFontManager() {
         launchActivity(ManageFontActivity.class, null);

@@ -1078,10 +1078,8 @@
     <string name="design_drawer_menu_injection_subtitle">修改 AppCompat 布局属性</string>
     <string name="design_drawer_menu_nativelibs">原生库</string>
     <string name="design_drawer_menu_nativelibs_subtitle">管理原生库</string>
-    <string name="design_drawer_menu_proguard">ProGuard</string>
-    <string name="design_drawer_menu_proguard_subtitle">管理 ProGuard 规则</string>
-    <string name="design_drawer_menu_stringfog">StringFog</string>
-    <string name="design_drawer_menu_stringfog_subtitle">管理 StringFog 加密</string>
+    <string name="design_drawer_menu_proguard">代码缩减</string>
+    <string name="design_drawer_menu_proguard_subtitle">R8、ProGuard 和 StringFog</string>
     <string name="design_drawer_menu_subtitle_editor_code">编辑代码</string>
     <string name="design_drawer_menu_subtitle_logcat_reader">读取应用日志</string>
     <string name="design_drawer_menu_title">菜单</string>
@@ -2237,11 +2235,7 @@
     <string name="overwrite_apk_format">名为 %s 的 APK 已存在于 /sketchware/signed_apk/。是否覆盖？</string>
 
     <!-- ========== StringFog ========== -->
-    <string name="stringfog_activated">已激活</string>
-    <string name="stringfog_desc">启用 StringFog 将在编译时加密字符串，使你的应用更难被逆向工程。</string>
-    <string name="stringfog_disabled">StringFog 已禁用</string>
-    <string name="stringfog_enabled">StringFog 已启用</string>
-    <string name="stringfog_title">StringFog 管理器</string>
+    <string name="stringfog_desc">构建时加密字符串。</string>
 
     <!-- ========== 系统设置 ========== -->
     <string name="system_settings_description_automatically_save">退出项目时自动保存</string>

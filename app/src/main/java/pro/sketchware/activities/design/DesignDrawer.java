@@ -63,8 +63,6 @@ public class DesignDrawer extends LinearLayout {
                     designActivity.toCustomBlocksViewer();
                 } else if (id == R.id.item_code_shrinking_manager) {
                     designActivity.toProguardManager();
-                } else if (id == R.id.item_stringfog_manager) {
-                    designActivity.toStringFogManager();
                 } else if (id == R.id.item_show_src) {
                     designActivity.toSourceCodeViewer();
                 } else if (id == R.id.item_xml_command_manager) {
@@ -200,12 +198,6 @@ public class DesignDrawer extends LinearLayout {
                 R.drawable.ic_mtrl_shield_lock,
                 R.string.design_drawer_menu_proguard,
                 R.string.design_drawer_menu_proguard_subtitle,
-                content);
-        addDrawerItem(
-                R.id.item_stringfog_manager,
-                R.drawable.ic_mtrl_regular_expression,
-                R.string.design_drawer_menu_stringfog,
-                R.string.design_drawer_menu_stringfog_subtitle,
                 content);
         addDrawerItem(
                 R.id.item_show_src,

@@ -1927,10 +1927,8 @@ ex)\"*/*\", \"image/*\", \"audio/*\", \"text/*\""</string>
     <string name="design_drawer_menu_injection_subtitle">Modify AppCompat layout attributes</string>
     <string name="design_drawer_menu_nativelibs">Native Library Manager</string>
     <string name="design_drawer_menu_nativelibs_subtitle">Add native libraries (.so)</string>
-    <string name="design_drawer_menu_proguard">Code Shrinking Manager</string>
-    <string name="design_drawer_menu_proguard_subtitle">Minimize/obfuscate your app with R8/ProGuard</string>
-    <string name="design_drawer_menu_stringfog">StringFog Manager</string>
-    <string name="design_drawer_menu_stringfog_subtitle">Encrypt strings in your app at compilation time</string>
+    <string name="design_drawer_menu_proguard">Code shrinking</string>
+    <string name="design_drawer_menu_proguard_subtitle">R8, ProGuard and StringFog</string>
     <string name="design_drawer_menu_subtitle_editor_code">Edit any Java and XML file</string>
     <string name="design_drawer_menu_subtitle_logcat_reader">Read logs from enabled projects</string>
     <string name="design_drawer_menu_title">Configuration</string>
@@ -3070,11 +3068,8 @@ Do you want to continue?"</string>
     <string name="signing_apk_progress">Signing APK…</string>
     <string name="signing_error_occurred">An error occurred. Check the log for more details.</string>
     <string name="signing_failed_format">Signing failed: %s</string>
-    <string name="stringfog_activated">Activated</string>
-    <string name="stringfog_desc">Activating StringFog will encrypt the strings in compilation time, which will make your app more difficult to reverse-engineer.</string>
-    <string name="stringfog_disabled">StringFog is disabled</string>
-    <string name="stringfog_enabled">StringFog is enabled</string>
-    <string name="stringfog_title">StringFog Manager</string>
+    <string name="stringfog_name" translatable="false">StringFog</string>
+    <string name="stringfog_desc">Encrypt strings during builds.</string>
     <string name="system_settings_description_automatically_save">Automatically save when you exit from project</string>
     <string name="system_settings_description_setting_vibration">Vibrate when widget or block is long-pressed</string>
     <string name="system_settings_title_automatically_save">Automatically save</string>

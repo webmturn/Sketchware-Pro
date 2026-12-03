@@ -39,12 +39,23 @@ import pro.sketchware.activities.editor.manage.ManageCollectionActivity;
 @SdkSuppress(minSdkVersion = 29)
 public class DesignDrawerViewportTest {
     private static final int[] ITEMS = {
-        R.id.item_library_manager, R.id.item_view_manager, R.id.item_image_manager,
-        R.id.item_sound_manager, R.id.item_font_manager, R.id.item_java_manager,
-        R.id.item_resource_manager, R.id.item_resource_editor, R.id.item_assets_manager,
-        R.id.item_permission_manager, R.id.item_appcompat_manager, R.id.item_manifest_manager,
-        R.id.item_used_custom_blocks, R.id.item_code_shrinking_manager, R.id.item_stringfog_manager,
-        R.id.item_show_src, R.id.item_xml_command_manager, R.id.item_logcat_reader,
+        R.id.item_library_manager,
+        R.id.item_view_manager,
+        R.id.item_image_manager,
+        R.id.item_sound_manager,
+        R.id.item_font_manager,
+        R.id.item_java_manager,
+        R.id.item_resource_manager,
+        R.id.item_resource_editor,
+        R.id.item_assets_manager,
+        R.id.item_permission_manager,
+        R.id.item_appcompat_manager,
+        R.id.item_manifest_manager,
+        R.id.item_used_custom_blocks,
+        R.id.item_code_shrinking_manager,
+        R.id.item_show_src,
+        R.id.item_xml_command_manager,
+        R.id.item_logcat_reader,
         R.id.item_collection_manager
     };
 
