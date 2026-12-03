@@ -96,7 +96,8 @@ public class GradleFileGenerator {
 
         List<BuiltInLibraries.BuiltInLibrary> excludedLibraries =
                 ExcludeBuiltInLibrariesConfig.getExcludedLibraries(metadata.sc_id);
-        Set<String> mavenDependencies = GradleLocalLibraries.mavenDependencies(metadata.sc_id);
+        var localLibraries = GradleLocalLibraries.exportDependencies(metadata.sc_id);
+        Set<String> mavenDependencies = localLibraries.mavenCoordinates();
         boolean bundlesYouTubePlayer =
                 GradleLocalLibraries.bundlesYouTubePlayer(metadata, excludedLibraries);
 
@@ -123,6 +124,9 @@ public class GradleFileGenerator {
                 BuiltInLibraries.ANDROIDX_CORE,
                 "androidx.core",
                 "core");
+        if (localLibraries.suppliesListenableFuture()) {
+            excludes.append("exclude group: 'com.google.guava', module: 'listenablefuture'\r\n");
+        }
         if (excludes.length() > 0) {
             content.append("configurations.configureEach {\r\n")
                     .append(excludes)

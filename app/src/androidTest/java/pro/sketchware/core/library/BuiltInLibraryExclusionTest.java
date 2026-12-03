@@ -16,6 +16,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.After;
@@ -249,6 +250,37 @@ public class BuiltInLibraryExclusionTest {
             Files.delete(output);
             Files.deleteIfExists(jar);
             Files.deleteIfExists(namespace);
+            Files.delete(library);
+        }
+    }
+
+    @Test
+    public void onlyBundledListenableFutureTriggersTheGradleExclusion() throws Exception {
+        String name = "gradle-test-" + UUID.randomUUID();
+        Path library = SketchwarePaths.getLocalLibsFallbackDir().toPath().resolve(name);
+        Path jars = library.resolve("libs");
+        Path jar = jars.resolve("futures.jar");
+        Path catalog = Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId));
+        String exclusion = "exclude group: 'com.google.guava', module: 'listenablefuture'";
+        Files.createDirectories(jars);
+        try {
+            Files.write(
+                    catalog, ("[{\"name\":\"" + name + "\"}]").getBytes(StandardCharsets.UTF_8));
+            assertFalse(gradleWithAppCompat().contains(exclusion));
+            try (var zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+                zip.putNextEntry(
+                        new ZipEntry("com/google/common/util/concurrent/ListenableFuture.class"));
+                zip.closeEntry();
+            }
+            assertTrue(gradleWithAppCompat().contains(exclusion));
+            Files.write(
+                    catalog,
+                    ("[{\"name\":\"" + name + "\",\"dependency\":\"test.export:futures:1.0\"}]")
+                            .getBytes(StandardCharsets.UTF_8));
+            assertFalse(gradleWithAppCompat().contains(exclusion));
+        } finally {
+            Files.deleteIfExists(jar);
+            Files.delete(jars);
             Files.delete(library);
         }
     }

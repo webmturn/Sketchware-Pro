@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import pro.sketchware.core.library.BuiltInLibraries;
@@ -22,8 +23,11 @@ import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.LogUtil;
 
 public final class GradleLocalLibraries {
+    private static final String LISTENABLE_FUTURE_CLASS =
+            "com/google/common/util/concurrent/ListenableFuture.class";
     private static final List<String> AAR_ENTRIES =
             List.of(
                     "AndroidManifest.xml",
@@ -41,14 +45,17 @@ public final class GradleLocalLibraries {
 
     private GradleLocalLibraries() {}
 
-    static Set<String> mavenDependencies(String projectId) {
+    static ExportDependencies exportDependencies(String projectId) {
         Set<String> coordinates = new LinkedHashSet<>();
+        boolean suppliesListenableFuture = false;
         for (Library library : readLibraries(projectId)) {
             if (library.coordinate() != null) {
                 coordinates.add(library.coordinate());
+            } else if (!suppliesListenableFuture && library.directory() != null) {
+                suppliesListenableFuture = containsListenableFuture(library.directory().toPath());
             }
         }
-        return coordinates;
+        return new ExportDependencies(coordinates, suppliesListenableFuture);
     }
 
     static boolean bundlesYouTubePlayer(
@@ -93,6 +100,30 @@ public final class GradleLocalLibraries {
             Files.move(pending, output.resolve(libraryName + ".aar"));
         } finally {
             Files.deleteIfExists(pending);
+        }
+    }
+
+    private static boolean containsListenableFuture(Path directory) {
+        if (jarContainsListenableFuture(directory.resolve("classes.jar"))) return true;
+        Path libs = directory.resolve("libs");
+        if (!Files.isDirectory(libs, LinkOption.NOFOLLOW_LINKS)) return false;
+        try (var jars = Files.newDirectoryStream(libs, "*.jar")) {
+            for (Path jar : jars) {
+                if (jarContainsListenableFuture(jar)) return true;
+            }
+        } catch (IOException e) {
+            LogUtil.w("GradleLocalLibraries", "Could not list embedded JARs in " + libs, e);
+        }
+        return false;
+    }
+
+    private static boolean jarContainsListenableFuture(Path path) {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return false;
+        try (var jar = new ZipFile(path.toFile())) {
+            return jar.getEntry(LISTENABLE_FUTURE_CLASS) != null;
+        } catch (IOException e) {
+            LogUtil.w("GradleLocalLibraries", "Could not inspect " + path, e);
+            return false;
         }
     }
 
@@ -236,6 +267,8 @@ public final class GradleLocalLibraries {
         Files.copy(file, zip);
         zip.closeEntry();
     }
+
+    record ExportDependencies(Set<String> mavenCoordinates, boolean suppliesListenableFuture) {}
 
     private record Library(String name, File directory, String coordinate) {}
 }
