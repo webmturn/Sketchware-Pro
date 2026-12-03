@@ -124,9 +124,6 @@ public class GradleFileGenerator {
                 BuiltInLibraries.ANDROIDX_CORE,
                 "androidx.core",
                 "core");
-        if (localLibraries.suppliesListenableFuture()) {
-            excludes.append("exclude group: 'com.google.guava', module: 'listenablefuture'\r\n");
-        }
         if (excludes.length() > 0) {
             content.append("configurations.configureEach {\r\n")
                     .append(excludes)
@@ -135,6 +132,19 @@ public class GradleFileGenerator {
 
         content.append("dependencies {\r\n")
                 .append("implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])\r\n");
+        if (localLibraries.suppliesListenableFuture()) {
+            // The exported AARs leave the shared interface to this module or full Guava.
+            content.append(
+                    """
+                    modules {
+                        module('com.google.guava:listenablefuture') {
+                            replacedBy('com.google.guava:guava')
+                        }
+                    }
+                    implementation 'com.google.guava:listenablefuture:1.0'
+                    """
+                            .replace("\n", "\r\n"));
+        }
         if ((metadata.isAppCompatEnabled || bundlesYouTubePlayer)
                 && isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)) {
             content.append(

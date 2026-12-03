@@ -4,6 +4,8 @@ import android.content.res.AssetManager;
 import com.google.gson.Gson;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -85,11 +87,7 @@ public final class GradleLocalLibraries {
                 for (ZipEntry entry; (entry = source.getNextEntry()) != null; ) {
                     if (entry.isDirectory() || !entry.getName().startsWith(prefix)) continue;
                     String name = entry.getName().substring(prefix.length());
-                    target.putNextEntry(new ZipEntry(name));
-                    for (int count; (count = source.read(buffer)) != -1; ) {
-                        target.write(buffer, 0, count);
-                    }
-                    target.closeEntry();
+                    copyZipEntry(source, target, name, buffer);
                     missingEntries.remove(name);
                 }
             }
@@ -118,12 +116,21 @@ public final class GradleLocalLibraries {
     }
 
     private static boolean jarContainsListenableFuture(Path path) {
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return false;
-        try (var jar = new ZipFile(path.toFile())) {
-            return jar.getEntry(LISTENABLE_FUTURE_CLASS) != null;
+        try (var jar = openLibraryJar(path)) {
+            return jar != null && jar.getEntry(LISTENABLE_FUTURE_CLASS) != null;
+        } catch (IOException e) {
+            LogUtil.w("GradleLocalLibraries", "Could not close " + path, e);
+            return false;
+        }
+    }
+
+    private static ZipFile openLibraryJar(Path path) {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
+        try {
+            return new ZipFile(path.toFile());
         } catch (IOException e) {
             LogUtil.w("GradleLocalLibraries", "Could not inspect " + path, e);
-            return false;
+            return null;
         }
     }
 
@@ -264,8 +271,59 @@ public final class GradleLocalLibraries {
     private static void zipFile(ZipOutputStream zip, Path root, Path file) throws IOException {
         String name = root.relativize(file).toString().replace(File.separatorChar, '/');
         zip.putNextEntry(new ZipEntry(name));
-        Files.copy(file, zip);
+        try (var jar = isAarCodeJar(name) ? openLibraryJar(file) : null) {
+            if (jar != null && jar.getEntry(LISTENABLE_FUTURE_CLASS) != null) {
+                writeJarWithoutListenableFuture(jar, zip);
+            } else {
+                Files.copy(file, zip);
+            }
+        }
         zip.closeEntry();
+    }
+
+    private static boolean isAarCodeJar(String name) {
+        return name.equals("classes.jar")
+                || (name.startsWith("libs/")
+                        && name.endsWith(".jar")
+                        && name.indexOf('/') == name.lastIndexOf('/'));
+    }
+
+    private static void writeJarWithoutListenableFuture(ZipFile jar, ZipOutputStream aar)
+            throws IOException {
+        // Closing the inner ZIP finishes the JAR while the outer AAR stays open.
+        var aarEntry =
+                new OutputStream() {
+                    @Override
+                    public void write(int value) throws IOException {
+                        aar.write(value);
+                    }
+
+                    @Override
+                    public void write(byte[] bytes, int offset, int length) throws IOException {
+                        aar.write(bytes, offset, length);
+                    }
+                };
+        try (var output = new ZipOutputStream(aarEntry)) {
+            byte[] buffer = new byte[8192];
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.getName().equals(LISTENABLE_FUTURE_CLASS)) continue;
+                try (var stream = jar.getInputStream(entry)) {
+                    copyZipEntry(stream, output, entry.getName(), buffer);
+                }
+            }
+        }
+    }
+
+    private static void copyZipEntry(
+            InputStream source, ZipOutputStream target, String name, byte[] buffer)
+            throws IOException {
+        target.putNextEntry(new ZipEntry(name));
+        for (int count; (count = source.read(buffer)) != -1; ) {
+            target.write(buffer, 0, count);
+        }
+        target.closeEntry();
     }
 
     record ExportDependencies(Set<String> mavenCoordinates, boolean suppliesListenableFuture) {}

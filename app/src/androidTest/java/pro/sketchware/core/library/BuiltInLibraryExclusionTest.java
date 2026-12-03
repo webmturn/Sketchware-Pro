@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.After;
 import org.junit.Before;
@@ -255,30 +256,56 @@ public class BuiltInLibraryExclusionTest {
     }
 
     @Test
-    public void onlyBundledListenableFutureTriggersTheGradleExclusion() throws Exception {
+    public void gradleExportMovesTheBundledFutureInterfaceToMaven() throws Exception {
         String name = "gradle-test-" + UUID.randomUUID();
         Path library = SketchwarePaths.getLocalLibsFallbackDir().toPath().resolve(name);
         Path jars = library.resolve("libs");
         Path jar = jars.resolve("futures.jar");
+        Path classes = library.resolve("classes.jar");
         Path catalog = Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId));
-        String exclusion = "exclude group: 'com.google.guava', module: 'listenablefuture'";
+        Path output = projectDirectory.toPath().resolve("export-libs");
+        Path aar = output.resolve("local-library-1.aar");
+        String future = "com/google/common/util/concurrent/ListenableFuture.class";
+        String provider = "implementation 'com.google.guava:listenablefuture:1.0'";
         Files.createDirectories(jars);
         try {
             Files.write(
                     catalog, ("[{\"name\":\"" + name + "\"}]").getBytes(StandardCharsets.UTF_8));
-            assertFalse(gradleWithAppCompat().contains(exclusion));
+            assertFalse(gradleWithAppCompat().contains(provider));
             try (var zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-                zip.putNextEntry(
-                        new ZipEntry("com/google/common/util/concurrent/ListenableFuture.class"));
+                zip.putNextEntry(new ZipEntry(future));
+                zip.closeEntry();
+                zip.putNextEntry(new ZipEntry("example/Task.class"));
+                zip.write(42);
                 zip.closeEntry();
             }
-            assertTrue(gradleWithAppCompat().contains(exclusion));
+            byte[] original = Files.readAllBytes(jar);
+            Files.write(classes, original);
+            String gradle = gradleWithAppCompat();
+            assertTrue(gradle.contains(provider));
+            assertTrue(gradle.contains("replacedBy('com.google.guava:guava')"));
+            GradleLocalLibraries.copyAars(projectId, output);
+            try (var archive = new ZipFile(aar.toFile())) {
+                for (String entry : List.of("classes.jar", "libs/futures.jar")) {
+                    try (var filtered =
+                            new ZipInputStream(archive.getInputStream(archive.getEntry(entry)))) {
+                        assertEquals("example/Task.class", filtered.getNextEntry().getName());
+                        assertEquals(42, filtered.read());
+                        assertNull(filtered.getNextEntry());
+                    }
+                }
+            }
+            assertArrayEquals(original, Files.readAllBytes(jar));
+            assertArrayEquals(original, Files.readAllBytes(classes));
             Files.write(
                     catalog,
                     ("[{\"name\":\"" + name + "\",\"dependency\":\"test.export:futures:1.0\"}]")
                             .getBytes(StandardCharsets.UTF_8));
-            assertFalse(gradleWithAppCompat().contains(exclusion));
+            assertFalse(gradleWithAppCompat().contains(provider));
         } finally {
+            Files.deleteIfExists(aar);
+            Files.deleteIfExists(output);
+            Files.deleteIfExists(classes);
             Files.deleteIfExists(jar);
             Files.delete(jars);
             Files.delete(library);
