@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipFile;
@@ -52,7 +53,10 @@ public class ProjectSourceExportTest {
                     data.saveViewFile(
                             new File(SketchwarePaths.getDataPath(project.id), "view").getPath()));
             new ProjectSettings(project.id)
-                    .setValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, "33");
+                    .setValues(
+                            Map.of(
+                                    ProjectSettings.SETTING_MINIMUM_SDK_VERSION, "24",
+                                    ProjectSettings.SETTING_TARGET_SDK_VERSION, "33"));
             String name = "SourceExportTest-" + UUID.randomUUID();
             var metadata = ProjectListManager.getProjectById(project.id);
             metadata.put("my_ws_name", name);
@@ -102,6 +106,7 @@ public class ProjectSourceExportTest {
                                         FileUtil.readFromInputStream(input),
                                         StandardCharsets.UTF_8);
                         assertTrue(gradle.contains("compileSdk 36"));
+                        assertTrue(gradle.contains("minSdkVersion 24"));
                         assertTrue(gradle.contains("targetSdkVersion 33"));
                         assertTrue(
                                 gradle.contains(

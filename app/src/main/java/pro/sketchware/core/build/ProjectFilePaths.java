@@ -1,6 +1,5 @@
 package pro.sketchware.core.build;
 
-import static pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_MIN_SDK_VERSION;
 import static pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_TARGET_SDK_VERSION;
 
 import android.content.Context;
@@ -359,7 +358,7 @@ public class ProjectFilePaths {
                 appDirectoryPath + File.separator + "build.gradle",
                 ComponentCodeGenerator.getBuildGradleString(
                         GRADLE_EXPORT_COMPILE_SDK,
-                        VAR_DEFAULT_MIN_SDK_VERSION,
+                        projectSettings.getMinSdkVersion(),
                         projectSettings.getValue(
                                 ProjectSettings.SETTING_TARGET_SDK_VERSION,
                                 String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)),
