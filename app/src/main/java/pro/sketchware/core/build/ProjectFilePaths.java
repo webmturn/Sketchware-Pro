@@ -1391,7 +1391,10 @@ public class ProjectFilePaths {
 
             ManifestGenerator manifestGenerator =
                     new ManifestGenerator(
-                            buildConfig, projectFileManager.getActivities(), builtInLibraryManager);
+                            buildConfig,
+                            projectFileManager.getActivities(),
+                            builtInLibraryManager,
+                            projectDataManager);
             manifestGenerator.setProjectFilePaths(this);
 
             // Make generated classes viewable
@@ -1558,7 +1561,8 @@ public class ProjectFilePaths {
                         new ManifestGenerator(
                                 buildConfig,
                                 projectFileManager.getActivities(),
-                                builder.getBuiltInLibraryManager());
+                                builder.getBuiltInLibraryManager(),
+                                projectDataManager);
                 manifestGenerator.setProjectFilePaths(this);
                 return finalizeGeneratedManifest(manifestGenerator.generateManifest());
             }

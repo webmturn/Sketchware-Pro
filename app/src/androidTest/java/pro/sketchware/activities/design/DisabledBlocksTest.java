@@ -71,7 +71,8 @@ public class DisabledBlocksTest {
                     new ManifestGenerator(
                             paths.buildConfig,
                             new ArrayList<>(),
-                            new BuiltInLibraryManager(fixture.id));
+                            new BuiltInLibraryManager(fixture.id),
+                            data);
             generator.setProjectFilePaths(paths);
             String manifest = generator.generateManifest();
             assertTrue(manifest.contains("android:name=\"" + Manifest.permission.INTERNET + "\""));

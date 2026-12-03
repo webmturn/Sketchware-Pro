@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.build.ProjectFilePaths;
@@ -23,6 +24,7 @@ import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.FileResConfig;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
@@ -51,6 +53,7 @@ import pro.sketchware.util.xml.XmlBuilder;
  */
 public class ManifestGenerator {
     private final BuiltInLibraryManager builtInLibraryManager;
+    private final ProjectDataStore projectData;
     public XmlBuilder manifestXml = new XmlBuilder("manifest");
     public ArrayList<ProjectFileBean> projectFiles;
     public BuildSettings buildSettings;
@@ -67,14 +70,17 @@ public class ManifestGenerator {
      * @param buildConfig the project build configuration
      * @param projectFileBeans the list of project files (activities, fragments, etc.)
      * @param builtInLibraryManager the built-in library manager for dependency resolution
+     * @param projectData the current project data, including registered activity events
      */
     public ManifestGenerator(
             BuildConfig buildConfig,
             ArrayList<ProjectFileBean> projectFileBeans,
-            BuiltInLibraryManager builtInLibraryManager) {
+            BuiltInLibraryManager builtInLibraryManager,
+            ProjectDataStore projectData) {
         this.buildConfig = buildConfig;
         projectFiles = projectFileBeans;
         this.builtInLibraryManager = builtInLibraryManager;
+        this.projectData = projectData;
         buildSettings = new BuildSettings(buildConfig.sc_id);
         fileResConfig = new FileResConfig(this.buildConfig.sc_id);
         manifestXml.addAttribute("xmlns", "android", "http://schemas.android.com/apk/res/android");
@@ -490,6 +496,15 @@ public class ManifestGenerator {
         packageName = projectFilePaths.packageName;
     }
 
+    private boolean handlesBackPress(ProjectFileBean activity) {
+        if (activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) return true;
+        for (EventBean event : projectData.getEvents(activity.getJavaName())) {
+            if (event.eventType == EventBean.EVENT_TYPE_ACTIVITY
+                    && "onBackPressed".equals(event.eventName)) return true;
+        }
+        return false;
+    }
+
     /**
      * Builds an AndroidManifest.
      *
@@ -704,6 +719,12 @@ public class ManifestGenerator {
                     if (!keyboardSetting.isEmpty()) {
                         activityTag.addAttribute("android", "windowSoftInputMode", keyboardSetting);
                     }
+                }
+                // Android 16 stops dispatching onBackPressed unless the activity opts out.
+                if (targetSdkVersion >= 36
+                        && handlesBackPress(projectFileBean)
+                        && !overrides.contains("enableOnBackInvokedCallback")) {
+                    activityTag.addAttribute("android", "enableOnBackInvokedCallback", "false");
                 }
                 if (projectFileBean.fileName.equals(
                         AndroidManifestInjector.getLauncherActivity(buildConfig.sc_id))) {

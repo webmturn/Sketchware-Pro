@@ -38,6 +38,7 @@ import org.xml.sax.InputSource;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.codegen.ManifestGenerator;
 import pro.sketchware.core.library.BuiltInLibraryManager;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 
@@ -298,7 +299,8 @@ public class ApplicationClassGenerationTest {
                 new ManifestGenerator(
                         paths.buildConfig,
                         new ArrayList<>(),
-                        new BuiltInLibraryManager(paths.sc_id));
+                        new BuiltInLibraryManager(paths.sc_id),
+                        new ProjectDataStore(paths.sc_id));
         generator.setProjectFilePaths(paths);
         var factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);

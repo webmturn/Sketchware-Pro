@@ -16,6 +16,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
+import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.codegen.ActivityCodeGenerator;
@@ -28,7 +29,7 @@ import pro.sketchware.core.project.ProjectSettings;
 @RunWith(AndroidJUnit4.class)
 public class GeneratedWindowCompatibilityTest {
     @Test
-    public void target35AddsInsetsAndRespectsKeyboardOverrides() throws Exception {
+    public void newerTargetsInsetActivitiesAndKeepLegacyBackOnlyWhereUsed() throws Exception {
         try (var project = new ProjectEditorPersistenceTest.Fixture()) {
             project.seed(false, false);
             var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -38,14 +39,22 @@ public class GeneratedWindowCompatibilityTest {
             var main = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main");
             main.keyboardSetting = 1;
             var plain = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "plain");
+            var drawer = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "drawer");
+            drawer.setActivityOptions(ProjectFileBean.OPTION_ACTIVITY_DRAWER);
             var fragment =
                     new ProjectFileBean(
                             ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "test_fragment");
-            var activities = new ArrayList<>(List.of(main, plain));
+            data.addEvent(
+                    main.getJavaName(),
+                    EventBean.EVENT_TYPE_ACTIVITY,
+                    -1,
+                    "onBackPressed",
+                    "onBackPressed");
+            var activities = new ArrayList<>(List.of(main, plain, drawer));
 
             settings.setValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, "34");
             assertFalse(source(paths, main, data).contains("setOnApplyWindowInsetsListener"));
-            var oldManifest = manifest(paths, activities);
+            var oldManifest = manifest(paths, activities, data);
             assertEquals(
                     "stateVisible",
                     activity(oldManifest, ".MainActivity")
@@ -59,7 +68,7 @@ public class GeneratedWindowCompatibilityTest {
             assertTrue(code.contains(".setInsets("));
             assertTrue(code.contains("android.graphics.Insets.NONE"));
             assertFalse(source(paths, fragment, data).contains("setOnApplyWindowInsetsListener"));
-            var modernManifest = manifest(paths, activities);
+            var modernManifest = manifest(paths, activities, data);
             assertEquals(
                     "stateVisible|adjustResize",
                     activity(modernManifest, ".MainActivity")
@@ -68,6 +77,23 @@ public class GeneratedWindowCompatibilityTest {
                     "adjustResize",
                     activity(modernManifest, ".PlainActivity")
                             .getAttribute("android:windowSoftInputMode"));
+            assertFalse(
+                    activity(modernManifest, ".MainActivity")
+                            .hasAttribute("android:enableOnBackInvokedCallback"));
+
+            settings.setValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, "36");
+            var android16Manifest = manifest(paths, activities, data);
+            assertEquals(
+                    "false",
+                    activity(android16Manifest, ".MainActivity")
+                            .getAttribute("android:enableOnBackInvokedCallback"));
+            assertEquals(
+                    "false",
+                    activity(android16Manifest, ".DrawerActivity")
+                            .getAttribute("android:enableOnBackInvokedCallback"));
+            assertFalse(
+                    activity(android16Manifest, ".PlainActivity")
+                            .hasAttribute("android:enableOnBackInvokedCallback"));
 
             var overrides =
                     AndroidManifestInjector.getPathAndroidManifestAttributeInjection(project.id)
@@ -76,14 +102,19 @@ public class GeneratedWindowCompatibilityTest {
             Files.write(
                     overrides,
                     """
-                    [{"name":"_apply_for_all_activities","value":"android:windowSoftInputMode=\\"adjustPan\\""}]
+                    [{"name":"_apply_for_all_activities","value":"android:windowSoftInputMode=\\"adjustPan\\""},
+                     {"name":"MainActivity","value":"android:enableOnBackInvokedCallback=\\"true\\""}]
                     """
                             .getBytes(StandardCharsets.UTF_8));
-            var overridden = manifest(paths, activities);
+            var overridden = manifest(paths, activities, data);
             assertEquals(
                     "adjustPan",
                     activity(overridden, ".PlainActivity")
                             .getAttribute("android:windowSoftInputMode"));
+            assertEquals(
+                    "true",
+                    activity(overridden, ".MainActivity")
+                            .getAttribute("android:enableOnBackInvokedCallback"));
         }
     }
 
@@ -93,11 +124,15 @@ public class GeneratedWindowCompatibilityTest {
                 .generateCode(false, paths.sc_id);
     }
 
-    private static Element manifest(ProjectFilePaths paths, ArrayList<ProjectFileBean> activities)
+    private static Element manifest(
+            ProjectFilePaths paths, ArrayList<ProjectFileBean> activities, ProjectDataStore data)
             throws Exception {
         var generator =
                 new ManifestGenerator(
-                        paths.buildConfig, activities, new BuiltInLibraryManager(paths.sc_id));
+                        paths.buildConfig,
+                        activities,
+                        new BuiltInLibraryManager(paths.sc_id),
+                        data);
         generator.setProjectFilePaths(paths);
         return DocumentBuilderFactory.newInstance()
                 .newDocumentBuilder()
