@@ -97,6 +97,8 @@ public class GradleFileGenerator {
         List<BuiltInLibraries.BuiltInLibrary> excludedLibraries =
                 ExcludeBuiltInLibrariesConfig.getExcludedLibraries(metadata.sc_id);
         Set<String> mavenDependencies = GradleLocalLibraries.mavenDependencies(metadata.sc_id);
+        boolean bundlesYouTubePlayer =
+                GradleLocalLibraries.bundlesYouTubePlayer(metadata, excludedLibraries);
 
         content.append("}\r\n\r\n");
         StringBuilder excludes = new StringBuilder();
@@ -129,21 +131,19 @@ public class GradleFileGenerator {
 
         content.append("dependencies {\r\n")
                 .append("implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])\r\n");
-        if (metadata.isAppCompatEnabled) {
-            if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)) {
-                content.append(
-                        dependency(
-                                "androidx.appcompat",
-                                "appcompat",
-                                BuiltInLibraries.ANDROIDX_APPCOMPAT));
-            }
-            if (isLibraryNotExcluded(BuiltInLibraries.MATERIAL, excludedLibraries)) {
-                content.append(
-                        dependency(
-                                "com.google.android.material",
-                                "material",
-                                BuiltInLibraries.MATERIAL));
-            }
+        if ((metadata.isAppCompatEnabled || bundlesYouTubePlayer)
+                && isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_APPCOMPAT, excludedLibraries)) {
+            content.append(
+                    dependency(
+                            "androidx.appcompat",
+                            "appcompat",
+                            BuiltInLibraries.ANDROIDX_APPCOMPAT));
+        }
+        if (metadata.isAppCompatEnabled
+                && isLibraryNotExcluded(BuiltInLibraries.MATERIAL, excludedLibraries)) {
+            content.append(
+                    dependency(
+                            "com.google.android.material", "material", BuiltInLibraries.MATERIAL));
         }
 
         if (metadata.isFirebaseEnabled) {
@@ -213,14 +213,29 @@ public class GradleFileGenerator {
                             "de.hdodenhof", "circleimageview", BuiltInLibraries.CIRCLEIMAGEVIEW));
         }
 
-        if (isLibraryNotExcluded(BuiltInLibraries.ANDROID_YOUTUBE_PLAYER, excludedLibraries)
-                && extraMetadata.isYoutubePlayerUsed) {
-            content.append(
-                    dependency(
-                            "com.pierfrancescosoffritti",
-                            "androidyoutubeplayer",
-                            BuiltInLibraries.ANDROID_YOUTUBE_PLAYER,
-                            "android-youtube-player"));
+        if (bundlesYouTubePlayer) {
+            if (isLibraryNotExcluded(BuiltInLibraries.ANDROIDX_RECYCLERVIEW, excludedLibraries)) {
+                content.append(
+                        dependency(
+                                "androidx.recyclerview",
+                                "recyclerview",
+                                BuiltInLibraries.ANDROIDX_RECYCLERVIEW));
+            }
+            if (isLibraryNotExcluded(
+                    BuiltInLibraries.ANDROIDX_LIFECYCLE_COMMON, excludedLibraries)) {
+                content.append(
+                        dependency(
+                                "androidx.lifecycle",
+                                "lifecycle-common",
+                                BuiltInLibraries.ANDROIDX_LIFECYCLE_COMMON));
+            }
+            if (isLibraryNotExcluded(BuiltInLibraries.JETBRAINS_KOTLIN_STDLIB, excludedLibraries)) {
+                content.append(
+                        dependency(
+                                "org.jetbrains.kotlin",
+                                "kotlin-stdlib",
+                                BuiltInLibraries.JETBRAINS_KOTLIN_STDLIB));
+            }
         }
 
         if (isLibraryNotExcluded(BuiltInLibraries.CODEVIEW, excludedLibraries)

@@ -247,9 +247,9 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     pathNativeLibraries, new File(project_metadata.generatedFilesPath, "jniLibs"));
         }
 
-        GradleLocalLibraries.copyAars(
-                project_metadata.sc_id,
-                new File(project_metadata.appDirectoryPath, "libs").toPath());
+        Path libs = new File(project_metadata.appDirectoryPath, "libs").toPath();
+        GradleLocalLibraries.copyAars(project_metadata.sc_id, libs);
+        GradleLocalLibraries.copyYouTubePlayer(getAssets(), project_metadata.buildConfig, libs);
         String exportedFilename = MapValueHelper.getString(sc_metadata, "my_ws_name") + ".zip";
 
         Path exportFile =

@@ -1,5 +1,6 @@
 package pro.sketchware.core.codegen;
 
+import android.content.res.AssetManager;
 import com.google.gson.Gson;
 import java.io.File;
 import java.io.IOException;
@@ -13,7 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import pro.sketchware.core.library.BuiltInLibraries;
+import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
+import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
@@ -44,6 +49,51 @@ public final class GradleLocalLibraries {
             }
         }
         return coordinates;
+    }
+
+    static boolean bundlesYouTubePlayer(
+            BuildConfig build, List<BuiltInLibraries.BuiltInLibrary> excludedLibraries) {
+        return build.constVarComponent.isYoutubePlayerUsed
+                && BuiltInLibraries.BuiltInLibrary.ofName(BuiltInLibraries.ANDROID_YOUTUBE_PLAYER)
+                        .filter(library -> !excludedLibraries.contains(library))
+                        .isPresent();
+    }
+
+    public static void copyYouTubePlayer(AssetManager assets, BuildConfig build, Path output)
+            throws IOException {
+        if (!bundlesYouTubePlayer(
+                build, ExcludeBuiltInLibrariesConfig.getExcludedLibraries(build.sc_id))) {
+            return;
+        }
+        // The version in libs.zip predates the player's move to Maven Central.
+        String libraryName = BuiltInLibraries.ANDROID_YOUTUBE_PLAYER;
+        String prefix = libraryName + "/";
+        Files.createDirectories(output);
+        Path pending = Files.createTempFile(output, ".youtube-player-", ".tmp");
+        try {
+            var missingEntries = new LinkedHashSet<>(List.of("AndroidManifest.xml", "classes.jar"));
+            try (var source = new ZipInputStream(assets.open("libs/libs.zip"));
+                    var target = new ZipOutputStream(Files.newOutputStream(pending))) {
+                byte[] buffer = new byte[8192];
+                for (ZipEntry entry; (entry = source.getNextEntry()) != null; ) {
+                    if (entry.isDirectory() || !entry.getName().startsWith(prefix)) continue;
+                    String name = entry.getName().substring(prefix.length());
+                    target.putNextEntry(new ZipEntry(name));
+                    for (int count; (count = source.read(buffer)) != -1; ) {
+                        target.write(buffer, 0, count);
+                    }
+                    target.closeEntry();
+                    missingEntries.remove(name);
+                }
+            }
+            if (!missingEntries.isEmpty()) {
+                throw new IOException(
+                        "Bundled YouTube player is missing " + String.join(", ", missingEntries));
+            }
+            Files.move(pending, output.resolve(libraryName + ".aar"));
+        } finally {
+            Files.deleteIfExists(pending);
+        }
     }
 
     public static void copyAars(String projectId, Path output) throws IOException {

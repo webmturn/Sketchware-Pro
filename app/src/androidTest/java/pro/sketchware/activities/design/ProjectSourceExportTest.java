@@ -20,10 +20,15 @@ import java.nio.file.Files;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.activities.export.ExportProjectActivity;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.beans.ViewBeans;
+import pro.sketchware.core.library.BuiltInLibraries;
+import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -32,9 +37,20 @@ import pro.sketchware.util.FileUtil;
 @RunWith(AndroidJUnit4.class)
 public class ProjectSourceExportTest {
     @Test(timeout = 30000)
-    public void exportedZipContainsTheManifestApplicationAndCustomIcon() throws Exception {
+    public void exportedZipContainsTheManifestApplicationCustomIconAndPlayer() throws Exception {
         try (var project = new ProjectEditorPersistenceTest.Fixture()) {
             project.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(project.id);
+            var files = ProjectDataManager.getFileManager(project.id);
+            var data = ProjectDataManager.getProjectDataManager(project.id);
+            var player = new ViewBean("player", ViewBeans.VIEW_TYPE_WIDGET_YOUTUBEPLAYERVIEW);
+            player.parent = "root";
+            player.convert =
+                    "com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView";
+            data.addView(files.getActivities().get(0).getXmlName(), player);
+            assertTrue(
+                    data.saveViewFile(
+                            new File(SketchwarePaths.getDataPath(project.id), "view").getPath()));
             new ProjectSettings(project.id)
                     .setValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, "33");
             String name = "SourceExportTest-" + UUID.randomUUID();
@@ -87,6 +103,25 @@ public class ProjectSourceExportTest {
                                         StandardCharsets.UTF_8);
                         assertTrue(gradle.contains("compileSdk 36"));
                         assertTrue(gradle.contains("targetSdkVersion 33"));
+                        assertTrue(
+                                gradle.contains(
+                                        "implementation 'androidx.recyclerview:recyclerview:"));
+                        assertFalse(gradle.contains("com.pierfrancescosoffritti"));
+                    }
+                    String playerArchive =
+                            "app/libs/" + BuiltInLibraries.ANDROID_YOUTUBE_PLAYER + ".aar";
+                    var aar = exported.getEntry(playerArchive);
+                    assertNotNull(aar);
+                    try (var library = new ZipInputStream(exported.getInputStream(aar))) {
+                        var entries = new java.util.HashSet<String>();
+                        for (var entry = library.getNextEntry();
+                                entry != null;
+                                entry = library.getNextEntry()) {
+                            entries.add(entry.getName());
+                        }
+                        assertTrue(entries.contains("AndroidManifest.xml"));
+                        assertTrue(entries.contains("classes.jar"));
+                        assertTrue(entries.contains("res/raw/ayp_youtube_player.html"));
                     }
                     String java = "app/src/main/java/test/f01/editor/";
                     assertNotNull(exported.getEntry(java + "SketchApplication.java"));
