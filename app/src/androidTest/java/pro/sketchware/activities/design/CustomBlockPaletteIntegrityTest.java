@@ -383,9 +383,9 @@ public class CustomBlockPaletteIntegrityTest {
                         activity ->
                                 assertEquals(
                                         1,
-                                        ((ListView) activity.findViewById(R.id.block_list))
+                                        ((RecyclerView) activity.findViewById(R.id.block_list))
                                                 .getAdapter()
-                                                .getCount()));
+                                                .getItemCount()));
                 assertEquals(PALETTES, read(fixture.palettes));
                 assertEquals(content, read(fixture.blocks));
             }

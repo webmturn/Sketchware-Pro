@@ -1240,7 +1240,7 @@
     <string name="blocks_menu_insert_above">Insert above</string>
     <string name="blocks_menu_move_to_palette">Move to palette</string>
     <string name="blocks_menu_restore">Restore</string>
-    <string name="blocks_menu_swap">Swap</string>
+    <string name="blocks_drag_to_reorder">Drag to reorder</string>
     <string name="blocks_move_title">Move to</string>
     <string name="blocks_no_palettes">No palettes</string>
     <string name="blocks_palette_count_format">%d Palettes</string>

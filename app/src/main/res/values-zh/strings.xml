@@ -523,7 +523,7 @@
     <string name="blocks_menu_insert_above">在上方插入</string>
     <string name="blocks_menu_move_to_palette">移至调色板</string>
     <string name="blocks_menu_restore">恢复</string>
-    <string name="blocks_menu_swap">交换</string>
+    <string name="blocks_drag_to_reorder">拖动调整顺序</string>
     <string name="blocks_move_title">移至</string>
     <string name="blocks_no_palettes">没有调色板</string>
     <string name="blocks_palette_count_format">%d 个调色板</string>

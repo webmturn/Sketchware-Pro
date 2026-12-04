@@ -9,13 +9,13 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <ListView
+        <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/block_list"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:choiceMode="none"
-            android:divider="@null"
-            android:dividerHeight="0dp" />
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingBottom="88dp" />
     </LinearLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
