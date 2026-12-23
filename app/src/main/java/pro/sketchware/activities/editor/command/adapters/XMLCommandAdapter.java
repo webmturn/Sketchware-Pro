@@ -63,6 +63,13 @@ public class XMLCommandAdapter
         public ViewHolder(ItemXmlCommandBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
+            itemView.setOnClickListener(
+                    view -> {
+                        int position = getBindingAdapterPosition();
+                        if (listener != null && position != RecyclerView.NO_POSITION) {
+                            listener.onItemClick(Pair.create(view, position));
+                        }
+                    });
         }
 
         void bind(HashMap<String, Object> item) {
@@ -76,14 +83,6 @@ public class XMLCommandAdapter
                             String.valueOf(item.get("reference"))));
             binding.tvValue.setSingleLine(true);
             binding.imgLeftIcon.setImageResource(R.drawable.ic_mtrl_code);
-            binding.getRoot()
-                    .setOnClickListener(
-                            v -> {
-                                if (listener != null) {
-                                    listener.onItemClick(
-                                            Pair.create(binding.getRoot(), getAdapterPosition()));
-                                }
-                            });
         }
     }
 }

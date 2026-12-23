@@ -17,6 +17,7 @@ import android.widget.PopupMenu;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -54,6 +55,11 @@ import pro.sketchware.util.UI;
 import pro.sketchware.util.UIHelper;
 
 public class ManageXMLCommandActivity extends BaseAppCompatActivity {
+
+    private static final int EDIT = 0;
+    private static final int DELETE = 1;
+    private static final int MOVE_UP = 2;
+    private static final int MOVE_DOWN = 3;
 
     private static final String[] COMMANDS_ACTION = {
         "insert", "add", "replace", "find-replace", "find-replace-first", "find-replace-all"
@@ -146,7 +152,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                         getOnBackPressedDispatcher().onBackPressed();
                     }
                 });
-        binding.fab.setOnClickListener(v -> dialog(false, 0));
+        binding.fab.setOnClickListener(v -> dialog(RecyclerView.NO_POSITION));
         if (savedInstanceState == null) {
             sc_id = getIntent().getStringExtra("sc_id");
         } else {
@@ -159,72 +165,7 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                 Arrays.asList("strings.xml", "colors.xml", "styles.xml", "AndroidManifest.xml"));
         settings = new ProjectSettings(sc_id);
         adapter = new XMLCommandAdapter();
-        adapter.setOnItemClickListener(
-                item -> {
-                    int position = item.second;
-                    PopupMenu popupMenu = new PopupMenu(this, item.first);
-                    var menu = popupMenu.getMenu();
-                    menu.add(
-                            Menu.NONE,
-                            0,
-                            Menu.NONE,
-                            Helper.getResString(R.string.common_word_edit));
-                    menu.add(
-                            Menu.NONE,
-                            1,
-                            Menu.NONE,
-                            Helper.getResString(R.string.common_word_delete));
-                    if (position != 0)
-                        menu.add(
-                                Menu.NONE,
-                                2,
-                                Menu.NONE,
-                                Helper.getResString(R.string.common_word_move_up));
-                    if (position != adapter.getItemCount() - 1)
-                        menu.add(
-                                Menu.NONE,
-                                3,
-                                Menu.NONE,
-                                Helper.getResString(R.string.common_word_move_down));
-
-                    popupMenu.setOnMenuItemClickListener(
-                            itemMenu -> {
-                                if (itemMenu.getItemId() == 0) {
-                                    dialog(true, position);
-                                } else if (itemMenu.getItemId() == 2) {
-                                    if (position > 0) {
-                                        Collections.swap(commands, position, position - 1);
-                                        save();
-                                    }
-                                } else if (itemMenu.getItemId() == 3) {
-                                    if (position < adapter.getItemCount() - 1) {
-                                        Collections.swap(commands, position, position + 1);
-                                        save();
-                                    }
-                                } else {
-                                    MaterialAlertDialogBuilder dialog =
-                                            new MaterialAlertDialogBuilder(this);
-                                    dialog.setTitle(R.string.common_word_delete);
-                                    dialog.setMessage(R.string.common_word_delete_confirm);
-                                    dialog.setPositiveButton(
-                                            R.string.common_word_yes,
-                                            (d, w) -> {
-                                                if (position >= 0 && position < commands.size()) {
-                                                    commands.remove(position);
-                                                    FileUtil.writeFile(
-                                                            commandPath,
-                                                            getGson().toJson(commands));
-                                                    adapter.notifyDataSetChanged();
-                                                }
-                                            });
-                                    dialog.setNegativeButton(R.string.common_word_no, null);
-                                    dialog.show();
-                                }
-                                return true;
-                            });
-
-                    popupMenu.show();
-                });
+        adapter.setOnItemClickListener(item -> showCommandMenu(item.first, item.second));
         binding.list.setAdapter(adapter);
         fetchCommand();
         generateCommand();
@@ -257,13 +198,67 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         }
     }
 
-    private void save() {
-        FileUtil.writeFile(commandPath, getGson().toJson(commands));
-        adapter.submitList(null);
-        adapter.submitList(commands);
+    private void showCommandMenu(View anchor, int position) {
+        if (position < 0 || position >= adapter.getItemCount()) return;
+        var command = adapter.getCurrentList().get(position);
+        if (!isCurrent(position, command)) return;
+
+        PopupMenu popup = new PopupMenu(this, anchor);
+        Menu menu = popup.getMenu();
+        menu.add(Menu.NONE, EDIT, Menu.NONE, R.string.common_word_edit);
+        menu.add(Menu.NONE, DELETE, Menu.NONE, R.string.common_word_delete);
+        if (position > 0) menu.add(Menu.NONE, MOVE_UP, Menu.NONE, R.string.common_word_move_up);
+        if (position + 1 < commands.size()) {
+            menu.add(Menu.NONE, MOVE_DOWN, Menu.NONE, R.string.common_word_move_down);
+        }
+        popup.setOnMenuItemClickListener(
+                item -> {
+                    if (!isCurrent(position, command)) return true;
+                    switch (item.getItemId()) {
+                        case EDIT -> dialog(position);
+                        case DELETE -> confirmDelete(position, command);
+                        case MOVE_UP, MOVE_DOWN -> {
+                            int target = position + (item.getItemId() == MOVE_UP ? -1 : 1);
+                            if (target < 0 || target >= commands.size()) return true;
+                            Collections.swap(commands, position, target);
+                            save();
+                        }
+                        default -> {
+                            return false;
+                        }
+                    }
+                    return true;
+                });
+        popup.show();
     }
 
-    private void dialog(boolean edit, int position) {
+    private void confirmDelete(int position, HashMap<String, Object> command) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.common_word_delete)
+                .setMessage(R.string.common_word_delete_confirm)
+                .setPositiveButton(
+                        R.string.common_word_yes,
+                        (d, w) -> {
+                            if (!isCurrent(position, command)) return;
+                            commands.remove(position);
+                            save();
+                        })
+                .setNegativeButton(R.string.common_word_no, null)
+                .show();
+    }
+
+    private boolean isCurrent(int position, HashMap<String, Object> command) {
+        // ListAdapter may still be showing the previous order while it computes a diff.
+        return position >= 0 && position < commands.size() && commands.get(position) == command;
+    }
+
+    private void save() {
+        FileUtil.writeFile(commandPath, getGson().toJson(commands));
+        adapter.submitList(new ArrayList<>(commands));
+    }
+
+    private void dialog(int position) {
+        var command = position == RecyclerView.NO_POSITION ? null : commands.get(position);
         var dialog = new BottomSheetDialog(this);
         ManageXmlCommandAddBinding binding =
                 ManageXmlCommandAddBinding.inflate(getLayoutInflater());
@@ -285,18 +280,11 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                 });
         dialog.show();
         binding.title.setText(
-                !edit
+                command == null
                         ? Helper.getResString(R.string.xml_cmd_add_new_command)
                         : Helper.getResString(R.string.xml_cmd_edit_command));
 
-        if (edit) {
-            if (position < 0 || position >= commands.size()) {
-                SketchwareUtil.toastError(
-                        Helper.getResString(R.string.common_error_an_error_occurred));
-                dialog.dismiss();
-                return;
-            }
-            var command = commands.get(position);
+        if (command != null) {
             binding.xmlName.setText(
                     CommandBlock.getInputName(
                             command.get("input") != null ? command.get("input").toString() : ""));
@@ -322,7 +310,6 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                 v -> {
                     var xmlName = Helper.getText(binding.xmlName);
                     var reference = Helper.getText(binding.reference);
-                    var command = Helper.getText(binding.command);
                     if (TextUtils.isEmpty(xmlName)) {
                         SketchwareUtil.toastError(
                                 Helper.getResString(R.string.error_xml_name_required));
@@ -353,24 +340,19 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
                     map.put("command", Helper.getText(binding.command));
                     String inputBuilder = ">" + xmlName + "\n" + Helper.getText(binding.changes);
                     map.put("input", inputBuilder);
-                    if (edit) {
-                        if (position >= 0 && position < commands.size()) {
-                            commands.set(position, map);
-                        } else {
-                            SketchwareUtil.toastError(
-                                    Helper.getResString(R.string.common_error_an_error_occurred));
-                            return;
-                        }
-                    } else {
+                    if (command == null) {
                         commands.add(map);
+                    } else if (isCurrent(position, command)) {
+                        commands.set(position, map);
+                    } else {
+                        SketchwareUtil.toastError(
+                                Helper.getResString(R.string.common_error_an_error_occurred));
+                        return;
                     }
                     save();
                     dialog.dismiss();
                 });
-        binding.negative.setOnClickListener(
-                v -> {
-                    dialog.dismiss();
-                });
+        binding.negative.setOnClickListener(v -> dialog.dismiss());
         binding.xmlName.requestFocus();
     }
 
@@ -458,7 +440,8 @@ public class ManageXMLCommandActivity extends BaseAppCompatActivity {
         if (FileUtil.isExistFile(commandPath)) {
             try {
                 commands = getGson().fromJson(FileUtil.readFile(commandPath), Helper.TYPE_MAP_LIST);
-                adapter.submitList(commands);
+                if (commands == null) commands = new ArrayList<>();
+                adapter.submitList(new ArrayList<>(commands));
             } catch (Exception e) {
                 Log.e("ManageXMLCommand", "Failed to load XML commands from: " + commandPath, e);
                 adapter.submitList(new ArrayList<>()); // Submit empty list on error
