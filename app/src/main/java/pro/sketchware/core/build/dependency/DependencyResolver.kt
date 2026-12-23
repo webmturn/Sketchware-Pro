@@ -5,34 +5,41 @@ import com.android.tools.r8.D8
 import com.android.tools.r8.D8Command
 import com.android.tools.r8.OutputMode
 import com.google.gson.Gson
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import pro.sketchware.core.build.BuildSettings
-import pro.sketchware.util.Helper
-import pro.sketchware.core.library.BuiltInLibraries
 import org.cosmic.ide.dependency.resolver.api.Artifact
 import org.cosmic.ide.dependency.resolver.api.EventReciever
 import org.cosmic.ide.dependency.resolver.api.Repository
 import org.cosmic.ide.dependency.resolver.eventReciever
 import org.cosmic.ide.dependency.resolver.getArtifact
 import org.cosmic.ide.dependency.resolver.repositories
+import pro.sketchware.core.build.BuildSettings
+import pro.sketchware.core.library.BuiltInLibraries
+import pro.sketchware.core.library.LocalLibrariesUtil.DOWNLOAD_TEMP_PREFIX
+import pro.sketchware.core.project.AssetImporter
 import pro.sketchware.core.project.SketchwarePaths
+import pro.sketchware.util.Helper
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import kotlinx.coroutines.TimeoutCancellationException
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.regex.Pattern
 import java.util.zip.ZipFile
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-class DependencyResolver(
+class DependencyResolver internal constructor(
     private val groupId: String,
     private val artifactId: String,
     private val version: String,
     private val skipDependencies: Boolean,
-    private val buildSettings: BuildSettings?
+    private val buildSettings: BuildSettings?,
+    private val primary: File,
+    private val fallback: File,
+    private val compileAssets: File
 ) {
     companion object {
         private val DEFAULT_REPOS = """
@@ -95,7 +102,7 @@ class DependencyResolver(
         )
     }
 
-    private var downloadPath: String = SketchwarePaths.getLocalLibsDir().absolutePath
+    private var downloadDirectory = primary
 
     private fun isStoragePermissionError(e: Throwable): Boolean {
         var current: Throwable? = e
@@ -109,25 +116,15 @@ class DependencyResolver(
         return false
     }
 
-    private fun switchToFallbackPath() {
-        downloadPath = SketchwarePaths.getLocalLibsFallbackDir().absolutePath
-    }
-
-    /**
-     * Checks if a library file exists in either primary or fallback path.
-     * Returns the existing file, or null if not found in either location.
-     */
-    private fun resolveExistingLibFile(artifactId: String, version: String, filename: String): File? {
-        val primary = File(SketchwarePaths.getLocalLibsDir(), "$artifactId-v$version/$filename")
-        if (primary.exists() && primary.length() > 0) return primary
-        val fallback = File(SketchwarePaths.getLocalLibsFallbackDir(), "$artifactId-v$version/$filename")
-        if (fallback.exists() && fallback.length() > 0) return fallback
-        return null
-    }
-
-    private val repositoriesJson = Paths.get(SketchwarePaths.getRepositoriesJsonPath())
-
-    init {
+    constructor(
+        groupId: String, artifactId: String, version: String,
+        skipDependencies: Boolean, buildSettings: BuildSettings?
+    ) : this(
+        groupId, artifactId, version, skipDependencies, buildSettings,
+        SketchwarePaths.getLocalLibsDir(), SketchwarePaths.getLocalLibsFallbackDir(),
+        BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH
+    ) {
+        val repositoriesJson = Paths.get(SketchwarePaths.getRepositoriesJsonPath())
         if (Files.notExists(repositoriesJson)) {
             Files.createDirectories(repositoriesJson.parent)
             repositoriesJson.writeText(DEFAULT_REPOS)
@@ -185,281 +182,178 @@ class DependencyResolver(
     fun resolveDependency(callback: DependencyResolverCallback) = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
         eventReciever = callback
         org.cosmic.ide.dependency.resolver.clearSessionCaches()
-        val dependency = getArtifact(groupId, artifactId, version) ?: return@runBlocking
-
-        if (dependency.extension != "jar" && dependency.extension != "aar") {
-            callback.invalidPackaging(dependency)
+        val dependency = getArtifact(groupId, artifactId, version)
+        if (dependency == null) {
+            callback.onArtifactNotFound(Artifact(groupId, artifactId, version))
             return@runBlocking
         }
 
-        val defaultAndroidJar = BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH.resolve("android.jar").absolutePath
-        val libraryJars = listOf(
-            BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH.toPath()
-                .resolve("core-lambda-stubs.jar"), Paths.get(
-                buildSettings?.getValue(
-                    BuildSettings.SETTING_ANDROID_JAR_PATH,
-                    defaultAndroidJar
-                ) ?: defaultAndroidJar
-            )
-        )
-        val dependencyClasspath = mutableListOf<Path>()
+        val classpath = buildSettings?.getValue(BuildSettings.SETTING_CLASSPATH, "").orEmpty()
+            .split(":").filter { it.isNotEmpty() }.map { Paths.get(it) }.toMutableList()
+        val mainJar = prepareJar(dependency, callback) ?: return@runBlocking
+        if (!dex(dependency, mainJar, classpath, callback)) return@runBlocking
 
-        val classpath = buildSettings?.getValue(BuildSettings.SETTING_CLASSPATH, "") ?: ""
-
-        classpath.split(":").forEach {
-            if (it.isEmpty()) return@forEach
-            dependencyClasspath.add(Paths.get(it))
-        }
-
-        // For AAR, check classes.jar (the unzip product) since classes.aar gets deleted after extraction
-        val mainCacheCheckFile = if (dependency.extension == "aar") "classes.jar" else "classes.${dependency.extension}"
-        val existingMainFile = resolveExistingLibFile(dependency.artifactId, dependency.version, mainCacheCheckFile)
-        val mainCached = existingMainFile != null
-        if (!mainCached) {
-            try {
-                dependency.downloadTo(
-                    File(downloadPath + "/${dependency.artifactId}-v${dependency.version}/classes.${dependency.extension}")
-                        .apply { parentFile?.mkdirs() }
-                )
-            } catch (e: Exception) {
-                if (isStoragePermissionError(e) && downloadPath == SketchwarePaths.getLocalLibsDir().absolutePath) {
-                    // Primary path blocked by FUSE, retry with app-specific fallback
-                    switchToFallbackPath()
-                    try {
-                        dependency.downloadTo(
-                            File(downloadPath + "/${dependency.artifactId}-v${dependency.version}/classes.${dependency.extension}")
-                                .apply {
-                                    parentFile?.mkdirs()
-                                }
-                        )
-                    } catch (e2: Exception) {
-                        callback.onDownloadError(dependency, e2)
-                        return@runBlocking
-                    }
-                } else {
-                    callback.onDownloadError(dependency, e)
-                    return@runBlocking
-                }
-            }
-        }
-
-        if (dependency.extension == "aar" && !mainCached) {
-            callback.unzipping(dependency)
-            try {
-                unzip(
-                    Paths.get(
-                        downloadPath,
-                        "${dependency.artifactId}-v${dependency.version}",
-                        "classes.aar"
-                    )
-                )
-                Files.delete(
-                    Paths.get(
-                        downloadPath,
-                        "${dependency.artifactId}-v${dependency.version}",
-                        "classes.aar"
-                    )
-                )
-                val packageName = findPackageName(
-                    Paths.get(downloadPath, "${dependency.artifactId}-v${dependency.version}")
-                        .toAbsolutePath().toString(),
-                    dependency.groupId
-                )
-                Paths.get(downloadPath, "${dependency.artifactId}-v${dependency.version}", "config")
-                    .writeText(packageName)
-            } catch (e: Exception) {
-                callback.onDownloadError(dependency, e)
-                return@runBlocking
-            }
-        }
-
-        val existingMainJar = resolveExistingLibFile(dependency.artifactId, dependency.version, "classes.jar")
-        val jar = existingMainJar?.toPath() ?: Paths.get(
-            downloadPath,
-            "${dependency.artifactId}-v${dependency.version}",
-            "classes.jar"
-        )
-
-        val existingMainDex = resolveExistingLibFile(dependency.artifactId, dependency.version, "classes.dex")
-        if (existingMainDex != null) {
-            callback.onResolutionComplete(dependency)
-        } else {
-            callback.dexing(dependency)
-            try {
-                compileJarWithFallback(jar, dependencyClasspath, libraryJars)
-                callback.onResolutionComplete(dependency)
-            } catch (t: Throwable) {
-                if (t is Exception || t is OutOfMemoryError) {
-                    System.gc()
-                    val reportException = if (t is OutOfMemoryError)
-                        RuntimeException("Out of memory during dexing. The library may be too large for this device.", t)
-                    else t as Exception
-                    callback.dexingFailed(dependency, reportException)
-                    return@runBlocking
-                } else throw t
-            }
-        }
-
+        val mainName = dependency.libraryName
         if (skipDependencies) {
             callback.onSkippingResolution(dependency)
-            callback.onTaskCompleted(listOf("${dependency.artifactId}-v${dependency.version}"))
+            callback.onTaskCompleted(listOf(mainName))
             return@runBlocking
         }
-        val cachedDeps = loadDependencyTreeCache(dependency)
-        val allDeps: Collection<Artifact>
-        if (cachedDeps != null) {
-            allDeps = cachedDeps
-        } else {
-            try {
-                allDeps = withTimeout(300_000L) {
-                    dependency.resolveDependencyTree(skipFilter = { dep ->
-                        isBuiltInDependency(dep.groupId, dep.artifactId, dep.version)
-                    })
-                    dependency.getAllDependencies()
-                }
-            } catch (e: TimeoutCancellationException) {
-                // Timed out resolving transitive deps; notify UI and complete with just the main library
-                callback.onResolutionTimeout(dependency)
-                callback.onTaskCompleted(listOf("${dependency.artifactId}-v${dependency.version}"))
-                return@runBlocking
-            } catch (t: Throwable) {
-                callback.onDependenciesNotFound(dependency)
-                return@runBlocking
+
+        val cacheFile = mainJar.resolveSibling("dependency-tree.json")
+        val cachedDeps = loadDependencyTreeCache(cacheFile)
+        val allDeps = cachedDeps ?: try {
+            withTimeout(300_000L) {
+                dependency.resolveDependencyTree(skipFilter = { dep ->
+                    isBuiltInDependency(dep.groupId, dep.artifactId, dep.version)
+                })
+                dependency.getAllDependencies()
             }
-            // Note: dependency tree cache is saved after processedDeps is populated below,
-            // so only actually-downloaded (non-built-in) deps are recorded.
+        } catch (e: TimeoutCancellationException) {
+            callback.onResolutionTimeout(dependency)
+            callback.onTaskCompleted(listOf(mainName))
+            return@runBlocking
+        } catch (e: Exception) {
+            callback.onDownloadError(dependency, e)
+            return@runBlocking
         }
 
-        val processedDeps = mutableListOf<Artifact>()
+        // D8 may need the other dependencies on its classpath, so fetch every JAR first.
+        val jars = linkedMapOf<Artifact, Path>()
         val builtInKeys = mutableSetOf<String>()
-
-        allDeps.forEach { dep ->
+        for (dep in allDeps) {
             if (isBuiltInDependency(dep.groupId, dep.artifactId, dep.version)) {
                 builtInKeys.add("${dep.groupId}:${dep.artifactId}:${dep.version}")
                 callback.onSkippingResolution(dep)
-                return@forEach
+                continue
             }
-
-            if (dep.extension != "jar" && dep.extension != "aar") {
-                callback.invalidPackaging(dep)
-                return@forEach
-            }
-
-            if (dep.version.isEmpty()) {
-                callback.onVersionNotFound(dep)
-                return@forEach
-            }
-
-            var path = Paths.get(
-                downloadPath,
-                "${dep.artifactId}-v${dep.version}",
-                "classes.${dep.extension}"
-            )
-
-            // For AAR, check classes.jar (the unzip product) since classes.aar gets deleted after extraction
-            val depCacheCheckFile = if (dep.extension == "aar") "classes.jar" else "classes.${dep.extension}"
-            val existingDepFile = resolveExistingLibFile(dep.artifactId, dep.version, depCacheCheckFile)
-            val depCached = existingDepFile != null
-            if (!depCached) {
-                try {
-                    Files.createDirectories(path.parent)
-                    dep.downloadTo(File(path.toString()))
-                } catch (e: Exception) { 
-                    if (isStoragePermissionError(e) && downloadPath == SketchwarePaths.getLocalLibsDir().absolutePath) {
-                        switchToFallbackPath()
-                        path = Paths.get(
-                            downloadPath,
-                            "${dep.artifactId}-v${dep.version}",
-                            "classes.${dep.extension}"
-                        )
-                        try {
-                            Files.createDirectories(path.parent)
-                            dep.downloadTo(File(path.toString()))
-                        } catch (e2: Exception) {
-                            callback.onDownloadError(dep, e2)
-                            return@forEach
-                        }
-                    } else {
-                        callback.onDownloadError(dep, e)
-                        return@forEach
-                    }
-                }
-            }
-
-            if (dep.extension == "aar" && !depCached) {
-                callback.unzipping(dep)
-                try {
-                    unzip(path)
-                    Files.delete(path)
-                    val packageName =
-                        findPackageName(path.parent.toAbsolutePath().toString(), dep.groupId)
-                    path.parent.resolve("config").writeText(packageName)
-                } catch (e: Exception) {
-                    callback.onDownloadError(dep, e)
-                    return@forEach
-                }
-            }
-
-            val depJar = if (existingDepFile != null) {
-                // Use the actual location (may be in fallback path)
-                existingDepFile.parentFile!!.resolve("classes.jar").toPath()
-            } else if (dep.extension == "jar") {
-                path
-            } else {
-                Paths.get(downloadPath, "${dep.artifactId}-v${dep.version}", "classes.jar")
-            }
-            if (Files.notExists(depJar)) {
-                callback.onDependenciesNotFound(dep)
-                return@forEach
-            }
-
-            dependencyClasspath.add(depJar)
-            processedDeps.add(dep)
+            val jar = prepareJar(dep, callback) ?: return@runBlocking
+            jars[dep] = jar
+            classpath.add(jar)
         }
-
-        // Save ALL resolved deps (including built-in) so the UI can display the full dependency tree.
-        // Built-in deps are flagged so smart deletion knows not to delete their (non-existent) folders.
+        for ((dep, jar) in jars) {
+            if (!dex(dep, jar, classpath, callback)) return@runBlocking
+        }
         if (cachedDeps == null) {
-            saveDependencyTreeCache(dependency, allDeps, builtInKeys)
+            saveDependencyTreeCache(cacheFile, dependency, allDeps, builtInKeys)
+        }
+        callback.onTaskCompleted((listOf(mainName) + jars.keys.map { it.libraryName }).distinct())
+    }
+
+    private val Artifact.libraryName: String
+        get() = "$artifactId-v$version"
+
+    private fun prepareJar(artifact: Artifact, callback: DependencyResolverCallback): Path? {
+        if (artifact.extension != "jar" && artifact.extension != "aar") {
+            callback.invalidPackaging(artifact)
+            return null
+        }
+        if (artifact.version.isEmpty()) {
+            callback.onArtifactNotFound(artifact)
+            return null
+        }
+        if ('/' in artifact.libraryName || '\\' in artifact.libraryName) {
+            callback.onDownloadError(artifact, IOException("Invalid library directory name"))
+            return null
+        }
+        // The project loader also prefers a primary directory over a same-named fallback.
+        val main = primary.resolve(artifact.libraryName)
+        val alternate = fallback.resolve(artifact.libraryName)
+        val existing = when {
+            main.exists() -> main
+            alternate.exists() -> alternate
+            else -> null
+        }
+        if (existing != null) {
+            val jar = existing.resolve("classes.jar")
+            if (jar.isFile && !existing.resolve("classes.aar").exists()) {
+                try {
+                    ZipFile(jar).close()
+                    return jar.toPath()
+                } catch (_: IOException) {
+                    // Older versions could leave a truncated JAR after an interrupted download.
+                }
+            }
         }
 
-        processedDeps.forEach { dep ->
-            val existingDepDex = resolveExistingLibFile(dep.artifactId, dep.version, "classes.dex")
-            if (existingDepDex != null) {
-                callback.onResolutionComplete(dep)
-                return@forEach
-            }
-
-            val dexJar = resolveExistingLibFile(dep.artifactId, dep.version, "classes.jar")?.toPath()
-                ?: Paths.get(downloadPath, "${dep.artifactId}-v${dep.version}", "classes.jar")
-
-            callback.dexing(dep)
+        return try {
+            val target = existing ?: downloadDirectory.resolve(artifact.libraryName)
             try {
-                compileJarWithFallback(
-                    dexJar, dependencyClasspath.toMutableList().apply { remove(dexJar) }, libraryJars
-                )
-                callback.onResolutionComplete(dep)
-            } catch (t: Throwable) {
-                if (t is Exception || t is OutOfMemoryError) {
-                    System.gc()
-                    val reportException = if (t is OutOfMemoryError)
-                        RuntimeException("Out of memory during dexing: ${dep.artifactId}", t)
-                    else t as Exception
-                    callback.dexingFailed(dep, reportException)
-                } else throw t
-                return@forEach
+                downloadJar(artifact, target, callback)
+            } catch (e: IOException) {
+                if (target != main || main.exists() || !isStoragePermissionError(e)) throw e
+                downloadDirectory = fallback
+                downloadJar(artifact, alternate, callback)
             }
+        } catch (e: Exception) {
+            callback.onDownloadError(artifact, e)
+            null
         }
+    }
 
-        val mainDepName = "${dependency.artifactId}-v${dependency.version}"
-        val completedNames = buildList {
-            add(mainDepName)
-            processedDeps.forEach { dep ->
-                val name = "${dep.artifactId}-v${dep.version}"
-                if (name != mainDepName) add(name)
+    private fun downloadJar(artifact: Artifact, target: File, callback: DependencyResolverCallback): Path {
+        val root = Files.createDirectories(target.parentFile.toPath())
+        val repairing = target.exists()
+        val pending = Files.createTempDirectory(root, DOWNLOAD_TEMP_PREFIX).toFile()
+        try {
+            val archive = pending.resolve("classes.${artifact.extension}")
+            artifact.downloadTo(archive)
+            if (artifact.extension == "aar") {
+                callback.unzipping(artifact)
+                unzip(archive.toPath())
+                ZipFile(pending.resolve("classes.jar")).close()
+                pending.resolve("config").writeText(findPackageName(pending.absolutePath, artifact.groupId))
+                Files.delete(archive.toPath())
+            }
+            val jar = target.resolve("classes.jar").toPath()
+            if (repairing) {
+                // Repair an incomplete cache without replacing the user's package override.
+                val entries = pending.listFiles() ?: throw IOException("Cannot read $pending")
+                for (entry in entries) {
+                    if (entry.name == "classes.jar") continue
+                    if (entry.name == "config" && target.resolve("config").exists()) continue
+                    AssetImporter.importEntry(entry, target)
+                }
+                Files.deleteIfExists(jar.resolveSibling("classes.dex"))
+                Files.move(pending.resolve("classes.jar").toPath(), jar, REPLACE_EXISTING)
+                Files.deleteIfExists(jar.resolveSibling("classes.aar"))
+            } else {
+                Files.move(pending.toPath(), target.toPath())
+            }
+            return jar
+        } finally {
+            pending.deleteRecursively()
+        }
+    }
+
+    private fun dex(
+        artifact: Artifact,
+        jar: Path,
+        classpath: List<Path>,
+        callback: DependencyResolverCallback
+    ): Boolean {
+        val dex = jar.resolveSibling("classes.dex").toFile()
+        if (!dex.isFile || dex.length() == 0L) {
+            callback.dexing(artifact)
+            val androidJar = compileAssets.resolve("android.jar").absolutePath
+            val libraryJars = listOf(
+                compileAssets.resolve("core-lambda-stubs.jar").toPath(),
+                Paths.get(buildSettings?.getValue(BuildSettings.SETTING_ANDROID_JAR_PATH, androidJar) ?: androidJar)
+            )
+            try {
+                compileJarWithFallback(jar, classpath.filterNot { it == jar }, libraryJars)
+            } catch (e: OutOfMemoryError) {
+                if (dex.isFile) dex.delete()
+                callback.dexingFailed(artifact, RuntimeException("Out of memory during dexing: ${artifact.artifactId}", e))
+                return false
+            } catch (e: Exception) {
+                if (dex.isFile) dex.delete()
+                callback.dexingFailed(artifact, e)
+                return false
             }
         }
-        callback.onTaskCompleted(completedNames)
+        callback.onResolutionComplete(artifact)
+        return true
     }
 
     private fun findPackageName(path: String, defaultValue: String): String {
@@ -476,10 +370,19 @@ class DependencyResolver(
     }
 
     private fun unzip(path: Path) {
-        val zipFile = ZipFile(path.toFile())
-        zipFile.use { zip ->
+        val directory = path.parent.toRealPath()
+        ZipFile(path.toFile()).use { zip ->
+            if (zip.getEntry("classes.jar") == null) throw IOException("Missing classes.jar in AAR")
             zip.entries().asSequence().forEach { entry ->
-                val entryDestination = path.parent.resolve(entry.name)
+                val entryDestination = directory.resolve(entry.name).toFile().canonicalFile.toPath()
+                if (!entryDestination.startsWith(directory) || entryDestination == path) {
+                    throw IOException("Invalid AAR entry: ${entry.name}")
+                }
+                if (entryDestination.parent == directory) {
+                    when (entryDestination.fileName.toString()) {
+                        "classes.dex", "maven-coordinate", "dependency-tree.json", "config" -> return@forEach
+                    }
+                }
                 if (entry.isDirectory) {
                     Files.createDirectories(entryDestination)
                 } else {
@@ -495,14 +398,12 @@ class DependencyResolver(
     }
 
     private fun saveDependencyTreeCache(
+        cacheFile: Path,
         mainDep: Artifact,
         deps: Collection<Artifact>,
-        builtInKeys: Set<String> = emptySet()
+        builtInKeys: Set<String>
     ) {
         try {
-            val cacheFile = Paths.get(downloadPath, "${mainDep.artifactId}-v${mainDep.version}", "dependency-tree.json")
-            Files.createDirectories(cacheFile.parent)
-
             val entries = DependencyTreeCache.describe(mainDep, deps, builtInKeys)
             cacheFile.writeText(Gson().toJson(entries))
         } catch (_: Exception) {
@@ -510,9 +411,8 @@ class DependencyResolver(
         }
     }
 
-    private fun loadDependencyTreeCache(mainDep: Artifact): List<Artifact>? {
-        val cacheFile = resolveExistingLibFile(mainDep.artifactId, mainDep.version, "dependency-tree.json")?.toPath()
-            ?: return null
+    private fun loadDependencyTreeCache(cacheFile: Path): List<Artifact>? {
+        if (!Files.isRegularFile(cacheFile)) return null
         return try {
             val cached = Gson().fromJson(cacheFile.readText(), Helper.TYPE_MAP_LIST)
                 ?: return null

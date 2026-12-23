@@ -29,6 +29,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
+import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.library.LocalLibrary;
 
 /** Uses intent fixtures and private cache files; never edits the user's project/library data. */
@@ -129,6 +130,24 @@ public class DependencyBrowserTest {
             }
         }
         fail("Dependencies did not load");
+    }
+
+    @Test
+    public void pendingDownloadsAreNotListedAsLibraries() throws Exception {
+        var pending =
+                Files.createTempDirectory(
+                        fallbackRoot.toPath(), LocalLibrariesUtil.DOWNLOAD_TEMP_PREFIX);
+        try {
+            List<LocalLibrary> libraries = LocalLibrariesUtil.getAllLocalLibraries();
+            assertTrue(
+                    libraries.stream().anyMatch(lib -> fixtureDir.getName().equals(lib.getName())));
+            assertFalse(
+                    libraries.stream()
+                            .anyMatch(
+                                    lib -> pending.getFileName().toString().equals(lib.getName())));
+        } finally {
+            Files.delete(pending);
+        }
     }
 
     @Test

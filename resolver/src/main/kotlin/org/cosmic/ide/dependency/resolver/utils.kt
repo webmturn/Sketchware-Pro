@@ -31,6 +31,7 @@ import org.cosmic.ide.dependency.resolver.repository.GoogleMaven
 import org.cosmic.ide.dependency.resolver.repository.Jitpack
 import org.cosmic.ide.dependency.resolver.repository.MavenCentral
 import org.cosmic.ide.dependency.resolver.repository.SonatypeSnapshots
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -104,7 +105,6 @@ fun initHost(artifact: Artifact): Artifact? {
             return artifact
         }
     }
-    eventReciever.onArtifactNotFound(artifact)
     return null
 }
 
@@ -218,22 +218,13 @@ suspend fun ProjectObjectModel.resolveDependencies(
         // Initialize host repository for the artifact
         initHost(artifact)
 
-        if (artifact.repository == null && !needsVersionFix(artifact.version)) {
-            eventReciever.onArtifactNotFound(artifact)
-            return@parallelForEach
-        }
-
         // Apply version fixing (e.g., for '+', ranges, properties)
         if (needsVersionFix(artifact.version)) {
             fixVersion(artifact, this, resolved)
             initHost(artifact) // Re-initialize host if version changed
         }
 
-        // If, after version fixing, the repository is still null, then artifact is not found
-        if (artifact.repository == null) {
-            eventReciever.onArtifactNotFound(artifact)
-            return@parallelForEach
-        }
+        if (artifact.repository == null) throw IOException("Dependency not found: $artifact")
 
         eventReciever.artifactFound(artifact)
 
@@ -251,8 +242,8 @@ suspend fun ProjectObjectModel.resolveDependencies(
         }
 
         // Get POM and set extension (packaging)
-        val pom = artifact.getPOM()
-        artifact.extension = if (pom?.packaging != null && pom.packaging != "bundle") pom.packaging else "jar"
+        val pom = artifact.getPOM() ?: throw IOException("Cannot read POM for $artifact")
+        artifact.extension = if (pom.packaging != null && pom.packaging != "bundle") pom.packaging else "jar"
 
         deps.add(artifact)
         eventReciever.onResolutionComplete(artifact)

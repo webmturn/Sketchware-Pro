@@ -20,6 +20,7 @@ import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.Helper;
 
 public class LocalLibrariesUtil {
+    public static final String DOWNLOAD_TEMP_PREFIX = ".sketchware-download-";
     private static final String MAVEN_COORDINATE_FILE_NAME = "maven-coordinate";
 
     private static String getLocalLibsPath() {
@@ -53,7 +54,8 @@ public class LocalLibrariesUtil {
 
         List<LocalLibrary> allLibraries = new LinkedList<>();
         for (File libraryFile : localLibraryFiles) {
-            if (libraryFile.isDirectory()) {
+            if (libraryFile.isDirectory()
+                    && !libraryFile.getName().startsWith(DOWNLOAD_TEMP_PREFIX)) {
                 allLibraries.add(LocalLibrary.fromFile(libraryFile));
             }
         }

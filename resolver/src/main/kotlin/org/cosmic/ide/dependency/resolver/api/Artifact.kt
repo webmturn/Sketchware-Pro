@@ -22,8 +22,11 @@ import org.cosmic.ide.dependency.resolver.getNewerVersion
 import java.io.File
 import java.io.IOException
 import java.net.SocketException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.zip.ZipFile
 import kotlin.collections.ArrayDeque
 
 data class Artifact(
@@ -204,26 +207,25 @@ data class Artifact(
         if (repository == null) {
             throw IllegalStateException("Repository is not declared for $groupId:$artifactId:$version during downloadTo.")
         }
-        output.parentFile?.mkdirs()
-        output.createNewFile()
-        val dependencyUrl = "${repository!!.getURL()}/${
-            groupId.replace(
-                ".", "/"
-            )
-        }/$artifactId/$version/$artifactId-$version.$extension"
+        val dependencyUrl = "${repository!!.getURL()}/${groupId.replace('.', '/')}/" +
+                "$artifactId/$version/$artifactId-$version.$extension"
         eventReciever.onDownloadStart(this)
         val request = Request.Builder().url(dependencyUrl).build()
+        val target = output.toPath().toAbsolutePath()
+        Files.createDirectories(target.parent)
+        val pending = Files.createTempFile(target.parent, ".download-", ".tmp")
         try {
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Unexpected code ${response.code} for $dependencyUrl")
-                response.body!!.byteStream().use { input ->
-                    output.outputStream().use { input.copyTo(it) }
-                }
+                val body = response.body ?: throw IOException("Missing response body for $this")
+                Files.newOutputStream(pending).use { body.byteStream().copyTo(it) }
             }
-            eventReciever.onDownloadEnd(this)
-        } catch (e: Exception) {
-            eventReciever.onDownloadError(this, e)
+            if (extension == "jar" || extension == "aar") ZipFile(pending.toFile()).close()
+            Files.move(pending, target, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(pending)
         }
+        eventReciever.onDownloadEnd(this)
     }
 
     fun getPOM(): ProjectObjectModel? {
@@ -255,15 +257,16 @@ data class Artifact(
 
         val request = Request.Builder().url(pomUrl).build()
         try {
-            val response = okHttpClient.newCall(request).execute()
-            if (!response.isSuccessful) {
-                eventReciever.onVersionNotFound(this)
-                return null
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    eventReciever.onVersionNotFound(this)
+                    return null
+                }
+                this.pom = xmlDeserializer.readValue(
+                    response.body!!.byteStream(),
+                    ProjectObjectModel::class.java
+                )
             }
-            this.pom = xmlDeserializer.readValue(
-                response.body!!.byteStream(),
-                ProjectObjectModel::class.java
-            )
             // Store in global cache
             this.pom?.let { org.cosmic.ide.dependency.resolver.pomCache[cacheKey] = it }
             return this.pom

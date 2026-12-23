@@ -22,6 +22,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.cosmic.ide.dependency.resolver.api.Artifact;
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.manage.library.downloader.DependencyDownloadItem.DownloadState;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.build.BuildSettings;
@@ -39,7 +41,7 @@ import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.library.LocalLibraryImportPackageIndex;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.LibraryDownloaderDialogBinding;
-import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.DefinitionFiles;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 
@@ -202,6 +204,8 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         if (binding == null) return;
         binding.dependencyInputLayout.setErrorEnabled(false);
 
+        downloadItems.clear();
+        dependencyAdapter.setDependencies(downloadItems);
         binding.dependencyInfo.setVisibility(View.GONE);
         binding.overallProgress.setVisibility(View.VISIBLE);
         binding.dependenciesRecyclerView.setVisibility(View.VISIBLE);
@@ -209,286 +213,25 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         setDownloadState(true);
 
         boolean skipSubDeps = binding.cbSkipSubdependencies.isChecked();
-        var resolver = new DependencyResolver(group, artifact, version, skipSubDeps, buildSettings);
         var handler = new Handler(Looper.getMainLooper());
 
         downloadExecutor.execute(
                 () -> {
-                    BuiltInLibraries.maybeExtractAndroidJar(
-                            (message, progress) ->
-                                    handler.post(
-                                            () -> {
-                                                if (binding != null)
-                                                    binding.overallProgress.setIndeterminate(true);
-                                            }));
-                    BuiltInLibraries.maybeExtractCoreLambdaStubsJar();
-
                     try {
-                        resolver.resolveDependency(
-                                new DependencyResolver.DependencyResolverCallback() {
-                                    @Override
-                                    public void onResolving(
-                                            @NonNull Artifact artifact,
-                                            @NonNull Artifact dependency) {
+                        var resolver =
+                                new DependencyResolver(
+                                        group, artifact, version, skipSubDeps, buildSettings);
+                        BuiltInLibraries.maybeExtractAndroidJar(
+                                (message, progress) ->
                                         handler.post(
                                                 () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dependency);
-                                                    item.setState(
-                                                            DependencyDownloadItem.DownloadState
-                                                                    .RESOLVING);
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
+                                                    if (binding != null)
+                                                        binding.overallProgress.setIndeterminate(
+                                                                true);
+                                                }));
+                        BuiltInLibraries.maybeExtractCoreLambdaStubsJar();
 
-                                    @Override
-                                    public void onResolutionComplete(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () ->
-                                                        updateDependencyState(
-                                                                dep,
-                                                                DependencyDownloadItem.DownloadState
-                                                                        .COMPLETED));
-                                    }
-
-                                    @Override
-                                    public void onArtifactNotFound(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    setDownloadState(false);
-                                                    var activity = getActivity();
-                                                    if (activity != null
-                                                            && !activity.isFinishing()
-                                                            && !activity.isDestroyed())
-                                                        SketchwareUtil.showAnErrorOccurredDialog(
-                                                                activity,
-                                                                Helper.getResString(
-                                                                        R.string
-                                                                                .library_dependency_not_found,
-                                                                        dep));
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onSkippingResolution(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setState(
-                                                            DependencyDownloadItem.DownloadState
-                                                                    .COMPLETED);
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onVersionNotFound(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setError(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .error_version_not_available));
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onDependenciesNotFound(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setError(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .error_dependencies_not_found));
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onInvalidScope(
-                                            @NonNull Artifact dep, @NonNull String scope) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setError(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .error_invalid_scope_format,
-                                                                    scope));
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
-
-                                    @Override
-                                    public void invalidPackaging(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setError(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .error_invalid_packaging));
-                                                    dependencyAdapter.updateDependency(item);
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onDownloadStart(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    setDownloadState(true);
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setState(
-                                                            DependencyDownloadItem.DownloadState
-                                                                    .DOWNLOADING);
-                                                    dependencyAdapter.updateDependency(item);
-                                                    updateOverallProgress();
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onDownloadEnd(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () -> {
-                                                    updateDependencyState(
-                                                            dep,
-                                                            DependencyDownloadItem.DownloadState
-                                                                    .COMPLETED);
-                                                    updateOverallProgress();
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onDownloadError(
-                                            @NonNull Artifact dep, @NonNull Throwable e) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dep);
-                                                    item.setError(e.getMessage());
-                                                    dependencyAdapter.updateDependency(item);
-                                                    setDownloadState(false);
-                                                    if (isStoragePermissionError(e)) {
-                                                        showStorageAccessError();
-                                                    } else {
-                                                        var activity = getActivity();
-                                                        if (activity != null
-                                                                && !activity.isFinishing()
-                                                                && !activity.isDestroyed())
-                                                            SketchwareUtil
-                                                                    .showAnErrorOccurredDialog(
-                                                                            activity,
-                                                                            "Downloading dependency '"
-                                                                                    + dep
-                                                                                    + "' failed: "
-                                                                                    + Log
-                                                                                            .getStackTraceString(
-                                                                                                    e));
-                                                    }
-                                                });
-                                    }
-
-                                    @Override
-                                    public void unzipping(@NonNull Artifact artifact) {
-                                        handler.post(
-                                                () ->
-                                                        updateDependencyState(
-                                                                artifact,
-                                                                DependencyDownloadItem.DownloadState
-                                                                        .UNZIPPING));
-                                    }
-
-                                    @Override
-                                    public void dexing(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () ->
-                                                        updateDependencyState(
-                                                                dep,
-                                                                DependencyDownloadItem.DownloadState
-                                                                        .DEXING));
-                                    }
-
-                                    @Override
-                                    public void onResolutionTimeout(@NonNull Artifact dep) {
-                                        handler.post(
-                                                () ->
-                                                        SketchwareUtil.toast(
-                                                                Helper.getResString(
-                                                                        R.string
-                                                                                .library_resolution_timeout,
-                                                                        dep.getArtifactId())));
-                                    }
-
-                                    @Override
-                                    public void dexingFailed(
-                                            @NonNull Artifact dependency, @NonNull Exception e) {
-                                        handler.post(
-                                                () -> {
-                                                    DependencyDownloadItem item =
-                                                            findOrCreateDependencyItem(dependency);
-                                                    item.setError(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .error_dexing_failed_format,
-                                                                    e.getMessage()));
-                                                    dependencyAdapter.updateDependency(item);
-                                                    setDownloadState(false);
-                                                    var activity = getActivity();
-                                                    if (activity != null
-                                                            && !activity.isFinishing()
-                                                            && !activity.isDestroyed())
-                                                        SketchwareUtil.showAnErrorOccurredDialog(
-                                                                activity,
-                                                                "Dexing dependency '"
-                                                                        + dependency
-                                                                        + "' failed: "
-                                                                        + Log.getStackTraceString(
-                                                                                e));
-                                                });
-                                    }
-
-                                    @Override
-                                    public void onTaskCompleted(
-                                            @NonNull List<String> dependencies) {
-                                        handler.post(
-                                                () -> {
-                                                    Map<String, String> dependencyCoordinates =
-                                                            buildDependencyCoordinates(
-                                                                    dependencies);
-                                                    if (downloadExecutor != null
-                                                            && !downloadExecutor.isShutdown()) {
-                                                        downloadExecutor.execute(
-                                                                () ->
-                                                                        finalizeDownloadedLibraries(
-                                                                                dependencies,
-                                                                                dependencyCoordinates,
-                                                                                handler));
-                                                    } else {
-                                                        BackgroundTasks.runIo(
-                                                                TaskHost.of(
-                                                                        LibraryDownloaderDialogFragment
-                                                                                .this),
-                                                                "LibraryDownloaderDialogFragment",
-                                                                () ->
-                                                                        finalizeDownloadedLibraries(
-                                                                                dependencies,
-                                                                                dependencyCoordinates,
-                                                                                handler),
-                                                                null,
-                                                                null);
-                                                    }
-                                                });
-                                    }
-                                });
+                        resolver.resolveDependency(downloadCallback(handler));
                     } catch (Throwable e) {
                         handler.post(
                                 () -> {
@@ -506,6 +249,150 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                                 });
                     }
                 });
+    }
+
+    private DependencyResolver.DependencyResolverCallback downloadCallback(Handler handler) {
+        return new DependencyResolver.DependencyResolverCallback() {
+            @Override
+            public void onResolving(@NonNull Artifact artifact, @NonNull Artifact dependency) {
+                handler.post(() -> updateDependencyState(dependency, DownloadState.RESOLVING));
+            }
+
+            @Override
+            public void onResolutionComplete(@NonNull Artifact dep) {
+                handler.post(() -> updateDependencyState(dep, DownloadState.COMPLETED));
+            }
+
+            @Override
+            public void onArtifactNotFound(@NonNull Artifact dep) {
+                handler.post(
+                        () ->
+                                showResolutionError(
+                                        dep,
+                                        Helper.getResString(
+                                                R.string.error_dependencies_not_found)));
+            }
+
+            @Override
+            public void onSkippingResolution(@NonNull Artifact dep) {
+                onResolutionComplete(dep);
+            }
+
+            @Override
+            public void invalidPackaging(@NonNull Artifact dep) {
+                handler.post(
+                        () ->
+                                showResolutionError(
+                                        dep,
+                                        Helper.getResString(R.string.error_invalid_packaging)));
+            }
+
+            @Override
+            public void onDownloadStart(@NonNull Artifact dep) {
+                handler.post(
+                        () -> {
+                            updateDependencyState(dep, DownloadState.DOWNLOADING);
+                            updateOverallProgress();
+                        });
+            }
+
+            @Override
+            public void onDownloadEnd(@NonNull Artifact dep) {
+                handler.post(
+                        () -> {
+                            updateDependencyState(dep, DownloadState.COMPLETED);
+                            updateOverallProgress();
+                        });
+            }
+
+            @Override
+            public void onDownloadError(@NonNull Artifact dep, @NonNull Throwable e) {
+                Log.e("LibraryDownloader", "Download failed for " + dep, e);
+                handler.post(
+                        () -> {
+                            if (binding == null) return;
+                            if (isStoragePermissionError(e)) {
+                                findOrCreateDependencyItem(dep)
+                                        .setError(
+                                                Helper.getResString(
+                                                        R.string
+                                                                .common_message_permission_storage));
+                                setDownloadState(false);
+                                showStorageAccessError();
+                            } else {
+                                showResolutionError(dep, e.getMessage());
+                            }
+                        });
+            }
+
+            @Override
+            public void unzipping(@NonNull Artifact artifact) {
+                handler.post(() -> updateDependencyState(artifact, DownloadState.UNZIPPING));
+            }
+
+            @Override
+            public void dexing(@NonNull Artifact dep) {
+                handler.post(() -> updateDependencyState(dep, DownloadState.DEXING));
+            }
+
+            @Override
+            public void onResolutionTimeout(@NonNull Artifact dep) {
+                handler.post(
+                        () ->
+                                SketchwareUtil.toast(
+                                        Helper.getResString(
+                                                R.string.library_resolution_timeout,
+                                                dep.getArtifactId())));
+            }
+
+            @Override
+            public void dexingFailed(@NonNull Artifact dependency, @NonNull Exception e) {
+                Log.e("LibraryDownloader", "Dexing failed for " + dependency, e);
+                handler.post(
+                        () ->
+                                showResolutionError(
+                                        dependency,
+                                        Helper.getResString(
+                                                R.string.error_dexing_failed_format,
+                                                e.getMessage())));
+            }
+
+            @Override
+            public void onTaskCompleted(@NonNull List<String> dependencies) {
+                handler.post(
+                        () -> {
+                            var coordinates = buildDependencyCoordinates(dependencies);
+                            Runnable finish =
+                                    () ->
+                                            finalizeDownloadedLibraries(
+                                                    dependencies, coordinates, handler);
+                            if (downloadExecutor != null && !downloadExecutor.isShutdown()) {
+                                downloadExecutor.execute(finish);
+                            } else {
+                                BackgroundTasks.runIo(
+                                        TaskHost.of(LibraryDownloaderDialogFragment.this),
+                                        "LibraryDownloaderDialogFragment",
+                                        finish::run,
+                                        null,
+                                        null);
+                            }
+                        });
+            }
+        };
+    }
+
+    private void showResolutionError(Artifact dep, String message) {
+        if (binding == null) return;
+        if (message == null || message.isEmpty())
+            message = Helper.getResString(R.string.library_download_unknown_error);
+        findOrCreateDependencyItem(dep).setError(message);
+        setDownloadState(false);
+        var activity = getActivity();
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            SketchwareUtil.showAnErrorOccurredDialog(
+                    activity,
+                    Helper.getResString(R.string.library_resolution_failed, dep, message));
+        }
     }
 
     private DependencyDownloadItem findOrCreateDependencyItem(Artifact artifact) {
@@ -551,30 +438,12 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         return dependencyCoordinates;
     }
 
-    private void persistDependencyCoordinates(Map<String, String> dependencyCoordinates) {
+    private void persistDependencyCoordinates(Map<String, String> dependencyCoordinates)
+            throws IOException {
         for (Map.Entry<String, String> entry : dependencyCoordinates.entrySet()) {
-            File libraryDirectory = resolveLibraryDirectory(entry.getKey());
-            if (!libraryDirectory.exists() && !libraryDirectory.mkdirs()) {
-                continue;
-            }
-            FileUtil.writeFile(
-                    new File(libraryDirectory, "maven-coordinate").getAbsolutePath(),
-                    entry.getValue());
+            File library = LocalLibrariesUtil.getLocalLibraryDirectory(entry.getKey());
+            DefinitionFiles.writeText(new File(library, "maven-coordinate"), entry.getValue());
         }
-    }
-
-    private File resolveLibraryDirectory(String libraryName) {
-        File primaryDirectory = new File(SketchwarePaths.getLocalLibsDir(), libraryName);
-        if (primaryDirectory.exists()) {
-            return primaryDirectory;
-        }
-
-        File fallbackDirectory = new File(SketchwarePaths.getLocalLibsFallbackDir(), libraryName);
-        if (fallbackDirectory.exists()) {
-            return fallbackDirectory;
-        }
-
-        return primaryDirectory;
     }
 
     private void finalizeDownloadedLibraries(
@@ -586,14 +455,10 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                         LocalLibrariesUtil.getLocalLibraryDirectory(name));
             }
             if (!notAssociatedWithProject) {
-                var fileContent = FileUtil.readFile(localLibFile);
-                ArrayList<HashMap<String, Object>> enabledLibs;
-                try {
-                    enabledLibs = gson.fromJson(fileContent, Helper.TYPE_MAP_LIST);
-                    if (enabledLibs == null) enabledLibs = new ArrayList<>();
-                } catch (com.google.gson.JsonSyntaxException e) {
-                    enabledLibs = new ArrayList<>();
-                }
+                File config = new File(localLibFile);
+                ArrayList<HashMap<String, Object>> enabledLibs =
+                        gson.fromJson(DefinitionFiles.read(config), Helper.TYPE_MAP_LIST);
+                if (enabledLibs == null) enabledLibs = new ArrayList<>();
 
                 // Remove existing entries for these libraries to avoid duplicates on re-download.
                 java.util.Set<String> newNames = new java.util.HashSet<>(dependencies);
@@ -601,7 +466,11 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                 for (String name : dependencies) {
                     enabledLibs.add(createLibraryMap(name, dependencyCoordinates.get(name)));
                 }
-                FileUtil.writeFile(localLibFile, gson.toJson(enabledLibs));
+                String updated = gson.toJson(enabledLibs);
+                DefinitionFiles.writeText(config, updated);
+                if (!updated.equals(DefinitionFiles.read(config))) {
+                    throw new IOException("Could not update " + config.getName());
+                }
             }
 
             handler.post(
@@ -633,15 +502,11 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         }
     }
 
-    private void updateDependencyState(
-            Artifact artifact, DependencyDownloadItem.DownloadState state) {
-        for (DependencyDownloadItem item : downloadItems) {
-            if (item.getArtifact().equals(artifact)) {
-                item.setState(state);
-                dependencyAdapter.updateDependency(item);
-                break;
-            }
-        }
+    private void updateDependencyState(Artifact artifact, DownloadState state) {
+        if (binding == null) return;
+        var item = findOrCreateDependencyItem(artifact);
+        item.setState(state);
+        dependencyAdapter.updateDependency(item);
     }
 
     private void updateOverallProgress() {
@@ -671,13 +536,13 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         setCancelable(!downloading);
 
         if (!downloading) {
-            binding.dependencyInfo.setVisibility(View.VISIBLE);
+            downloadItems.removeIf(item -> !item.isError());
+            dependencyAdapter.setDependencies(downloadItems);
+            binding.dependencyInfo.setVisibility(
+                    downloadItems.isEmpty() ? View.VISIBLE : View.GONE);
             binding.overallProgress.setVisibility(View.GONE);
-            binding.dependenciesRecyclerView.setVisibility(View.GONE);
-            binding.dependencyInfo.setText(R.string.local_library_manager_dependency_info);
-
-            downloadItems.clear();
-            dependencyAdapter.setDependencies(new ArrayList<>());
+            binding.dependenciesRecyclerView.setVisibility(
+                    downloadItems.isEmpty() ? View.GONE : View.VISIBLE);
         }
     }
 
