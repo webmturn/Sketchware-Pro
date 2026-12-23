@@ -8,7 +8,9 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inspector.WindowInspector;
@@ -41,6 +43,7 @@ import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.codegen.StringResource;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.locale.LanguageOverrideManager;
+import pro.sketchware.widgets.LoadingDialog;
 
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 29)
@@ -287,6 +290,23 @@ public class LanguageSettingsTest {
             input.delete();
             if (exported != null) exported.delete();
         }
+    }
+
+    @Test
+    public void loadingDialogUsesTheLocaleOfItsOwnContext() {
+        launch();
+        scenario.onActivity(
+                activity -> {
+                    var chinese = new ContextThemeWrapper(activity, R.style.Theme_SketchwarePro);
+                    var config = new Configuration();
+                    config.setLocale(Locale.SIMPLIFIED_CHINESE);
+                    chinese.applyOverrideConfiguration(config);
+                    var dialog = new LoadingDialog(chinese);
+                    TextView message = dialog.findViewById(R.id.tv_progress);
+                    assertEquals(
+                            chinese.getString(R.string.common_message_loading),
+                            message.getText().toString());
+                });
     }
 
     @Test

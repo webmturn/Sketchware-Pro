@@ -8,7 +8,6 @@ import android.widget.TextView;
 import androidx.core.view.WindowCompat;
 import com.airbnb.lottie.LottieAnimationView;
 import pro.sketchware.R;
-import pro.sketchware.util.Helper;
 
 public class LoadingDialog extends Dialog {
 
@@ -19,7 +18,7 @@ public class LoadingDialog extends Dialog {
         setContentView(R.layout.progress);
         animationView = findViewById(R.id.anim_sketchware);
         TextView tvProgress = findViewById(R.id.tv_progress);
-        tvProgress.setText(Helper.getResString(R.string.common_message_loading));
+        tvProgress.setText(context.getString(R.string.common_message_loading));
         super.setCancelable(false);
 
         Window window = getWindow();
