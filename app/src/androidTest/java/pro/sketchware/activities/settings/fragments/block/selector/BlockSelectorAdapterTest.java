@@ -18,10 +18,34 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
+import pro.sketchware.activities.settings.fragments.block.selector.details.BlockSelectorDetailsAdapter;
 
 @RunWith(AndroidJUnit4.class)
 public class BlockSelectorAdapterTest {
     private RecyclerView list;
+
+    @Test
+    public void detailsIgnoreStaleClicksAfterRemoval() {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        instrumentation.runOnMainSync(
+                () -> {
+                    var items = new ArrayList<>(List.of("A", "B", "A"));
+                    var clicks = new ArrayList<Integer>();
+                    var adapter =
+                            new BlockSelectorDetailsAdapter((ignored, index) -> clicks.add(index));
+                    adapter.submitList(items);
+                    showList(adapter);
+                    list.findViewHolderForAdapterPosition(2).itemView.performClick();
+                    View oldB = list.findViewHolderForAdapterPosition(1).itemView;
+
+                    items.remove(0);
+                    adapter.notifyDataSetChanged();
+                    oldB.performClick();
+                    layout();
+                    list.findViewHolderForAdapterPosition(0).itemView.performClick();
+                    assertEquals(List.of(2, 0), clicks);
+                });
+    }
 
     @Test
     public void removingRowsUpdatesClickPositionsAndRoundedCorners() throws Exception {
@@ -45,16 +69,8 @@ public class BlockSelectorAdapterTest {
                 };
         instrumentation.runOnMainSync(
                 () -> {
-                    var context =
-                            new ContextThemeWrapper(
-                                    instrumentation.getTargetContext(),
-                                    R.style.Theme_SketchwarePro);
-                    list = new RecyclerView(context);
-                    list.setLayoutManager(new LinearLayoutManager(context));
-                    list.setItemAnimator(null);
-                    list.setAdapter(adapter);
                     adapter.submitSelectors(selectors);
-                    layout();
+                    showList(adapter);
                     selectors.remove(4);
                     selectors.remove(1);
                     adapter.submitSelectors(selectors);
@@ -73,6 +89,18 @@ public class BlockSelectorAdapterTest {
                     float[] radii = ((GradientDrawable) ripple.getDrawable(0)).getCornerRadii();
                     assertTrue("The last row needs rounded bottom corners", radii[4] > radii[0]);
                 });
+    }
+
+    private void showList(RecyclerView.Adapter<?> adapter) {
+        var context =
+                new ContextThemeWrapper(
+                        InstrumentationRegistry.getInstrumentation().getTargetContext(),
+                        R.style.Theme_SketchwarePro);
+        list = new RecyclerView(context);
+        list.setLayoutManager(new LinearLayoutManager(context));
+        list.setItemAnimator(null);
+        list.setAdapter(adapter);
+        layout();
     }
 
     private void layout() {
