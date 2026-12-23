@@ -117,6 +117,7 @@ import pro.sketchware.graphics.NinePatchDecoder;
 import pro.sketchware.graphics.SvgUtils;
 import pro.sketchware.graphics.VectorDrawableLoader;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.FontPreview;
 import pro.sketchware.util.InvokeUtil;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.MapValueHelper;
@@ -624,7 +625,7 @@ public class ViewPane extends RelativeLayout {
         }
         if (classInfo.matchesType("TextView")) {
             TextView textView = (TextView) view;
-            updateTextView(textView, viewBean);
+            updateTextView(textView, viewBean, injectHandler);
             if (!classInfo.isExactType("Button") && !classInfo.isExactType("Switch")) {
                 textView.setGravity(viewBean.layout.gravity);
             } else {
@@ -1616,31 +1617,20 @@ public class ViewPane extends RelativeLayout {
         return fontPaths;
     }
 
-    private void updateTextView(TextView textView, ViewBean viewBean) {
+    private void updateTextView(
+            TextView textView, ViewBean viewBean, InjectAttributeHandler attributes) {
         String textContent = viewBean.text.text;
         if (textContent != null && textContent.contains("\\n")) {
             textContent = viewBean.text.text.replace("\\n", "\n");
         }
         textView.setText(
                 textContent.startsWith(stringsStart) ? getXmlString(textContent) : textContent);
-        String textFont = new InjectAttributeHandler(viewBean).getAttributeValueOf("fontFamily");
-        if (textFont != null && !textFont.isEmpty()) {
-            if (textFont.startsWith("@font/")) {
-                textFont = textFont.substring(6);
-                String textFontPath = getImportedFontPath(textFont);
-                textView.setTypeface(
-                        textFontPath != null
-                                        && !textFontPath.isEmpty()
-                                        && new File(textFontPath).exists()
-                                ? Typeface.createFromFile(textFontPath)
-                                : null,
-                        viewBean.text.textType);
-            } else {
-                textView.setTypeface(null, viewBean.text.textType);
-            }
-        } else {
-            textView.setTypeface(null, viewBean.text.textType);
-        }
+        String font = attributes.getAttributeValueOf("fontFamily");
+        Typeface typeface =
+                font.startsWith("@font/")
+                        ? FontPreview.load(getImportedFontPath(font.substring(6)))
+                        : null;
+        textView.setTypeface(typeface, viewBean.text.textType);
         if (viewBean.text.resTextColor == null) {
             if (viewBean.text.textColor == 0xffffff) {
                 textView.setTextColor(

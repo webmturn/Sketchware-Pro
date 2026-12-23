@@ -173,7 +173,11 @@ public class PaletteWidget extends LinearLayout {
                     case "WaveSideBar" -> new IconWaveSideBar(context);
                     case "SignInButton" -> new IconGoogleSignInButton(context);
                     case "MaterialButton" -> new IconMaterialButton(context);
-                    case "CircleImageView" -> new IconCircleImageView(context);
+                    case "CircleImageView" -> {
+                        var circle = new IconCircleImageView(context);
+                        circle.setResourceName(name);
+                        yield circle;
+                    }
                     case "LottieAnimation" -> new IconLottieAnimation(context);
                     case "YoutubePlayer" -> new IconYoutubePlayer(context);
                     case "OTPView" -> new IconOTPView(context);

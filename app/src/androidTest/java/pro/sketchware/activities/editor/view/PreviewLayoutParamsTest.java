@@ -14,6 +14,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -292,6 +293,28 @@ public class PreviewLayoutParamsTest {
                     compat.configurations.put("theme", "Dark");
                     editor.initialize(projectId, file);
                     assertEquals(expected, toolbarColor(editor));
+                });
+    }
+
+    @Test
+    public void invalidFontKeepsThePreviewTextAndStyle() {
+        onMain(
+                () -> {
+                    String path =
+                            SketchwarePaths.getProjectResourcePath(projectId) + "/font/bad.ttf";
+                    FileUtil.writeFile(path, "not a font");
+                    assertTrue(new File(path).isFile());
+                    var text =
+                            bean(
+                                    ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW,
+                                    ViewBean.VIEW_TYPE_LAYOUT_LINEAR,
+                                    new int[8]);
+                    text.inject = "android:fontFamily=\"@font/bad\"";
+                    text.text.text = "Preview";
+                    text.text.textType = Typeface.BOLD;
+                    TextView view = (TextView) new Environment(320).pane().createItemView(text);
+                    assertEquals("Preview", view.getText().toString());
+                    assertTrue(view.getTypeface().isBold());
                 });
     }
 

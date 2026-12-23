@@ -35,6 +35,8 @@ import pro.sketchware.activities.editor.view.item.ItemCodeView;
 import pro.sketchware.activities.editor.view.item.ItemOTPView;
 import pro.sketchware.activities.editor.view.item.ItemPatternLockView;
 import pro.sketchware.activities.editor.view.item.ItemProgressBar;
+import pro.sketchware.activities.editor.view.palette.IconCircleImageView;
+import pro.sketchware.activities.editor.view.palette.PaletteWidget;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
@@ -48,6 +50,29 @@ import pro.sketchware.util.ViewUtil;
 /** Verifies preview dimensions, attribute updates, and visible content on Android. */
 @RunWith(AndroidJUnit4.class)
 public class LibraryWidgetPreviewTest {
+    @Test
+    public void circleImageFromPaletteKeepsItsDefaultImageInGeneratedXml() throws Exception {
+        onMain(
+                () -> {
+                    var palette = new PaletteWidget(themed(R.style.Theme_SketchwarePro));
+                    var icon =
+                            (IconCircleImageView)
+                                    palette.extraWidget("", "CircleImageView", "default_image");
+                    ViewBean bean = icon.getBean();
+                    bean.id = "avatar";
+                    bean.parent = "root";
+                    BuildConfig config = new BuildConfig();
+                    config.sc_id = "PreviewAvatar";
+                    var file =
+                            new ProjectFileBean(
+                                    ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW, "avatar");
+                    var generator = new LayoutGenerator(config, file);
+                    generator.setViews(new ArrayList<>(List.of(bean)));
+                    String xml = generator.toXmlString();
+                    assertTrue(xml.contains("android:src=\"@drawable/default_image\""));
+                });
+    }
+
     @Test
     public void narrowCodePreviewKeepsLineNumbersAndTextSize() throws Exception {
         onMain(
