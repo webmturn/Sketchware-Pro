@@ -826,8 +826,10 @@ public class ProjectFilePaths {
                                     BuildConfig.PERMISSION_ACCESS_FINE_LOCATION);
                     case ComponentBean.COMPONENT_TYPE_NOTIFICATION ->
                             buildConfig.isNotificationUsed = true;
-                    case ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE ->
-                            buildConfig.constVarComponent.isFCMUsed = true;
+                    case ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE -> {
+                        buildConfig.constVarComponent.isFCMUsed = true;
+                        buildConfig.addPermission(BuildConfig.PERMISSION_INTERNET);
+                    }
                     case ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_GOOGLE_LOGIN ->
                             buildConfig.constVarComponent.isFBGoogleUsed = true;
                     default -> {}

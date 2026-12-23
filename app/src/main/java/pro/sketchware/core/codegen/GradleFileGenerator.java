@@ -160,7 +160,12 @@ public class GradleFileGenerator {
                             "com.google.android.material", "material", BuiltInLibraries.MATERIAL));
         }
 
-        if (metadata.isFirebaseEnabled) {
+        ConstVarComponent extraMetadata = metadata.constVarComponent;
+        boolean includeMessaging =
+                extraMetadata.isFCMUsed
+                        && isLibraryNotExcluded(
+                                BuiltInLibraries.FIREBASE_MESSAGING, excludedLibraries);
+        if (metadata.isFirebaseEnabled || includeMessaging) {
             content.append("implementation platform('com.google.firebase:firebase-bom:")
                     .append(FIREBASE_BOM_VERSION)
                     .append("')\r\n");
@@ -219,7 +224,6 @@ public class GradleFileGenerator {
                             "okhttp-android"));
         }
 
-        ConstVarComponent extraMetadata = metadata.constVarComponent;
         if (isLibraryNotExcluded(BuiltInLibraries.CIRCLEIMAGEVIEW, excludedLibraries)
                 && extraMetadata.isCircleImageViewUsed) {
             content.append(
@@ -282,8 +286,7 @@ public class GradleFileGenerator {
                             BuiltInLibraries.PLAY_SERVICES_AUTH));
         }
 
-        if (isLibraryNotExcluded(BuiltInLibraries.FIREBASE_MESSAGING, excludedLibraries)
-                && extraMetadata.isFCMUsed) {
+        if (includeMessaging) {
             content.append("implementation 'com.google.firebase:firebase-messaging'\r\n");
         }
 

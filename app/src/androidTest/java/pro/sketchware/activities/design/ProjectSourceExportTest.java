@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.Manifest;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -17,6 +18,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -26,9 +29,15 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.activities.export.ExportProjectActivity;
+import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
+import pro.sketchware.core.build.ProjectFilePaths;
+import pro.sketchware.core.codegen.GradleFileGenerator;
+import pro.sketchware.core.codegen.ManifestGenerator;
 import pro.sketchware.core.library.BuiltInLibraries;
+import pro.sketchware.core.library.BuiltInLibraryManager;
+import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ProjectSettings;
@@ -37,6 +46,47 @@ import pro.sketchware.util.FileUtil;
 
 @RunWith(AndroidJUnit4.class)
 public class ProjectSourceExportTest {
+    @Test
+    public void messagingWithoutFirebaseSettingsStillGetsInternetAndDependencyVersion()
+            throws Exception {
+        try (var project = new ProjectEditorPersistenceTest.Fixture()) {
+            project.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(project.id);
+            var files = ProjectDataManager.getFileManager(project.id);
+            var data = ProjectDataManager.getProjectDataManager(project.id);
+            data.addComponent(
+                    files.getActivities().get(0).getJavaName(),
+                    ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE,
+                    "messaging");
+            var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            var paths = new ProjectFilePaths(context, project.id);
+            paths.initializeMetadata(
+                    ProjectDataManager.getLibraryManager(project.id),
+                    files,
+                    data,
+                    ProjectFilePaths.ExportType.ANDROID_STUDIO);
+            var config = paths.buildConfig;
+            assertFalse(config.isFirebaseEnabled);
+            var generator =
+                    new ManifestGenerator(
+                            config, new ArrayList<>(), new BuiltInLibraryManager(project.id), data);
+            generator.setProjectFilePaths(paths);
+            assertTrue(generator.generateManifest().contains(Manifest.permission.INTERNET));
+
+            String gradle = GradleFileGenerator.getBuildGradleString(36, 24, "33", config, false);
+            assertTrue(gradle.contains("com.google.firebase:firebase-messaging'"));
+            assertTrue(gradle.contains("platform('com.google.firebase:firebase-bom:"));
+
+            var messaging =
+                    BuiltInLibraries.BuiltInLibrary.ofName(BuiltInLibraries.FIREBASE_MESSAGING)
+                            .orElseThrow();
+            ExcludeBuiltInLibrariesConfig.saveConfig(project.id, true, List.of(messaging));
+            gradle = GradleFileGenerator.getBuildGradleString(36, 24, "33", config, false);
+            assertFalse(gradle.contains("firebase-messaging"));
+            assertFalse(gradle.contains("firebase-bom"));
+        }
+    }
+
     @Test(timeout = 30000)
     public void exportedZipContainsTheManifestApplicationCustomIconAndPlayer() throws Exception {
         try (var project = new ProjectEditorPersistenceTest.Fixture()) {
