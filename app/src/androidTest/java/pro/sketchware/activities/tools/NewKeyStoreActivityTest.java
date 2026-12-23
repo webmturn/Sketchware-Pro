@@ -11,13 +11,36 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Locale;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
+import pro.sketchware.core.build.KeyStoreManager;
 
 @RunWith(AndroidJUnit4.class)
 public class NewKeyStoreActivityTest {
+    @Test
+    public void certificateDatesUseAsciiDigitsWithoutChangingTheAppLanguage() throws Exception {
+        Locale defaultLocale = Locale.getDefault();
+        Locale format = Locale.getDefault(Locale.Category.FORMAT);
+        Locale display = Locale.getDefault(Locale.Category.DISPLAY);
+        try {
+            Locale arabic = Locale.forLanguageTag("ar-EG");
+            Locale.setDefault(arabic);
+            var manager = new KeyStoreManager();
+            manager.generateKeyPair("CN=Test", 7, "upload", "test-password");
+            ((X509Certificate) manager.keyStore.getCertificate("upload")).checkValidity();
+            assertEquals(arabic, Locale.getDefault());
+            assertEquals(arabic, Locale.getDefault(Locale.Category.FORMAT));
+        } finally {
+            Locale.setDefault(defaultLocale);
+            Locale.setDefault(Locale.Category.FORMAT, format);
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+        }
+    }
+
     @Test
     public void navigationStaysOnTheFormWhileSaving() throws Exception {
         // Test the form state without replacing the shared keystore on the device.

@@ -12,6 +12,24 @@ import org.junit.Test;
 
 public class KeyStoreManagerTest {
     @Test
+    public void localizedDigitsDoNotBreakCertificateDates() throws Exception {
+        Locale original = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            for (String language : new String[] {"ar-EG", "fa-IR"}) {
+                Locale locale = Locale.forLanguageTag(language);
+                Locale.setDefault(Locale.Category.FORMAT, locale);
+                var manager = new KeyStoreManager();
+                manager.generateKeyPair("CN=Test", 30, "upload", "test-password");
+                var certificate = (X509Certificate) manager.keyStore.getCertificate("upload");
+                certificate.checkValidity();
+                assertEquals(locale, Locale.getDefault(Locale.Category.FORMAT));
+            }
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, original);
+        }
+    }
+
+    @Test
     public void newJksContainsAnRsa2048Sha256CertificateWithTheRequestedValidity()
             throws Exception {
         String alias = "upload";

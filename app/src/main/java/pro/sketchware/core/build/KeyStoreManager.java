@@ -19,7 +19,9 @@ import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.Enumeration;
+import java.util.Locale;
 import org.spongycastle.jce.X509Principal;
 import org.spongycastle.jce.provider.BouncyCastleProvider;
 import org.spongycastle.x509.X509V3CertificateGenerator;
@@ -96,14 +98,14 @@ public class KeyStoreManager {
             x509V3CertificateGenerator.setSerialNumber(
                     new BigInteger(128, secureRandom).add(BigInteger.ONE));
             x509V3CertificateGenerator.setIssuerDN(x509Principal);
-            Calendar validity = Calendar.getInstance();
+            Calendar validity = Calendar.getInstance(Locale.US);
             if (validityYears <= 0 || validityYears > 9999 - validity.get(Calendar.YEAR)) {
                 throw new GeneralSecurityException(
                         "Invalid certificate validity: " + validityYears);
             }
-            x509V3CertificateGenerator.setNotBefore(validity.getTime());
+            Date start = validity.getTime();
             validity.add(Calendar.YEAR, validityYears);
-            x509V3CertificateGenerator.setNotAfter(validity.getTime());
+            setValidity(x509V3CertificateGenerator, start, validity.getTime());
             x509V3CertificateGenerator.setSubjectDN(x509Principal);
             x509V3CertificateGenerator.setPublicKey(keyPair.getPublic());
             x509V3CertificateGenerator.setSignatureAlgorithm("SHA256withRSA");
@@ -121,6 +123,19 @@ public class KeyStoreManager {
         } catch (LoadKeystoreException loadKeystoreException) {
             Log.e("KeyStoreManager", "Failed to access keystore", loadKeystoreException);
             throw loadKeystoreException;
+        }
+    }
+
+    public static synchronized void setValidity(
+            X509V3CertificateGenerator cert, Date start, Date end) {
+        // SpongyCastle 1.47 formats ASN.1 dates with the default calendar and digits.
+        Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.US);
+            cert.setNotBefore(start);
+            cert.setNotAfter(end);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
         }
     }
 

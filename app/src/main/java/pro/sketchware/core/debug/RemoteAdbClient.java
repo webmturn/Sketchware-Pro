@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import org.spongycastle.jce.X509Principal;
 import org.spongycastle.jce.provider.BouncyCastleProvider;
 import org.spongycastle.x509.X509V3CertificateGenerator;
+import pro.sketchware.core.build.KeyStoreManager;
 
 /** The same private, non-backed-up identity is used for pairing and every later connection. */
 final class RemoteAdbClient extends AbsAdbConnectionManager {
@@ -53,8 +54,11 @@ final class RemoteAdbClient extends AbsAdbConnectionManager {
             cert.setSerialNumber(new BigInteger(128, new SecureRandom()).add(BigInteger.ONE));
             cert.setIssuerDN(name);
             cert.setSubjectDN(name);
-            cert.setNotBefore(new Date(System.currentTimeMillis() - 86400000L));
-            cert.setNotAfter(new Date(System.currentTimeMillis() + 10L * 365 * 86400000));
+            long now = System.currentTimeMillis();
+            KeyStoreManager.setValidity(
+                    cert,
+                    new Date(now - TimeUnit.DAYS.toMillis(1)),
+                    new Date(now + TimeUnit.DAYS.toMillis(3650)));
             cert.setPublicKey(pair.getPublic());
             cert.setSignatureAlgorithm("SHA256withRSA");
             certificate = cert.generate(privateKey, "SC");
