@@ -1,12 +1,7 @@
 package pro.sketchware.activities.editor.manage.view.fragments;
 
-import pro.sketchware.activities.editor.manage.view.ViewPresetRequestCodes;
-import pro.sketchware.core.layout.ViewTypeNames;
-
 import android.app.Activity;
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -14,29 +9,28 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
-
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.util.Helper;
-
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
+import java.util.ArrayList;
+import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
 import pro.sketchware.activities.editor.manage.view.AddViewActivity;
 import pro.sketchware.activities.editor.manage.view.ManageViewActivity;
-import pro.sketchware.activities.editor.manage.view.PresetSettingActivity;
-
-import java.util.ArrayList;
-
-import pro.sketchware.R;
-import pro.sketchware.databinding.ManageViewListItemBinding;
 import pro.sketchware.activities.editor.manage.view.PresetLayoutFactory;
+import pro.sketchware.activities.editor.manage.view.PresetSettingActivity;
+import pro.sketchware.activities.editor.manage.view.ViewPresetRequestCodes;
 import pro.sketchware.beans.EventBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.layout.ViewTypeNames;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.databinding.ManageViewListItemBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 
 public class ViewFilesFragment extends BaseFragment {
@@ -60,7 +54,8 @@ public class ViewFilesFragment extends BaseFragment {
         int counter = nameCounters[beanType] + 1;
         nameCounters[beanType] = counter;
         String candidateId = baseName + counter;
-        ArrayList<ViewBean> viewBeans = ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
+        ArrayList<ViewBean> viewBeans =
+                ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
         xmlName = candidateId;
 
         while (true) {
@@ -112,7 +107,8 @@ public class ViewFilesFragment extends BaseFragment {
             ((ManageViewActivity) getActivity()).removeCustomView(drawerName);
         }
 
-        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER) || projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                || projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
             ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
         }
     }
@@ -126,19 +122,28 @@ public class ViewFilesFragment extends BaseFragment {
         if (position < 0 || position >= activitiesFiles.size()) return;
         ProjectFileBean projectFileBean = activitiesFiles.get(position);
 
-        ArrayList<ViewBean> fileViewBeans = ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFileBean.getXmlName());
+        ArrayList<ViewBean> fileViewBeans =
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .getViews(projectFileBean.getXmlName());
         for (int i = fileViewBeans.size() - 1; i >= 0; --i) {
-            ProjectDataManager.getProjectDataManager(sc_id).removeView(projectFileBean, fileViewBeans.get(i));
+            ProjectDataManager.getProjectDataManager(sc_id)
+                    .removeView(projectFileBean, fileViewBeans.get(i));
         }
 
         ArrayList<ViewBean> presetViews = getPresetViews(presetFile.presetName);
         for (ViewBean viewBean : ProjectDataStore.getSortedRootViews(presetViews)) {
             viewBean.id = generateWidgetId(viewBean.type, projectFileBean.getXmlName());
-            ProjectDataManager.getProjectDataManager(sc_id).addView(projectFileBean.getXmlName(), viewBean);
+            ProjectDataManager.getProjectDataManager(sc_id)
+                    .addView(projectFileBean.getXmlName(), viewBean);
             if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
                     && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                ProjectDataManager.getProjectDataManager(sc_id).addEvent(projectFileBean.getJavaName(),
-                        EventBean.EVENT_TYPE_VIEW, viewBean.type, viewBean.id, "onClick");
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .addEvent(
+                                projectFileBean.getJavaName(),
+                                EventBean.EVENT_TYPE_VIEW,
+                                viewBean.type,
+                                viewBean.id,
+                                "onClick");
             }
         }
     }
@@ -146,7 +151,8 @@ public class ViewFilesFragment extends BaseFragment {
     public void loadProjectFiles() {
         sc_id = requireActivity().getIntent().getStringExtra("sc_id");
         isAppCompatUsed = requireActivity().getIntent().getStringExtra("compatUseYn");
-        ArrayList<ProjectFileBean> projectFiles = ProjectDataManager.getFileManager(sc_id).getActivities();
+        ArrayList<ProjectFileBean> projectFiles =
+                ProjectDataManager.getFileManager(sc_id).getActivities();
         if (projectFiles != null) {
             boolean isMainActivityFile = false;
             for (ProjectFileBean projectFileBean : projectFiles) {
@@ -158,7 +164,8 @@ public class ViewFilesFragment extends BaseFragment {
                 }
             }
             if (!isMainActivityFile) {
-                activitiesFiles.add(0, new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main"));
+                activitiesFiles.add(
+                        0, new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main"));
             }
         }
     }
@@ -175,7 +182,9 @@ public class ViewFilesFragment extends BaseFragment {
             if (projectFileBean.isSelected) {
                 activitiesFiles.remove(idx);
                 if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-                    ((ManageViewActivity) getActivity()).removeCustomView(ProjectFileBean.getDrawerName(projectFileBean.fileName));
+                    ((ManageViewActivity) getActivity())
+                            .removeCustomView(
+                                    ProjectFileBean.getDrawerName(projectFileBean.fileName));
                 }
             }
         }
@@ -197,29 +206,45 @@ public class ViewFilesFragment extends BaseFragment {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        addViewLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && isAdded()) {
-                        ProjectFileBean projectFileBean = result.getData().getParcelableExtra("project_file");
-                        if (projectFileBean == null) return;
-                        updateProjectFileOptions(projectFileBean);
-                        if (projectFilesAdapter.layoutPosition >= 0 && projectFilesAdapter.layoutPosition < activitiesFiles.size()) {
-                            projectFilesAdapter.notifyItemChanged(projectFilesAdapter.layoutPosition);
-                        }
-                    }
-                });
-        presetLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && isAdded()) {
-                        ProjectFileBean projectFileBean = result.getData().getParcelableExtra("preset_data");
-                        if (projectFileBean == null) return;
-                        updateProjectFileOptions(projectFileBean);
-                        applyPreset(projectFileBean);
-                        if (projectFilesAdapter.layoutPosition >= 0 && projectFilesAdapter.layoutPosition < activitiesFiles.size()) {
-                            projectFilesAdapter.notifyItemChanged(projectFilesAdapter.layoutPosition);
-                        }
-                    }
-                });
+        addViewLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == Activity.RESULT_OK
+                                    && result.getData() != null
+                                    && isAdded()) {
+                                ProjectFileBean projectFileBean =
+                                        result.getData().getParcelableExtra("project_file");
+                                if (projectFileBean == null) return;
+                                updateProjectFileOptions(projectFileBean);
+                                if (projectFilesAdapter.layoutPosition >= 0
+                                        && projectFilesAdapter.layoutPosition
+                                                < activitiesFiles.size()) {
+                                    projectFilesAdapter.notifyItemChanged(
+                                            projectFilesAdapter.layoutPosition);
+                                }
+                            }
+                        });
+        presetLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == Activity.RESULT_OK
+                                    && result.getData() != null
+                                    && isAdded()) {
+                                ProjectFileBean projectFileBean =
+                                        result.getData().getParcelableExtra("preset_data");
+                                if (projectFileBean == null) return;
+                                updateProjectFileOptions(projectFileBean);
+                                applyPreset(projectFileBean);
+                                if (projectFilesAdapter.layoutPosition >= 0
+                                        && projectFilesAdapter.layoutPosition
+                                                < activitiesFiles.size()) {
+                                    projectFilesAdapter.notifyItemChanged(
+                                            projectFilesAdapter.layoutPosition);
+                                }
+                            }
+                        });
     }
 
     @Override
@@ -238,8 +263,10 @@ public class ViewFilesFragment extends BaseFragment {
     }
 
     @Override
-    public View onCreateView(LayoutInflater layoutInflater, ViewGroup parent, Bundle savedInstanceState) {
-        ViewGroup root = (ViewGroup) layoutInflater.inflate(R.layout.fr_manage_view_list, parent, false);
+    public View onCreateView(
+            LayoutInflater layoutInflater, ViewGroup parent, Bundle savedInstanceState) {
+        ViewGroup root =
+                (ViewGroup) layoutInflater.inflate(R.layout.fr_manage_view_list, parent, false);
         activitiesFiles = new ArrayList<>();
         activitiesList = root.findViewById(R.id.list_activities);
         activitiesList.setHasFixedSize(true);
@@ -264,19 +291,23 @@ public class ViewFilesFragment extends BaseFragment {
 
         public ProjectFilesAdapter(RecyclerView recyclerView) {
             if (recyclerView.getLayoutManager() instanceof LinearLayoutManager) {
-                recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                    @Override
-                    public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                        super.onScrolled(recyclerView, dx, dy);
-                        if (dy > 2) {
-                            if (((ManageViewActivity) requireActivity()).fab.isEnabled()) {
-                                ((ManageViewActivity) requireActivity()).fab.hide();
+                recyclerView.addOnScrollListener(
+                        new RecyclerView.OnScrollListener() {
+                            @Override
+                            public void onScrolled(
+                                    @NonNull RecyclerView recyclerView, int dx, int dy) {
+                                super.onScrolled(recyclerView, dx, dy);
+                                if (dy > 2) {
+                                    if (((ManageViewActivity) requireActivity()).fab.isEnabled()) {
+                                        ((ManageViewActivity) requireActivity()).fab.hide();
+                                    }
+                                } else if (dy < -2
+                                        && ((ManageViewActivity) requireActivity())
+                                                .fab.isEnabled()) {
+                                    ((ManageViewActivity) requireActivity()).fab.show();
+                                }
                             }
-                        } else if (dy < -2 && ((ManageViewActivity) requireActivity()).fab.isEnabled()) {
-                            ((ManageViewActivity) requireActivity()).fab.show();
-                        }
-                    }
-                });
+                        });
             }
         }
 
@@ -291,10 +322,13 @@ public class ViewFilesFragment extends BaseFragment {
 
             // Displaying selection state
             viewHolder.binding.chkSelect.setChecked(projectFileBean.isSelected);
-            viewHolder.binding.chkSelect.setVisibility(position == 0 ? View.GONE : isSelectionMode ? View.VISIBLE : View.GONE);
-            viewHolder.binding.imgActivity.setVisibility(isSelectionMode && position != 0 ? View.GONE : View.VISIBLE);
+            viewHolder.binding.chkSelect.setVisibility(
+                    position == 0 ? View.GONE : isSelectionMode ? View.VISIBLE : View.GONE);
+            viewHolder.binding.imgActivity.setVisibility(
+                    isSelectionMode && position != 0 ? View.GONE : View.VISIBLE);
 
-            viewHolder.binding.imgActivity.setImageResource(getImageResByOptions(projectFileBean.options));
+            viewHolder.binding.imgActivity.setImageResource(
+                    getImageResByOptions(projectFileBean.options));
             viewHolder.binding.tvScreenName.setText(projectFileBean.getXmlName());
             viewHolder.binding.tvActivityName.setText(projectFileBean.getJavaName());
         }
@@ -302,14 +336,18 @@ public class ViewFilesFragment extends BaseFragment {
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            ManageViewListItemBinding binding = ManageViewListItemBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false);
+            ManageViewListItemBinding binding =
+                    ManageViewListItemBinding.inflate(
+                            LayoutInflater.from(parent.getContext()), parent, false);
             return new ViewHolder(binding);
         }
 
         private int getImageResByOptions(int options) {
             String option = String.format("%4s", Integer.toBinaryString(options)).replace(' ', '0');
             Resources resources = getContext().getResources();
-            int resId = resources.getIdentifier("activity_" + option, "drawable", getContext().getPackageName());
+            int resId =
+                    resources.getIdentifier(
+                            "activity_" + option, "drawable", getContext().getPackageName());
             return resId != 0 ? resId : R.drawable.default_image;
         }
 
@@ -320,52 +358,68 @@ public class ViewFilesFragment extends BaseFragment {
                 super(binding.getRoot());
                 this.binding = binding;
 
-                binding.viewItem.setOnClickListener(view -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        layoutPosition = getBindingAdapterPosition();
-                        if (layoutPosition == RecyclerView.NO_POSITION || layoutPosition < 0 || layoutPosition >= activitiesFiles.size()) return;
-                        ProjectFileBean projectFileBean = activitiesFiles.get(layoutPosition);
+                binding.viewItem.setOnClickListener(
+                        view -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                layoutPosition = getBindingAdapterPosition();
+                                if (layoutPosition == RecyclerView.NO_POSITION
+                                        || layoutPosition < 0
+                                        || layoutPosition >= activitiesFiles.size()) return;
+                                ProjectFileBean projectFileBean =
+                                        activitiesFiles.get(layoutPosition);
 
-                        if (isSelectionMode) {
-                            if (layoutPosition != 0) {
-                                projectFileBean.isSelected = !projectFileBean.isSelected;
-                                binding.chkSelect.setChecked(projectFileBean.isSelected);
-                                notifyItemChanged(layoutPosition);
+                                if (isSelectionMode) {
+                                    if (layoutPosition != 0) {
+                                        projectFileBean.isSelected = !projectFileBean.isSelected;
+                                        binding.chkSelect.setChecked(projectFileBean.isSelected);
+                                        notifyItemChanged(layoutPosition);
+                                    }
+                                } else {
+                                    Intent intent = new Intent(getContext(), AddViewActivity.class);
+                                    intent.putExtra("project_file", projectFileBean);
+                                    intent.putExtra("request_code", REQUEST_CODE_ADD_VIEW_ACTIVITY);
+                                    addViewLauncher.launch(intent);
+                                }
                             }
-                        } else {
-                            Intent intent = new Intent(getContext(), AddViewActivity.class);
-                            intent.putExtra("project_file", projectFileBean);
-                            intent.putExtra("request_code", REQUEST_CODE_ADD_VIEW_ACTIVITY);
-                            addViewLauncher.launch(intent);
-                        }
-                    }
-                });
+                        });
 
-                binding.viewItem.setOnLongClickListener(view -> {
-                    layoutPosition = getBindingAdapterPosition();
-                    if (layoutPosition == RecyclerView.NO_POSITION || layoutPosition < 0 || layoutPosition >= activitiesFiles.size()) return true;
-                    if (layoutPosition == 0) {
-                        Toast.makeText(getContext(), Helper.getResString(R.string.error_main_activity_cannot_delete), Toast.LENGTH_SHORT).show();
-                        return true;
-                    }
-                    ((ManageViewActivity) getActivity()).setSelectionMode(true);
-                    ProjectFileBean projectFileBean = activitiesFiles.get(layoutPosition);
-                    projectFileBean.isSelected = !projectFileBean.isSelected;
-                    binding.chkSelect.setChecked(projectFileBean.isSelected);
-                    notifyItemChanged(layoutPosition);
-                    return true;
-                });
+                binding.viewItem.setOnLongClickListener(
+                        view -> {
+                            layoutPosition = getBindingAdapterPosition();
+                            if (layoutPosition == RecyclerView.NO_POSITION
+                                    || layoutPosition < 0
+                                    || layoutPosition >= activitiesFiles.size()) return true;
+                            if (layoutPosition == 0) {
+                                Toast.makeText(
+                                                getContext(),
+                                                Helper.getResString(
+                                                        R.string.error_main_activity_cannot_delete),
+                                                Toast.LENGTH_SHORT)
+                                        .show();
+                                return true;
+                            }
+                            ((ManageViewActivity) getActivity()).setSelectionMode(true);
+                            ProjectFileBean projectFileBean = activitiesFiles.get(layoutPosition);
+                            projectFileBean.isSelected = !projectFileBean.isSelected;
+                            binding.chkSelect.setChecked(projectFileBean.isSelected);
+                            notifyItemChanged(layoutPosition);
+                            return true;
+                        });
 
-                binding.imgPresetSetting.setOnClickListener(view -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        layoutPosition = getBindingAdapterPosition();
-                        if (layoutPosition == RecyclerView.NO_POSITION || layoutPosition < 0 || layoutPosition >= activitiesFiles.size()) return;
-                        Intent intent = new Intent(getContext(), PresetSettingActivity.class);
-                        intent.putExtra("request_code", REQUEST_CODE_PRESET_ACTIVITY);
-                        intent.putExtra("edit_mode", true);
-                        presetLauncher.launch(intent);
-                    }
-                });
+                binding.imgPresetSetting.setOnClickListener(
+                        view -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                layoutPosition = getBindingAdapterPosition();
+                                if (layoutPosition == RecyclerView.NO_POSITION
+                                        || layoutPosition < 0
+                                        || layoutPosition >= activitiesFiles.size()) return;
+                                Intent intent =
+                                        new Intent(getContext(), PresetSettingActivity.class);
+                                intent.putExtra("request_code", REQUEST_CODE_PRESET_ACTIVITY);
+                                intent.putExtra("edit_mode", true);
+                                presetLauncher.launch(intent);
+                            }
+                        });
             }
         }
     }

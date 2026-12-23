@@ -1,15 +1,11 @@
 package pro.sketchware.core.validation;
 
-
-import pro.sketchware.util.Helper;
 import android.content.Context;
-
 import com.google.android.material.textfield.TextInputLayout;
-
 import java.util.ArrayList;
 import java.util.regex.Pattern;
-
 import pro.sketchware.R;
+import pro.sketchware.util.Helper;
 
 public class ActivityNameValidator extends BaseValidator {
 
@@ -18,13 +14,22 @@ public class ActivityNameValidator extends BaseValidator {
     private final ArrayList<String> existingNames;
     private String originalName;
 
-    public ActivityNameValidator(Context context, TextInputLayout textInputLayout, String[] reservedNames, ArrayList<String> existingNames) {
+    public ActivityNameValidator(
+            Context context,
+            TextInputLayout textInputLayout,
+            String[] reservedNames,
+            ArrayList<String> existingNames) {
         super(context, textInputLayout);
         this.reservedNames = reservedNames;
         this.existingNames = existingNames;
     }
 
-    public ActivityNameValidator(Context context, TextInputLayout textInputLayout, String[] reservedNames, ArrayList<String> existingNames, String originalName) {
+    public ActivityNameValidator(
+            Context context,
+            TextInputLayout textInputLayout,
+            String[] reservedNames,
+            ArrayList<String> existingNames,
+            String originalName) {
         super(context, textInputLayout);
         this.reservedNames = reservedNames;
         this.existingNames = existingNames;
@@ -46,7 +51,9 @@ public class ActivityNameValidator extends BaseValidator {
             return;
         }
         String currentName = originalName;
-        if (currentName != null && !currentName.isEmpty() && input.toString().equals(originalName)) {
+        if (currentName != null
+                && !currentName.isEmpty()
+                && input.toString().equals(originalName)) {
             textInputLayout.setErrorEnabled(false);
             valid = true;
             return;
@@ -54,7 +61,8 @@ public class ActivityNameValidator extends BaseValidator {
         for (String reservedName : reservedNames) {
             if (input.toString().equals(reservedName)) {
                 textInputLayout.setErrorEnabled(true);
-                textInputLayout.setError(Helper.getResString(R.string.logic_editor_message_reserved_keywords));
+                textInputLayout.setError(
+                        Helper.getResString(R.string.logic_editor_message_reserved_keywords));
                 valid = false;
                 return;
             }
@@ -65,7 +73,9 @@ public class ActivityNameValidator extends BaseValidator {
             valid = false;
         } else if (!Character.isLetter(input.charAt(0))) {
             textInputLayout.setErrorEnabled(true);
-            textInputLayout.setError(Helper.getResString(R.string.logic_editor_message_variable_name_must_start_letter));
+            textInputLayout.setError(
+                    Helper.getResString(
+                            R.string.logic_editor_message_variable_name_must_start_letter));
             valid = false;
         } else if (namePattern.matcher(input.toString()).matches()) {
             textInputLayout.setErrorEnabled(false);

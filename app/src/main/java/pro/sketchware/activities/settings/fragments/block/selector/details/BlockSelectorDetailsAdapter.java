@@ -2,17 +2,17 @@ package pro.sketchware.activities.settings.fragments.block.selector.details;
 
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.databinding.LayoutBlockSelectorBinding;
 import pro.sketchware.activities.settings.fragments.block.selector.BlockSelectorAdapter.OnClickListener;
+import pro.sketchware.databinding.LayoutBlockSelectorBinding;
 import pro.sketchware.util.UI;
 
-public class BlockSelectorDetailsAdapter extends ListAdapter<String, BlockSelectorDetailsAdapter.BlockSelectorDetailsAdapterViewHolder> {
+public class BlockSelectorDetailsAdapter
+        extends ListAdapter<
+                String, BlockSelectorDetailsAdapter.BlockSelectorDetailsAdapterViewHolder> {
 
     public final OnClickListener onClick;
 
@@ -23,17 +23,20 @@ public class BlockSelectorDetailsAdapter extends ListAdapter<String, BlockSelect
 
     @NonNull
     @Override
-    public BlockSelectorDetailsAdapterViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        LayoutBlockSelectorBinding binding = LayoutBlockSelectorBinding.inflate(
-                LayoutInflater.from(parent.getContext()), parent, false
-        );
+    public BlockSelectorDetailsAdapterViewHolder onCreateViewHolder(
+            @NonNull ViewGroup parent, int viewType) {
+        LayoutBlockSelectorBinding binding =
+                LayoutBlockSelectorBinding.inflate(
+                        LayoutInflater.from(parent.getContext()), parent, false);
         return new BlockSelectorDetailsAdapterViewHolder(binding, onClick);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull BlockSelectorDetailsAdapterViewHolder holder, int position) {
+    public void onBindViewHolder(
+            @NonNull BlockSelectorDetailsAdapterViewHolder holder, int position) {
         holder.bind(getItem(position), position);
-        holder.itemView.setBackgroundResource(UI.getShapedBackgroundForList(getCurrentList(), position));
+        holder.itemView.setBackgroundResource(
+                UI.getShapedBackgroundForList(getCurrentList(), position));
     }
 
     public static class BlockSelectorDetailsAdapterViewHolder extends RecyclerView.ViewHolder {
@@ -42,16 +45,18 @@ public class BlockSelectorDetailsAdapter extends ListAdapter<String, BlockSelect
         public String currentString;
         public Integer currentIndex;
 
-        public BlockSelectorDetailsAdapterViewHolder(LayoutBlockSelectorBinding binding, OnClickListener onClick) {
+        public BlockSelectorDetailsAdapterViewHolder(
+                LayoutBlockSelectorBinding binding, OnClickListener onClick) {
             super(binding.getRoot());
             this.binding = binding;
             this.onClick = onClick;
 
-            itemView.setOnClickListener(v -> {
-                if (currentIndex != null) {
-                    onClick.onClick(null, currentIndex);
-                }
-            });
+            itemView.setOnClickListener(
+                    v -> {
+                        if (currentIndex != null) {
+                            onClick.onClick(null, currentIndex);
+                        }
+                    });
         }
 
         public void bind(String string, int index) {
@@ -61,7 +66,8 @@ public class BlockSelectorDetailsAdapter extends ListAdapter<String, BlockSelect
         }
     }
 
-    public static class BlockSelectorDetailsAdapterDiffCallback extends DiffUtil.ItemCallback<String> {
+    public static class BlockSelectorDetailsAdapterDiffCallback
+            extends DiffUtil.ItemCallback<String> {
         @Override
         public boolean areItemsTheSame(@NonNull String oldItem, @NonNull String newItem) {
             return oldItem.equals(newItem);
