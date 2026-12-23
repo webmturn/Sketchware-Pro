@@ -255,7 +255,7 @@ public class EventListFragment extends DesignProjectFragment
         }
     }
 
-    private void deleteMoreBlock(EventBean moreBlock, int position) {
+    private void deleteMoreBlock(EventBean moreBlock) {
         if (currentActivity == null) {
             return;
         }
@@ -272,12 +272,7 @@ public class EventListFragment extends DesignProjectFragment
                             Helper.getResString(R.string.common_message_complete_delete),
                             0)
                     .show();
-            int paletteIndex = getPaletteIndex();
-            ArrayList<EventBean> paletteEvents =
-                    paletteIndex >= 0 ? events.get(paletteIndex) : null;
-            if (paletteEvents != null && position >= 0 && position < paletteEvents.size())
-                paletteEvents.remove(position);
-            eventAdapter.refreshAfterDelete();
+            eventAdapter.removeEvent(moreBlock);
         }
     }
 
@@ -400,7 +395,7 @@ public class EventListFragment extends DesignProjectFragment
         }
     }
 
-    private void showSaveMoreBlockToCollectionsDialog(int moreBlockPosition) {
+    private void showSaveMoreBlockToCollectionsDialog(EventBean moreBlock) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
         dialog.setTitle(R.string.logic_more_block_favorites_save_title);
         dialog.setIcon(R.drawable.ic_bookmark_red_48dp);
@@ -423,8 +418,7 @@ public class EventListFragment extends DesignProjectFragment
                 R.string.common_word_save,
                 (v, which) -> {
                     if (nameValidator.isValid()) {
-                        saveMoreBlockToCollection(
-                                Helper.getText(editText), moreBlocks.get(moreBlockPosition));
+                        saveMoreBlockToCollection(Helper.getText(editText), moreBlock);
                         UIHelper.hideKeyboard(requireContext(), editText);
                         v.dismiss();
                     }
@@ -462,18 +456,14 @@ public class EventListFragment extends DesignProjectFragment
         new MoreblockImporterDialog(requireActivity(), moreBlocksInCollections, this).show();
     }
 
-    private void deleteEvent(EventBean event, int position) {
+    private void deleteEvent(EventBean event) {
         EventBean.deleteEvent(sc_id, event, currentActivity);
         SketchToast.toast(
                         requireContext(),
                         Helper.getResString(R.string.common_message_complete_delete),
                         0)
                 .show();
-        int paletteIndex = getPaletteIndex();
-        ArrayList<EventBean> paletteEvents = paletteIndex >= 0 ? events.get(paletteIndex) : null;
-        if (paletteEvents != null && position >= 0 && position < paletteEvents.size())
-            paletteEvents.remove(position);
-        eventAdapter.refreshAfterDelete();
+        eventAdapter.removeEvent(event);
     }
 
     private void initializeEvents(ArrayList<EventBean> events) {
@@ -703,13 +693,9 @@ public class EventListFragment extends DesignProjectFragment
             applyFilterAndSort();
         }
 
-        public void refreshAfterDelete() {
-            if (!searchQuery.isEmpty()) {
-                applyFilterAndSort();
-            } else {
-                updateEmptyState();
-                notifyDataSetChanged();
-            }
+        private void removeEvent(EventBean event) {
+            currentCategoryEvents.remove(event);
+            applyFilterAndSort();
         }
 
         private void applyFilterAndSort() {
@@ -787,73 +773,74 @@ public class EventListFragment extends DesignProjectFragment
                 previewContainer = itemView.findViewById(R.id.ll_preview);
                 optionContainer = itemView.findViewById(R.id.event_option_layout);
                 optionsLayout = itemView.findViewById(R.id.event_option);
-                optionsLayout.setButtonOnClickListener(
-                        v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                EventBean eventBean = getActiveList().get(pos);
-                                if (v instanceof CollapsibleButton button) {
-                                    setAnimateNextTransformation(true);
-                                    int id = button.getButtonId();
-                                    if (id == 2) {
-                                        eventBean.buttonPressed = id;
-                                        eventBean.isConfirmation = false;
-                                        eventBean.isCollapsed = false;
-                                        notifyItemChanged(pos);
-                                        showSaveMoreBlockToCollectionsDialog(pos);
-                                    } else {
-                                        eventBean.buttonPressed = id;
-                                        eventBean.isConfirmation = true;
-                                        notifyItemChanged(pos);
-                                    }
-                                } else {
-                                    if (v.getId() == R.id.confirm_no) {
-                                        eventBean.isConfirmation = false;
-                                        setAnimateNextTransformation(true);
-                                        notifyItemChanged(pos);
-                                    } else if (v.getId() == R.id.confirm_yes) {
-                                        if (eventBean.buttonPressed == 0) {
-                                            eventBean.isConfirmation = false;
-                                            eventBean.isCollapsed = true;
-                                            setAnimateNextTransformation(true);
-                                            resetEvent(eventBean);
-                                            notifyItemChanged(pos);
-                                        } else if (eventBean.buttonPressed == 1) {
-                                            eventBean.isConfirmation = false;
-                                            int originalPosition =
-                                                    currentCategoryEvents.indexOf(eventBean);
-                                            if (getPaletteIndex() != 4) {
-                                                deleteEvent(eventBean, originalPosition);
-                                            } else {
-                                                deleteMoreBlock(eventBean, originalPosition);
-                                            }
-                                        }
-                                        fab.show();
-                                    }
-                                }
-                            }
-                        });
+                optionsLayout.setButtonOnClickListener(this::onOptionClick);
                 onDoneInitializingViews();
                 root.setOnClickListener(
                         v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                EventBean eventBean = getActiveList().get(pos);
-                                openEvent(eventBean.targetId, eventBean.eventName);
-                            }
+                            int position = eventPosition();
+                            if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled())
+                                return;
+                            EventBean event = getActiveList().get(position);
+                            openEvent(event.targetId, event.eventName);
                         });
+            }
+
+            private int eventPosition() {
+                int position = getBindingAdapterPosition();
+                return position >= 0 && position < getItemCount()
+                        ? position
+                        : RecyclerView.NO_POSITION;
+            }
+
+            private void onOptionClick(View view) {
+                int position = eventPosition();
+                if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled()) return;
+                EventBean event = getActiveList().get(position);
+                if (view instanceof CollapsibleButton button) {
+                    setAnimateNextTransformation(true);
+                    event.buttonPressed = button.getButtonId();
+                    boolean addToCollection = event.buttonPressed == 2;
+                    event.isConfirmation = !addToCollection;
+                    if (addToCollection) {
+                        event.isCollapsed = false;
+                        showSaveMoreBlockToCollectionsDialog(event);
+                    }
+                    notifyItemChanged(position);
+                } else if (view.getId() == R.id.confirm_no) {
+                    event.isConfirmation = false;
+                    setAnimateNextTransformation(true);
+                    notifyItemChanged(position);
+                } else if (view.getId() == R.id.confirm_yes) {
+                    event.isConfirmation = false;
+                    if (event.buttonPressed == 0) {
+                        event.isCollapsed = true;
+                        setAnimateNextTransformation(true);
+                        resetEvent(event);
+                        notifyItemChanged(position);
+                    } else if (event.buttonPressed == 1) {
+                        if (event.eventType == EventBean.EVENT_TYPE_ETC) {
+                            deleteMoreBlock(event);
+                        } else {
+                            deleteEvent(event);
+                        }
+                    }
+                    fab.show();
+                }
             }
 
             @Override
             protected boolean isCollapsed() {
-                return getActiveList().get(getLayoutPosition()).isCollapsed;
+                int position = eventPosition();
+                return position != RecyclerView.NO_POSITION
+                        && getActiveList().get(position).isCollapsed;
             }
 
             @Override
             protected void setIsCollapsed(boolean isCollapsed) {
-                getActiveList().get(getLayoutPosition()).isCollapsed = isCollapsed;
+                int position = eventPosition();
+                if (position != RecyclerView.NO_POSITION) {
+                    getActiveList().get(position).isCollapsed = isCollapsed;
+                }
             }
 
             @NonNull

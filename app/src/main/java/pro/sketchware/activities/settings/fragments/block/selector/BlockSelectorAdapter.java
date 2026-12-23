@@ -6,19 +6,33 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
+import java.util.ArrayList;
+import java.util.List;
 import pro.sketchware.databinding.LayoutBlockSelectorBinding;
 import pro.sketchware.util.UI;
 
 public class BlockSelectorAdapter
-        extends ListAdapter<Selector, BlockSelectorAdapter.BlockSelectorAdapterViewHolder> {
+        extends ListAdapter<
+                BlockSelectorAdapter.Row, BlockSelectorAdapter.BlockSelectorAdapterViewHolder> {
 
-    public final OnClickListener onClick;
-    public final OnLongClickListener onLongClick;
+    record Row(Selector selector, int background) {}
+
+    private final OnClickListener onClick;
+    private final OnLongClickListener onLongClick;
 
     public BlockSelectorAdapter(OnClickListener onClick, OnLongClickListener onLongClick) {
         super(new BlockSelectorAdapterDiffCallback());
         this.onClick = onClick;
         this.onLongClick = onLongClick;
+    }
+
+    void submitSelectors(List<Selector> selectors) {
+        // The old last row loses its rounded bottom when another selector is added.
+        var rows = new ArrayList<Row>(selectors.size());
+        for (int i = 0; i < selectors.size(); i++) {
+            rows.add(new Row(selectors.get(i), UI.getShapedBackgroundForList(selectors, i)));
+        }
+        submitList(rows);
     }
 
     @NonNull
@@ -33,9 +47,7 @@ public class BlockSelectorAdapter
 
     @Override
     public void onBindViewHolder(@NonNull BlockSelectorAdapterViewHolder holder, int position) {
-        holder.bind(getItem(position), position);
-        holder.itemView.setBackgroundResource(
-                UI.getShapedBackgroundForList(getCurrentList(), position));
+        holder.bind(getItem(position));
     }
 
     public interface OnClickListener {
@@ -47,11 +59,8 @@ public class BlockSelectorAdapter
     }
 
     public static class BlockSelectorAdapterViewHolder extends RecyclerView.ViewHolder {
-        public final LayoutBlockSelectorBinding binding;
-        public final OnClickListener onClick;
-        public final OnLongClickListener onLongClick;
-        public Selector currentSelector;
-        public Integer currentIndex;
+        private final LayoutBlockSelectorBinding binding;
+        private Selector currentSelector;
 
         public BlockSelectorAdapterViewHolder(
                 LayoutBlockSelectorBinding binding,
@@ -59,40 +68,39 @@ public class BlockSelectorAdapter
                 OnLongClickListener onLongClick) {
             super(binding.getRoot());
             this.binding = binding;
-            this.onClick = onClick;
-            this.onLongClick = onLongClick;
-
             itemView.setOnClickListener(
                     v -> {
-                        if (currentSelector != null && currentIndex != null) {
-                            onClick.onClick(currentSelector, currentIndex);
+                        int position = getBindingAdapterPosition();
+                        if (position != RecyclerView.NO_POSITION) {
+                            onClick.onClick(currentSelector, position);
                         }
                     });
 
             itemView.setOnLongClickListener(
                     v -> {
-                        if (currentSelector != null && currentIndex != null) {
-                            onLongClick.onLongClick(currentSelector, currentIndex);
+                        int position = getBindingAdapterPosition();
+                        if (position != RecyclerView.NO_POSITION) {
+                            onLongClick.onLongClick(currentSelector, position);
                         }
                         return true;
                     });
         }
 
-        public void bind(Selector selector, int index) {
-            currentSelector = selector;
-            currentIndex = index;
-            binding.name.setText(selector.getName());
+        void bind(Row row) {
+            currentSelector = row.selector();
+            binding.name.setText(currentSelector.getName());
+            itemView.setBackgroundResource(row.background());
         }
     }
 
-    public static class BlockSelectorAdapterDiffCallback extends DiffUtil.ItemCallback<Selector> {
+    private static class BlockSelectorAdapterDiffCallback extends DiffUtil.ItemCallback<Row> {
         @Override
-        public boolean areItemsTheSame(@NonNull Selector oldItem, @NonNull Selector newItem) {
-            return oldItem.getName().equals(newItem.getName());
+        public boolean areItemsTheSame(@NonNull Row oldItem, @NonNull Row newItem) {
+            return oldItem.selector().getName().equals(newItem.selector().getName());
         }
 
         @Override
-        public boolean areContentsTheSame(@NonNull Selector oldItem, @NonNull Selector newItem) {
+        public boolean areContentsTheSame(@NonNull Row oldItem, @NonNull Row newItem) {
             return oldItem.equals(newItem);
         }
     }

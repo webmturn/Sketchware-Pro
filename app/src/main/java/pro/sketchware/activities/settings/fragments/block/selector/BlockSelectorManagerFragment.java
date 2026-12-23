@@ -58,30 +58,49 @@ public class BlockSelectorManagerFragment extends BaseFragment {
 
         adapter =
                 new BlockSelectorAdapter(
-                        (selector, index) ->
+                        (selector, index) -> {
+                            if (isCurrentSelector(selector, index)) {
                                 openFragment(
                                         R.id.settings_fragment_container,
-                                        BlockSelectorDetailsFragment.newInstance(index, selectors)),
-                        (selector, index) -> showActionsDialog(index));
-
-        try {
-            selectors = readSelectors();
-            if (!BlockSelectorConsts.BLOCK_SELECTORS_FILE.exists()) {
-                selectors.add(new Selector("Select typeview:", "typeview", getTypeViewList()));
-                saveAllSelectors();
-            }
-        } catch (IOException e) {
-            selectors = new ArrayList<>();
-            SketchwareUtil.toastError(Helper.getResString(R.string.error_invalid_selector_file));
-        }
+                                        BlockSelectorDetailsFragment.newInstance(index, selectors));
+                            }
+                        },
+                        (selector, index) -> {
+                            if (isCurrentSelector(selector, index)) showActionsDialog(index);
+                        });
 
         binding.list.setAdapter(adapter);
-        adapter.submitList(selectors);
+        selectors = loadSelectors();
+        adapter.submitSelectors(selectors);
 
         binding.createNew.setOnClickListener(v -> showCreateEditDialog(0, false));
         UI.addSystemWindowInsetToPadding(binding.appBarLayout, true, true, true, true);
         UI.addSystemWindowInsetToPadding(binding.content, true, false, true, true);
         UI.addSystemWindowInsetToMargin(binding.createNew, false, false, true, true);
+    }
+
+    private ArrayList<Selector> loadSelectors() {
+        ArrayList<Selector> items;
+        try {
+            items = readSelectors();
+        } catch (IOException e) {
+            SketchwareUtil.toastError(getString(R.string.error_invalid_selector_file));
+            return new ArrayList<>();
+        }
+        if (BlockSelectorConsts.BLOCK_SELECTORS_FILE.exists()) return items;
+
+        items.add(new Selector("Select typeview:", "typeview", new ArrayList<>(getTypeViewList())));
+        try {
+            DefinitionFiles.write(BlockSelectorConsts.BLOCK_SELECTORS_FILE, items);
+        } catch (IOException e) {
+            SketchwareUtil.toastError(getString(R.string.common_error_failed_to_save));
+        }
+        return items;
+    }
+
+    private boolean isCurrentSelector(Selector selector, int index) {
+        // The model changes before ListAdapter finishes applying the diff.
+        return index >= 0 && index < selectors.size() && selector.equals(selectors.get(index));
     }
 
     private ArrayList<Selector> readSelectors() throws IOException {
@@ -282,16 +301,12 @@ public class BlockSelectorManagerFragment extends BaseFragment {
         pickerDialog.show(getChildFragmentManager(), "file_picker_dialog");
     }
 
-    private void saveAllSelectors() {
-        commitSelectors(new ArrayList<>(selectors));
-    }
-
     private boolean commitSelectors(ArrayList<Selector> updated) {
         try {
             readSelectors();
             DefinitionFiles.write(BlockSelectorConsts.BLOCK_SELECTORS_FILE, updated);
             selectors = updated;
-            adapter.submitList(new ArrayList<>(selectors));
+            adapter.submitSelectors(selectors);
             SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
             return true;
         } catch (IOException e) {
