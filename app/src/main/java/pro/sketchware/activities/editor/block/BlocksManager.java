@@ -42,7 +42,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -78,8 +77,6 @@ public class BlocksManager extends BaseAppCompatActivity {
     private final Map<String, Integer> blockCountsByPalette = new HashMap<>();
     private String blocks_dir;
     private String pallet_dir;
-    private int oldPos;
-    private int newPos;
     private Activity activity;
     private ArrayList<HashMap<String, Object>> pallet_listmap = new ArrayList<>();
     private ArrayList<HashMap<String, Object>> filtered_pallet_list = new ArrayList<>();
@@ -518,100 +515,96 @@ public class BlocksManager extends BaseAppCompatActivity {
         // onResume loads once on entry and reloads changes made by child pages.
         recycleBin(binding.recycleBinCard);
 
-        itemTouchHelper =
-                new ItemTouchHelper(
-                        new ItemTouchHelper.SimpleCallback(
-                                ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0) {
-                            @Override
-                            public boolean onMove(
-                                    @NonNull RecyclerView recyclerView,
-                                    @NonNull RecyclerView.ViewHolder viewHolder,
-                                    @NonNull RecyclerView.ViewHolder target) {
-                                if (hasActiveSearchQuery() || pendingOrderSave != null)
-                                    return false;
-                                oldPos = viewHolder.getBindingAdapterPosition();
-                                newPos = target.getBindingAdapterPosition();
-                                if (oldPos == RecyclerView.NO_POSITION
-                                        || newPos == RecyclerView.NO_POSITION
-                                        || oldPos == newPos) return false;
-
-                                Collections.swap(pallet_listmap, oldPos, newPos);
-
-                                Objects.requireNonNull(binding.paletteRecycler.getAdapter())
-                                        .notifyItemMoved(oldPos, newPos);
-                                swapRelatedBlocks(oldPos + 9, newPos + 9);
-
-                                return true;
-                            }
-
-                            @Override
-                            public void onSwiped(
-                                    @NonNull RecyclerView.ViewHolder viewHolder, int direction) {}
-
-                            @Override
-                            public void onSelectedChanged(
-                                    RecyclerView.ViewHolder viewHolder, int action) {
-                                if (action == ItemTouchHelper.ACTION_STATE_DRAG) {
-                                    viewHolder.itemView.setAlpha(0.7f);
-                                    draggedView = viewHolder.itemView;
-                                }
-                                super.onSelectedChanged(viewHolder, action);
-                            }
-
-                            @Override
-                            public boolean isLongPressDragEnabled() {
-                                return false;
-                            }
-
-                            @Override
-                            public void clearView(
-                                    @NonNull RecyclerView recyclerView,
-                                    @NonNull RecyclerView.ViewHolder viewHolder) {
-                                viewHolder.itemView.setAlpha(1f);
-                                savePaletteOrder();
-                            }
-
-                            @Override
-                            public void onChildDraw(
-                                    @NonNull Canvas c,
-                                    @NonNull RecyclerView recyclerView,
-                                    @NonNull RecyclerView.ViewHolder viewHolder,
-                                    float dX,
-                                    float dY,
-                                    int actionState,
-                                    boolean isCurrentlyActive) {
-                                super.onChildDraw(
-                                        c,
-                                        recyclerView,
-                                        viewHolder,
-                                        dX,
-                                        dY,
-                                        actionState,
-                                        isCurrentlyActive);
-                                if (pendingOrderSave != null) return;
-                                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
-                                    binding.background.setClipChildren(
-                                            !isItNearTrash(draggedView, binding.recycleBin));
-                                    if (isItInTrash(draggedView, binding.recycleBin)) {
-                                        int pos = viewHolder.getBindingAdapterPosition();
-                                        binding.recycleBinCard.setAlpha(0.5f);
-                                        if (!isCurrentlyActive
-                                                && pos != RecyclerView.NO_POSITION
-                                                && pos < pallet_listmap.size()
-                                                && !isDialogShowing) {
-                                            vibrator.vibrate(40L);
-                                            showMoveToBinDialog(pos);
-                                            isDialogShowing = true;
-                                        }
-                                        return;
-                                    }
-                                }
-                                binding.recycleBinCard.setAlpha(1f);
-                                isDialogShowing = false;
-                            }
-                        });
-
+        itemTouchHelper = new ItemTouchHelper(new PaletteDragCallback());
         itemTouchHelper.attachToRecyclerView(binding.paletteRecycler);
+    }
+
+    private final class PaletteDragCallback extends ItemTouchHelper.SimpleCallback {
+        PaletteDragCallback() {
+            super(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+        }
+
+        @Override
+        public boolean onMove(
+                @NonNull RecyclerView recyclerView,
+                @NonNull RecyclerView.ViewHolder viewHolder,
+                @NonNull RecyclerView.ViewHolder target) {
+            if (hasActiveSearchQuery() || pendingOrderSave != null) return false;
+            int from = viewHolder.getBindingAdapterPosition();
+            int to = target.getBindingAdapterPosition();
+            int size = pallet_listmap.size();
+            if (from < 0 || to < 0 || from >= size || to >= size || from == to) {
+                return false;
+            }
+
+            pallet_listmap.add(to, pallet_listmap.remove(from));
+            moveRelatedBlocks(from + FIRST_CUSTOM_PALETTE, to + FIRST_CUSTOM_PALETTE);
+            Objects.requireNonNull(recyclerView.getAdapter()).notifyItemMoved(from, to);
+
+            return true;
+        }
+
+        @Override
+        public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {}
+
+        @Override
+        public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int action) {
+            if (action == ItemTouchHelper.ACTION_STATE_DRAG) {
+                viewHolder.itemView.setAlpha(0.7f);
+                draggedView = viewHolder.itemView;
+            }
+            super.onSelectedChanged(viewHolder, action);
+        }
+
+        @Override
+        public boolean isLongPressDragEnabled() {
+            return false;
+        }
+
+        @Override
+        public void clearView(
+                @NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+            super.clearView(recyclerView, viewHolder);
+            viewHolder.itemView.setAlpha(1f);
+            if (draggedView == viewHolder.itemView) {
+                draggedView = null;
+                binding.background.setClipChildren(true);
+                binding.recycleBinCard.setAlpha(1f);
+                isDialogShowing = false;
+            }
+            savePaletteOrder();
+        }
+
+        @Override
+        public void onChildDraw(
+                @NonNull Canvas c,
+                @NonNull RecyclerView recyclerView,
+                @NonNull RecyclerView.ViewHolder viewHolder,
+                float dX,
+                float dY,
+                int actionState,
+                boolean isCurrentlyActive) {
+            super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+            if (pendingOrderSave != null) return;
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                binding.background.setClipChildren(!isItNearTrash(draggedView, binding.recycleBin));
+                if (isItInTrash(draggedView, binding.recycleBin)) {
+                    int pos = viewHolder.getBindingAdapterPosition();
+                    binding.recycleBinCard.setAlpha(0.5f);
+                    if (!isCurrentlyActive
+                            && pos != RecyclerView.NO_POSITION
+                            && pos < pallet_listmap.size()
+                            && !isDialogShowing) {
+                        vibrator.vibrate(40L);
+                        showMoveToBinDialog(pos);
+                        isDialogShowing = true;
+                    }
+                    return;
+                }
+            }
+            binding.recycleBinCard.setAlpha(1f);
+            isDialogShowing = false;
+        }
     }
 
     @Override
@@ -757,10 +750,10 @@ public class BlocksManager extends BaseAppCompatActivity {
                     index = -1;
                     try {
                         double value = Double.parseDouble(key);
-                        if (value >= 9
+                        if (value >= FIRST_CUSTOM_PALETTE
                                 && value < 9d + matches.length
                                 && value == Math.floor(value)) {
-                            index = (int) (value - 9);
+                            index = (int) (value - FIRST_CUSTOM_PALETTE);
                         }
                     } catch (NumberFormatException ignored) {
                     }
@@ -895,7 +888,7 @@ public class BlocksManager extends BaseAppCompatActivity {
         }
         cancelPaletteSearch();
         boolean copy = MODEL_READERS.get() != 0;
-        double removedPalette = position + 9;
+        double removedPalette = position + FIRST_CUSTOM_PALETTE;
         for (int i = 0; i < all_blocks_list.size(); i++) {
             HashMap<String, Object> block = all_blocks_list.get(i);
             double value = getPaletteValue(block);
@@ -1072,12 +1065,14 @@ public class BlocksManager extends BaseAppCompatActivity {
         readSettings();
     }
 
-    private void swapRelatedBlocks(double f, double s) {
+    private void moveRelatedBlocks(int from, int to) {
         // New readers start only on main; during this loop existing readers can only finish.
         boolean copy = MODEL_READERS.get() != 0;
         paletteOrderChanged = true;
-        String fromPalette = String.valueOf((long) f);
-        String toPalette = String.valueOf((long) s);
+        int first = Math.min(from, to);
+        int last = Math.max(from, to);
+        int shift = from < to ? -1 : 1;
+        String toPalette = String.valueOf(to);
         for (int i = 0; i < all_blocks_list.size(); i++) {
             HashMap<String, Object> block = all_blocks_list.get(i);
             if (block == null) continue;
@@ -1087,7 +1082,7 @@ public class BlocksManager extends BaseAppCompatActivity {
             String oldPalette = paletteObj.toString();
             String newPalette;
             if ("TEMP_SWAP".equals(paletteObj)) {
-                // Preserve how the former second pass handled a persisted swap marker.
+                // A palette swap in older versions could leave this marker on disk.
                 newPalette = toPalette;
             } else {
                 double paletteValue;
@@ -1096,10 +1091,13 @@ public class BlocksManager extends BaseAppCompatActivity {
                 } catch (NumberFormatException e) {
                     continue;
                 }
-                if (paletteValue == f) {
+                if (paletteValue == from) {
                     newPalette = toPalette;
-                } else if (paletteValue == s) {
-                    newPalette = fromPalette;
+                } else if (paletteValue >= first
+                        && paletteValue <= last
+                        && paletteValue == (int) paletteValue) {
+                    // Rows crossed by a drag shift one slot in the opposite direction.
+                    newPalette = String.valueOf((int) paletteValue + shift);
                 } else {
                     continue;
                 }
@@ -1118,7 +1116,6 @@ public class BlocksManager extends BaseAppCompatActivity {
                 blockCountsByPalette.merge(newPalette, 1, Integer::sum);
             }
         }
-        // Counts follow each changed record; dragging never changes the recycle-bin count.
     }
 
     private void insertBlocksAt(double _p) {
@@ -1255,7 +1252,7 @@ public class BlocksManager extends BaseAppCompatActivity {
                                         pallet_listmap.add(insertAtPosition, map);
                                         FileUtil.writeFile(
                                                 pallet_dir, getGson().toJson(pallet_listmap));
-                                        insertBlocksAt(insertAtPosition + 9);
+                                        insertBlocksAt(insertAtPosition + FIRST_CUSTOM_PALETTE);
                                     }
                                 } else {
                                     HashMap<String, Object> oldPalette =
@@ -1307,6 +1304,7 @@ public class BlocksManager extends BaseAppCompatActivity {
                 && draggedY >= trashLocation[1] - draggedView.getMeasuredHeight() * 2 / 2;
     }
 
+    private static final int FIRST_CUSTOM_PALETTE = 9;
     private static final int MENU_SEARCH = 4;
     private static final int MENU_SETTINGS = 0;
     private static final int PALETTE_MENU_EDIT = 1;
@@ -1351,7 +1349,8 @@ public class BlocksManager extends BaseAppCompatActivity {
             holder.itemBinding.title.setText(getPaletteName(palette, sourceIndex));
             holder.itemBinding.sub.setText(
                     Helper.getResString(
-                            R.string.blocks_count_format, (long) getN(sourceIndex + 9)));
+                            R.string.blocks_count_format,
+                            (long) getN(sourceIndex + FIRST_CUSTOM_PALETTE)));
             holder.itemBinding.color.setBackgroundColor(backgroundColor);
             holder.itemBinding.dragHandler.setVisibility(
                     hasActiveSearchQuery() ? View.GONE : View.VISIBLE);
@@ -1416,7 +1415,8 @@ public class BlocksManager extends BaseAppCompatActivity {
                                                                                 .toJson(
                                                                                         pallet_listmap));
                                                                 removeRelatedBlocks(
-                                                                        selectedSourceIndex + 9);
+                                                                        selectedSourceIndex
+                                                                                + FIRST_CUSTOM_PALETTE);
                                                                 refreshList();
                                                             })
                                                     .setNegativeButton(
@@ -1426,7 +1426,8 @@ public class BlocksManager extends BaseAppCompatActivity {
                                                             (dialog, which) -> {
                                                                 if (waitForOrderSave()) return;
                                                                 moveRelatedBlocksToRecycleBin(
-                                                                        selectedSourceIndex + 9);
+                                                                        selectedSourceIndex
+                                                                                + FIRST_CUSTOM_PALETTE);
                                                                 pallet_listmap.remove(
                                                                         selectedSourceIndex);
                                                                 FileUtil.writeFile(
@@ -1435,7 +1436,8 @@ public class BlocksManager extends BaseAppCompatActivity {
                                                                                 .toJson(
                                                                                         pallet_listmap));
                                                                 removeRelatedBlocks(
-                                                                        selectedSourceIndex + 9);
+                                                                        selectedSourceIndex
+                                                                                + FIRST_CUSTOM_PALETTE);
                                                                 refreshList();
                                                             })
                                                     .show();
@@ -1487,7 +1489,9 @@ public class BlocksManager extends BaseAppCompatActivity {
                                         getApplicationContext(),
                                         BlocksManagerDetailsActivity.class);
                         intent.putExtra(
-                                "position", String.valueOf((long) (selectedSourceIndex + 9)));
+                                "position",
+                                String.valueOf(
+                                        (long) (selectedSourceIndex + FIRST_CUSTOM_PALETTE)));
                         intent.putExtra("dirB", blocks_dir);
                         intent.putExtra("dirP", pallet_dir);
                         startActivity(intent);

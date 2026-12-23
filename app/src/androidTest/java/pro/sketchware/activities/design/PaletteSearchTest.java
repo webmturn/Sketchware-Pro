@@ -55,10 +55,10 @@ public class PaletteSearchTest {
                             var snapshotMap = blocks.get(0);
                             invoke(
                                     a,
-                                    "swapRelatedBlocks",
-                                    new Class[] {double.class, double.class},
-                                    9d,
-                                    10d);
+                                    "moveRelatedBlocks",
+                                    new Class[] {int.class, int.class},
+                                    9,
+                                    10);
                             assertNotSame(snapshotMap, blocks.get(0));
                             assertEquals("10", snapshotMap.get("palette"));
                             assertEquals("9", blocks.get(0).get("palette"));
@@ -73,12 +73,7 @@ public class PaletteSearchTest {
                         var blocks =
                                 (ArrayList<HashMap<String, Object>>) field(a, "all_blocks_list");
                         var before = blocks.get(0);
-                        invoke(
-                                a,
-                                "swapRelatedBlocks",
-                                new Class[] {double.class, double.class},
-                                9d,
-                                10d);
+                        invoke(a, "moveRelatedBlocks", new Class[] {int.class, int.class}, 9, 10);
                         assertSame(before, blocks.get(0));
                         assertEquals("10", before.get("palette"));
                     });

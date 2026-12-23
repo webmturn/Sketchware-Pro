@@ -88,6 +88,84 @@ public class PaletteCountIndexTest {
     }
 
     @Test
+    public void jumpingOverAPaletteMovesItsBlocksAndShiftsTheRowsInBetween() throws Exception {
+        try (Fixture f = new Fixture(BLOCKS, 3)) {
+            f.run(
+                    a -> {
+                        RecyclerView list = a.findViewById(R.id.paletteRecycler);
+                        var callback = PaletteOrderSaveTest.callback(a);
+                        var first = list.findViewHolderForAdapterPosition(0);
+                        var last = list.findViewHolderForAdapterPosition(2);
+                        assertTrue(callback.onMove(list, first, last));
+                        counts(a, 1, 1, 2, 1);
+                        callback.clearView(list, first);
+                    });
+            PaletteOrderSaveTest.awaitSave();
+            f.run(
+                    a -> {
+                        invoke(a, "readSettings", new Class[0]);
+                        @SuppressWarnings("unchecked")
+                        var palettes =
+                                (ArrayList<HashMap<String, Object>>) field(a, "pallet_listmap");
+                        assertEquals("P1", palettes.get(0).get("name"));
+                        assertEquals("P2", palettes.get(1).get("name"));
+                        assertEquals("P0", palettes.get(2).get("name"));
+                        @SuppressWarnings("unchecked")
+                        var blocks =
+                                (ArrayList<HashMap<String, Object>>) field(a, "all_blocks_list");
+                        assertEquals("11", blocks.get(0).get("palette"));
+                        assertEquals("9", blocks.get(2).get("palette"));
+                        assertEquals("10", blocks.get(3).get("palette"));
+                        assertEquals("-1", blocks.get(4).get("palette"));
+                    });
+        }
+    }
+
+    @Test
+    public void staleDragTargetLeavesOrderAndRowPositionIntact() throws Exception {
+        try (Fixture f = new Fixture(BLOCKS, 3)) {
+            f.run(
+                    a -> {
+                        RecyclerView list = a.findViewById(R.id.paletteRecycler);
+                        var callback = PaletteOrderSaveTest.callback(a);
+                        var first = list.findViewHolderForAdapterPosition(0);
+                        var last = list.findViewHolderForAdapterPosition(2);
+                        callback.onSelectedChanged(first, ItemTouchHelper.ACTION_STATE_DRAG);
+                        first.itemView.setTranslationY(30f);
+                        @SuppressWarnings("unchecked")
+                        var palettes =
+                                (ArrayList<HashMap<String, Object>>) field(a, "pallet_listmap");
+                        var removed = palettes.remove(2);
+                        assertFalse(callback.onMove(list, first, last));
+                        assertFalse(callback.onMove(list, last, first));
+                        palettes.add(removed);
+                        callback.clearView(list, first);
+                        assertEquals(0f, first.itemView.getTranslationY(), 0f);
+                        assertEquals(1f, first.itemView.getAlpha(), 0f);
+                        assertNull(field(a, "pendingOrderSave"));
+                        counts(a, 2, 1, 1, 1);
+                    });
+        }
+    }
+
+    @Test
+    public void lastPaletteScrollsAboveTheAddButton() throws Exception {
+        try (Fixture f = new Fixture(BLOCKS, 40)) {
+            f.run(
+                    a -> {
+                        RecyclerView list = a.findViewById(R.id.paletteRecycler);
+                        list.scrollBy(0, list.getHeight() * 40);
+                        var row = list.findViewHolderForAdapterPosition(39).itemView;
+                        int[] rowOrigin = new int[2];
+                        int[] fabOrigin = new int[2];
+                        row.getLocationOnScreen(rowOrigin);
+                        a.findViewById(R.id.fab).getLocationOnScreen(fabOrigin);
+                        assertTrue(rowOrigin[1] + row.getHeight() <= fabOrigin[1]);
+                    });
+        }
+    }
+
+    @Test
     public void dragVisitsEachBlockOnceWithoutRefreshingRecycleText() throws Exception {
         try (Fixture f = new Fixture(BLOCKS, 3)) {
             f.run(
@@ -168,10 +246,10 @@ public class PaletteCountIndexTest {
                             legacySwap(expected, pair[0], pair[1]);
                             invoke(
                                     a,
-                                    "swapRelatedBlocks",
-                                    new Class[] {double.class, double.class},
-                                    (double) pair[0],
-                                    (double) pair[1]);
+                                    "moveRelatedBlocks",
+                                    new Class[] {int.class, int.class},
+                                    pair[0],
+                                    pair[1]);
                             assertEquals(
                                     "Swapping must preserve the former model transformation",
                                     expected,
