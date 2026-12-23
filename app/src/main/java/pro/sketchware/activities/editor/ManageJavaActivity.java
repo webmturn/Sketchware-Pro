@@ -167,8 +167,10 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                                 if (!state.failedFiles().isEmpty()) {
                                     SketchwareUtil.toastError(
                                             Helper.getResString(
-                                                    R.string.error_import_file,
+                                                    state.message(),
                                                     String.join(", ", state.failedFiles())));
+                                } else if (state.message() != 0) {
+                                    SketchwareUtil.toast(getString(state.message()));
                                 }
                             }
                         });
@@ -376,125 +378,61 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                 .show(getSupportFragmentManager(), "filePicker");
     }
 
-    private void showRenameDialog(int position) {
-        DialogInputLayoutBinding dialogBinding =
-                DialogInputLayoutBinding.inflate(getLayoutInflater());
-
-        var inputText = dialogBinding.inputText;
-        var renameOccurrencesCheckBox = dialogBinding.renameOccurrencesCheckBox;
-
-        var dialog =
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle(
-                                Helper.getResString(R.string.common_word_rename)
-                                        + " "
-                                        + filesAdapter.getFileName(position))
-                        .setView(dialogBinding.getRoot())
-                        .setNegativeButton(
-                                R.string.common_word_cancel,
-                                (dialogInterface, i) -> dialogInterface.dismiss())
-                        .setPositiveButton(
-                                R.string.common_word_rename,
-                                (dialogInterface, i) -> {
-                                    String newName = Helper.getText(inputText);
-                                    if (newName.isEmpty()) return;
-                                    String oldPath = filesAdapter.getItem(position);
-                                    String newPath =
-                                            new File(current_path, newName).getAbsolutePath();
-                                    if (oldPath.equals(newPath)) return;
-                                    boolean isFolder = filesAdapter.isFolder(position);
-                                    String className =
-                                            isFolder ? null : filesAdapter.getFullName(position);
-                                    if (!FileUtil.renameFile(oldPath, newPath)) {
-                                        SketchwareUtil.toastError(
-                                                getString(R.string.nativelib_error_rename_failed));
-                                        return;
-                                    }
-                                    if (!isFolder) {
-                                        if (frc.getJavaManifestList().remove(className)) {
-                                            FileUtil.writeFile(
-                                                    SketchwarePaths.getProjectJavaManifestPath(
-                                                            sc_id),
-                                                    new Gson().toJson(frc.listJavaManifest));
-                                            SketchwareUtil.toast(
-                                                    getString(
-                                                            R.string
-                                                                    .toast_removed_activity_manifest));
-                                        }
-                                        if (renameOccurrencesCheckBox.isChecked()) {
-                                            String fileContent = FileUtil.readFile(newPath);
-                                            FileUtil.writeFile(
-                                                    newPath,
-                                                    fileContent.replace(
-                                                            FileUtil.getFileNameNoExtension(
-                                                                    oldPath),
-                                                            FileUtil.getFileNameNoExtension(
-                                                                    newName)));
-                                        }
-                                    }
-                                    refresh();
-                                    SketchwareUtil.toast(
-                                            getString(R.string.toast_renamed_successfully));
-                                })
-                        .create();
-
-        inputText.setText(filesAdapter.getFileName(position));
-        boolean isFolder = filesAdapter.isFolder(position);
-
-        inputText.setText(filesAdapter.getFileName(position));
-
-        if (!isFolder) {
-            renameOccurrencesCheckBox.setVisibility(View.VISIBLE);
-            renameOccurrencesCheckBox.setText(
-                    Helper.getResString(
+    private void showRenameDialog(int position, boolean registered) {
+        File source = new File(filesAdapter.getItem(position));
+        var input = DialogInputLayoutBinding.inflate(getLayoutInflater());
+        input.inputText.setText(source.getName());
+        if (!filesAdapter.isFolder(position)) {
+            input.renameOccurrencesCheckBox.setVisibility(View.VISIBLE);
+            input.renameOccurrencesCheckBox.setText(
+                    getString(
                             R.string.java_rename_occurrences_format,
                             filesAdapter.getFileNameWoExt(position)));
         }
-        dialog.show();
-
+        var dialog =
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle(getString(R.string.common_word_rename) + " " + source.getName())
+                        .setMessage(
+                                registered
+                                        ? getString(R.string.java_rename_manifest_warning)
+                                        : null)
+                        .setView(input.getRoot())
+                        .setNegativeButton(R.string.common_word_cancel, null)
+                        .setPositiveButton(
+                                R.string.common_word_rename,
+                                (d, which) -> {
+                                    String name = Helper.getText(input.inputText).trim();
+                                    if (name.isEmpty() || source.getName().equals(name)) return;
+                                    importModel.rename(
+                                            TaskHost.of(this),
+                                            sc_id,
+                                            source,
+                                            name,
+                                            input.renameOccurrencesCheckBox.isChecked());
+                                })
+                        .show();
         dialog.getWindow()
                 .setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        inputText.requestFocus();
+        input.inputText.requestFocus();
     }
 
-    private void showDeleteDialog(int position) {
-        boolean isInManifest =
-                frc.getJavaManifestList().contains(filesAdapter.getFullName(position));
-
+    private void showDeleteDialog(int position, boolean registered) {
+        File source = new File(filesAdapter.getItem(position));
+        boolean folder = filesAdapter.isFolder(position);
         new MaterialAlertDialogBuilder(this)
-                .setTitle(
-                        Helper.getResString(R.string.common_word_delete)
-                                + " "
-                                + filesAdapter.getFileName(position)
-                                + "?")
+                .setTitle(getString(R.string.common_word_delete) + " " + source.getName() + "?")
                 .setMessage(
-                        Helper.getResString(
+                        getString(
                                 R.string.delete_confirm_format,
                                 getString(
-                                        filesAdapter.isFolder(position)
+                                        folder
                                                 ? R.string.common_word_folder
                                                 : R.string.common_word_file),
-                                isInManifest
-                                        ? Helper.getResString(R.string.java_delete_manifest_warning)
-                                        : ""))
+                                registered ? getString(R.string.java_delete_manifest_warning) : ""))
                 .setPositiveButton(
                         R.string.common_word_delete,
-                        (dialog, which) -> {
-                            if (!filesAdapter.isFolder(position) && isInManifest) {
-                                frc.getJavaManifestList()
-                                        .remove(filesAdapter.getFullName(position));
-                                FileUtil.writeFile(
-                                        SketchwarePaths.getProjectJavaManifestPath(sc_id),
-                                        new Gson().toJson(frc.listJavaManifest));
-                            }
-
-                            FileUtil.deleteFile(filesAdapter.getItem(position));
-                            refresh();
-                            SketchwareUtil.toast(
-                                    Helper.getResString(R.string.toast_deleted_successfully));
-                        })
+                        (d, which) -> importModel.delete(TaskHost.of(this), sc_id, source))
                 .setNegativeButton(R.string.common_word_cancel, null)
-                .create()
                 .show();
     }
 
@@ -645,12 +583,14 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
             Menu popupMenuMenu = popupMenu.getMenu();
             popupMenuMenu.clear();
 
+            boolean registered;
             if (!isFolder(position)) {
                 // Resolve once for this opening; menu actions still reread the source so an
                 // external edit while the popup is open cannot leave a cached class name.
                 String fullName = getFullName(position);
                 boolean isActivityInManifest = frc.getJavaManifestList().contains(fullName);
                 boolean isServiceInManifest = frc.getServiceManifestList().contains(fullName);
+                registered = isActivityInManifest || isServiceInManifest;
                 if (isActivityInManifest) {
                     popupMenuMenu.add(
                             Menu.NONE,
@@ -679,6 +619,8 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                 popupMenuMenu.add(Menu.NONE, MENU_EDIT, Menu.NONE, R.string.java_menu_edit);
                 popupMenuMenu.add(
                         Menu.NONE, MENU_EDIT_WITH, Menu.NONE, R.string.java_menu_edit_with);
+            } else {
+                registered = false;
             }
 
             popupMenuMenu.add(Menu.NONE, MENU_RENAME, Menu.NONE, R.string.java_menu_rename);
@@ -759,8 +701,8 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
                                 } catch (android.content.ActivityNotFoundException ignored) {
                                 }
                             }
-                            case MENU_RENAME -> showRenameDialog(position);
-                            case MENU_DELETE_ITEM -> showDeleteDialog(position);
+                            case MENU_RENAME -> showRenameDialog(position, registered);
+                            case MENU_DELETE_ITEM -> showDeleteDialog(position, registered);
                             default -> {
                                 return false;
                             }

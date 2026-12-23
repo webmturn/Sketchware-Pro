@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Imports Java/Kotlin source without truncating the old destination if reading or writing fails.
@@ -21,14 +23,9 @@ public final class JavaSourceImporter {
         if (!destination.isDirectory())
             throw new IOException("Destination directory is unavailable");
 
-        StringBuilder text = new StringBuilder();
-        try (Reader reader = Files.newBufferedReader(sourcePath, StandardCharsets.UTF_8)) {
-            char[] buffer = new char[8192];
-            int count;
-            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
-        }
-        String content = text.toString();
-        PackageName declaration = findPackage(content, source.getName().endsWith(".kt"));
+        String content = read(sourcePath);
+        PackageName declaration =
+                new ParsedSource(content, source.getName().endsWith(".kt")).declaration;
         if (declaration != null) {
             if (packageName == null || packageName.isEmpty())
                 throw new IOException("Missing destination package");
@@ -40,7 +37,21 @@ public final class JavaSourceImporter {
 
         Path target = destination.toPath().resolve(source.getName());
         if (Files.isDirectory(target)) throw new IOException("Destination is a directory");
-        Path pending = Files.createTempFile(destination.toPath(), ".source-import-", ".tmp");
+        write(target, content);
+    }
+
+    static String read(Path file) throws IOException {
+        StringBuilder text = new StringBuilder();
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            char[] buffer = new char[8192];
+            int count;
+            while ((count = reader.read(buffer)) != -1) text.append(buffer, 0, count);
+        }
+        return text.toString();
+    }
+
+    static void write(Path target, String content) throws IOException {
+        Path pending = Files.createTempFile(target.getParent(), ".source-import-", ".tmp");
         try {
             Files.write(pending, content.getBytes(StandardCharsets.UTF_8));
             Files.move(
@@ -55,16 +66,14 @@ public final class JavaSourceImporter {
 
     public static String getPackageName(String content, boolean kotlin) {
         try {
-            PackageName declaration = findPackage(content, kotlin);
-            return declaration == null ? "" : declaration.name();
+            return new ParsedSource(content, kotlin).packageName();
         } catch (IOException invalidDeclaration) {
             return "";
         }
     }
 
-    private static PackageName findPackage(String content, boolean kotlin) throws IOException {
-        SourceText source = kotlin ? new SourceText(content, null) : SourceText.forJava(content);
-        var header = new SourceHeader(source.text(), kotlin);
+    private static PackageName findPackage(SourceText source, boolean kotlin) throws IOException {
+        var header = new SourceScanner(source.text(), kotlin);
         while (header.take('@')) {
             if (!header.skipAnnotation()) return null;
         }
@@ -79,6 +88,41 @@ public final class JavaSourceImporter {
     }
 
     private record PackageName(int start, int end, String name) {}
+
+    static final class ParsedSource {
+        private final String content;
+        private final boolean kotlin;
+        private final SourceText source;
+        private final PackageName declaration;
+
+        ParsedSource(String content, boolean kotlin) throws IOException {
+            this.content = content;
+            this.kotlin = kotlin;
+            source = kotlin ? new SourceText(content, null) : SourceText.forJava(content);
+            declaration = findPackage(source, kotlin);
+        }
+
+        String packageName() {
+            return declaration == null ? "" : declaration.name();
+        }
+
+        String qualify(String name) {
+            return declaration == null ? name : declaration.name() + "." + name;
+        }
+
+        String renameClass(String oldName, String newName) {
+            var scanner = new SourceScanner(source.text(), kotlin);
+            var result = new StringBuilder(content.length());
+            int copied = 0;
+            for (int offset : scanner.occurrences(oldName)) {
+                int start = source.rawOffset(offset);
+                if (declaration != null && start < declaration.end()) continue;
+                result.append(content, copied, start).append(newName);
+                copied = source.rawOffset(offset + oldName.length());
+            }
+            return result.append(content, copied, content.length()).toString();
+        }
+    }
 
     private record SourceText(String text, int[] rawOffsets) {
         int rawOffset(int offset) {
@@ -132,17 +176,25 @@ public final class JavaSourceImporter {
         }
     }
 
-    /** Reads only the source header, where the package and any preceding annotations can occur. */
-    private static final class SourceHeader {
+    private static final class SourceScanner {
         private final String source;
         private final boolean kotlin;
         private int position;
+        private String sought;
+        private final List<Integer> matches = new ArrayList<>();
 
-        SourceHeader(String source, boolean kotlin) {
+        SourceScanner(String source, boolean kotlin) {
             this.source = source;
             this.kotlin = kotlin;
             if (source.startsWith("\uFEFF")) position++;
             if (kotlin && source.startsWith("#!", position)) skipLine();
+        }
+
+        private List<Integer> occurrences(String name) {
+            sought = name;
+            // The outermost scan ends at EOF, unlike a Kotlin template expression.
+            scanGroup('\0', '\0');
+            return matches;
         }
 
         private PackageName qualifiedName() {
@@ -177,7 +229,7 @@ public final class JavaSourceImporter {
                 position += Character.charCount(codePoint);
                 if (position >= source.length()) break;
                 codePoint = source.codePointAt(position);
-            } while (Character.isJavaIdentifierPart(codePoint));
+            } while (Character.isJavaIdentifierPart(codePoint) && (!kotlin || codePoint != '$'));
             return source.substring(start, position);
         }
 
@@ -185,20 +237,23 @@ public final class JavaSourceImporter {
             PackageName name = qualifiedName();
             if (name == null) return false;
             if (kotlin && name.name().equals("file") && take(':')) {
-                if (take('[')) return skipGroup('[', ']');
+                if (take('[')) return scanGroup('[', ']');
                 if (qualifiedName() == null) return false;
             }
-            return !take('(') || skipGroup('(', ')');
+            return !take('(') || scanGroup('(', ')');
         }
 
-        private boolean skipGroup(char open, char close) {
+        private boolean scanGroup(char open, char close) {
             int depth = 1;
             while (position < source.length()) {
                 skipTrivia();
                 if (position >= source.length()) break;
                 char token = source.charAt(position);
-                if (token == '"' || token == '\'' || (kotlin && token == '`')) {
+                if (token == '"' || token == '\'') {
                     skipQuoted();
+                } else if ((kotlin && token == '`')
+                        || Character.isJavaIdentifierStart(source.codePointAt(position))) {
+                    scanIdentifier();
                 } else {
                     position++;
                     if (token == open) depth++;
@@ -208,21 +263,37 @@ public final class JavaSourceImporter {
             return false;
         }
 
+        private void scanIdentifier() {
+            int start = position;
+            String name = identifier();
+            if (name == null) {
+                position++;
+            } else if (name.equals(sought)) {
+                matches.add(start + (source.charAt(start) == '`' ? 1 : 0));
+            }
+        }
+
         private void skipQuoted() {
             String delimiter =
                     source.startsWith("\"\"\"", position)
                             ? "\"\"\""
                             : String.valueOf(source.charAt(position));
-            boolean escapes = !kotlin || delimiter.length() == 1 && !delimiter.equals("`");
+            boolean escapes = !kotlin || delimiter.length() == 1;
             position += delimiter.length();
             while (position < source.length()) {
                 if (source.startsWith(delimiter, position)) {
                     position += delimiter.length();
                     return;
                 }
-                if (kotlin && delimiter.charAt(0) == '"' && source.startsWith("${", position)) {
-                    position += 2;
-                    skipGroup('{', '}');
+                if (kotlin && delimiter.charAt(0) == '"' && source.charAt(position) == '$') {
+                    position++;
+                    if (source.startsWith("{", position)) {
+                        position++;
+                        scanGroup('{', '}');
+                    } else if (position < source.length()
+                            && Character.isJavaIdentifierStart(source.codePointAt(position))) {
+                        scanIdentifier();
+                    }
                 } else {
                     if (escapes && source.charAt(position) == '\\') position++;
                     position++;

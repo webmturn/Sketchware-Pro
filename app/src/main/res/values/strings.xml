@@ -1737,7 +1737,6 @@ Please click on Settings to allow permission for Storage. Without this permissio
     <string name="toast_only_java_xml_format">Only Java and XML files can be formatted</string>
     <string name="toast_only_xml_editable">Only XML files can be edited</string>
     <string name="toast_removed_activity_from_manifest">Successfully removed Activity %s from AndroidManifest</string>
-    <string name="toast_removed_activity_manifest">NOTE: Removed Activity from manifest</string>
     <string name="toast_removed_service_from_manifest">Successfully removed Service %s from AndroidManifest</string>
     <string name="toast_renamed_successfully">Renamed successfully</string>
     <string name="toast_save_completed">Save completed</string>
@@ -2780,6 +2779,7 @@ Do you want to continue?"</string>
     <string name="import_select_option">Select Import option</string>
     <string name="import_widgets">Import Widgets</string>
     <string name="java_delete_manifest_warning">This will also remove it from AndroidManifest. </string>
+    <string name="java_rename_manifest_warning">When changing the class name, check the box below to update AndroidManifest. Otherwise the old entry will be removed.</string>
     <string name="java_menu_add_activity">Add as Activity to manifest</string>
     <string name="java_menu_add_service">Add as Service to manifest</string>
     <string name="java_menu_edit">Edit</string>
