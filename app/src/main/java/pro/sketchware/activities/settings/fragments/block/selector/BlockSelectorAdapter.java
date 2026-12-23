@@ -2,16 +2,15 @@ package pro.sketchware.activities.settings.fragments.block.selector;
 
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-
 import pro.sketchware.databinding.LayoutBlockSelectorBinding;
 import pro.sketchware.util.UI;
 
-public class BlockSelectorAdapter extends ListAdapter<Selector, BlockSelectorAdapter.BlockSelectorAdapterViewHolder> {
+public class BlockSelectorAdapter
+        extends ListAdapter<Selector, BlockSelectorAdapter.BlockSelectorAdapterViewHolder> {
 
     public final OnClickListener onClick;
     public final OnLongClickListener onLongClick;
@@ -24,17 +23,19 @@ public class BlockSelectorAdapter extends ListAdapter<Selector, BlockSelectorAda
 
     @NonNull
     @Override
-    public BlockSelectorAdapterViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        LayoutBlockSelectorBinding binding = LayoutBlockSelectorBinding.inflate(
-                LayoutInflater.from(parent.getContext()), parent, false
-        );
+    public BlockSelectorAdapterViewHolder onCreateViewHolder(
+            @NonNull ViewGroup parent, int viewType) {
+        LayoutBlockSelectorBinding binding =
+                LayoutBlockSelectorBinding.inflate(
+                        LayoutInflater.from(parent.getContext()), parent, false);
         return new BlockSelectorAdapterViewHolder(binding, onClick, onLongClick);
     }
 
     @Override
     public void onBindViewHolder(@NonNull BlockSelectorAdapterViewHolder holder, int position) {
         holder.bind(getItem(position), position);
-        holder.itemView.setBackgroundResource(UI.getShapedBackgroundForList(getCurrentList(), position));
+        holder.itemView.setBackgroundResource(
+                UI.getShapedBackgroundForList(getCurrentList(), position));
     }
 
     public interface OnClickListener {
@@ -52,24 +53,29 @@ public class BlockSelectorAdapter extends ListAdapter<Selector, BlockSelectorAda
         public Selector currentSelector;
         public Integer currentIndex;
 
-        public BlockSelectorAdapterViewHolder(LayoutBlockSelectorBinding binding, OnClickListener onClick, OnLongClickListener onLongClick) {
+        public BlockSelectorAdapterViewHolder(
+                LayoutBlockSelectorBinding binding,
+                OnClickListener onClick,
+                OnLongClickListener onLongClick) {
             super(binding.getRoot());
             this.binding = binding;
             this.onClick = onClick;
             this.onLongClick = onLongClick;
 
-            itemView.setOnClickListener(v -> {
-                if (currentSelector != null && currentIndex != null) {
-                    onClick.onClick(currentSelector, currentIndex);
-                }
-            });
+            itemView.setOnClickListener(
+                    v -> {
+                        if (currentSelector != null && currentIndex != null) {
+                            onClick.onClick(currentSelector, currentIndex);
+                        }
+                    });
 
-            itemView.setOnLongClickListener(v -> {
-                if (currentSelector != null && currentIndex != null) {
-                    onLongClick.onLongClick(currentSelector, currentIndex);
-                }
-                return true;
-            });
+            itemView.setOnLongClickListener(
+                    v -> {
+                        if (currentSelector != null && currentIndex != null) {
+                            onLongClick.onLongClick(currentSelector, currentIndex);
+                        }
+                        return true;
+                    });
         }
 
         public void bind(Selector selector, int index) {

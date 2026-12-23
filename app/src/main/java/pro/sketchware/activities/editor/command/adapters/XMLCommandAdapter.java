@@ -1,22 +1,18 @@
 package pro.sketchware.activities.editor.command.adapters;
 
-
-import pro.sketchware.util.Helper;
 import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-
 import java.util.HashMap;
-
-import pro.sketchware.core.codegen.CommandBlock;
 import pro.sketchware.R;
+import pro.sketchware.core.codegen.CommandBlock;
 import pro.sketchware.databinding.ItemXmlCommandBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.ItemClickListener;
 
 public class XMLCommandAdapter
@@ -43,8 +39,7 @@ public class XMLCommandAdapter
         super(DIFF_CALLBACK);
     }
 
-    public void setOnItemClickListener(
-            ItemClickListener<Pair<View, Integer>> listener) {
+    public void setOnItemClickListener(ItemClickListener<Pair<View, Integer>> listener) {
         this.listener = listener;
     }
 
@@ -75,14 +70,18 @@ public class XMLCommandAdapter
                     CommandBlock.getInputName(
                             item.get("input") != null ? item.get("input").toString() : ""));
             binding.tvName.setSingleLine(true);
-            binding.tvValue.setText(Helper.getResString(R.string.xml_cmd_reference_format, String.valueOf(item.get("reference"))));
+            binding.tvValue.setText(
+                    Helper.getResString(
+                            R.string.xml_cmd_reference_format,
+                            String.valueOf(item.get("reference"))));
             binding.tvValue.setSingleLine(true);
             binding.imgLeftIcon.setImageResource(R.drawable.ic_mtrl_code);
             binding.getRoot()
                     .setOnClickListener(
                             v -> {
                                 if (listener != null) {
-                                    listener.onItemClick(Pair.create(binding.getRoot(), getAdapterPosition()));
+                                    listener.onItemClick(
+                                            Pair.create(binding.getRoot(), getAdapterPosition()));
                                 }
                             });
         }

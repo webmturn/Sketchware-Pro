@@ -5,13 +5,10 @@ import android.content.Context;
 import android.graphics.Color;
 import android.view.Window;
 import android.widget.TextView;
-
 import androidx.core.view.WindowCompat;
-
 import com.airbnb.lottie.LottieAnimationView;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.util.Helper;
 
 public class LoadingDialog extends Dialog {
 
@@ -50,5 +47,4 @@ public class LoadingDialog extends Dialog {
             animationView.resumeAnimation();
         }
     }
-
 }

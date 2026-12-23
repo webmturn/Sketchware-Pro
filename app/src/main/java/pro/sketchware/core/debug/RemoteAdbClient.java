@@ -2,13 +2,8 @@ package pro.sketchware.core.debug;
 
 import android.content.Context;
 import android.util.AtomicFile;
-
 import androidx.annotation.NonNull;
-
-import org.spongycastle.jce.X509Principal;
-import org.spongycastle.jce.provider.BouncyCastleProvider;
-import org.spongycastle.x509.X509V3CertificateGenerator;
-
+import io.github.muntashirakon.adb.AbsAdbConnectionManager;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -24,8 +19,9 @@ import java.security.cert.CertificateFactory;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
-
-import io.github.muntashirakon.adb.AbsAdbConnectionManager;
+import org.spongycastle.jce.X509Principal;
+import org.spongycastle.jce.provider.BouncyCastleProvider;
+import org.spongycastle.x509.X509V3CertificateGenerator;
 
 /** The same private, non-backed-up identity is used for pairing and every later connection. */
 final class RemoteAdbClient extends AbsAdbConnectionManager {
@@ -34,12 +30,17 @@ final class RemoteAdbClient extends AbsAdbConnectionManager {
 
     @SuppressWarnings("deprecation")
     RemoteAdbClient(Context context) throws Exception {
-        AtomicFile identity = new AtomicFile(new File(context.getNoBackupFilesDir(), "remote-adb-identity"));
+        AtomicFile identity =
+                new AtomicFile(new File(context.getNoBackupFilesDir(), "remote-adb-identity"));
         if (identity.getBaseFile().exists()) {
             try (DataInputStream input = new DataInputStream(identity.openRead())) {
-                privateKey = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(readBytes(input)));
-                certificate = CertificateFactory.getInstance("X.509")
-                        .generateCertificate(new java.io.ByteArrayInputStream(readBytes(input)));
+                privateKey =
+                        KeyFactory.getInstance("RSA")
+                                .generatePrivate(new PKCS8EncodedKeySpec(readBytes(input)));
+                certificate =
+                        CertificateFactory.getInstance("X.509")
+                                .generateCertificate(
+                                        new java.io.ByteArrayInputStream(readBytes(input)));
             }
         } else {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
@@ -83,12 +84,27 @@ final class RemoteAdbClient extends AbsAdbConnectionManager {
         return bytes;
     }
 
-    private static void writeBytes(DataOutputStream output, byte[] bytes) throws java.io.IOException {
+    private static void writeBytes(DataOutputStream output, byte[] bytes)
+            throws java.io.IOException {
         output.writeInt(bytes.length);
         output.write(bytes);
     }
 
-    @NonNull @Override protected PrivateKey getPrivateKey() { return privateKey; }
-    @NonNull @Override protected Certificate getCertificate() { return certificate; }
-    @NonNull @Override protected String getDeviceName() { return "SketchwarePro"; }
+    @NonNull
+    @Override
+    protected PrivateKey getPrivateKey() {
+        return privateKey;
+    }
+
+    @NonNull
+    @Override
+    protected Certificate getCertificate() {
+        return certificate;
+    }
+
+    @NonNull
+    @Override
+    protected String getDeviceName() {
+        return "SketchwarePro";
+    }
 }

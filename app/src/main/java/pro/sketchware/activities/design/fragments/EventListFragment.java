@@ -17,57 +17,54 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.navigationrail.NavigationRailView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import pro.sketchware.R;
+import pro.sketchware.activities.design.DesignEditorViewModel;
+import pro.sketchware.activities.editor.LogicEditorActivity;
+import pro.sketchware.activities.editor.event.AddEventActivity;
+import pro.sketchware.activities.editor.event.CollapsibleEventLayout;
+import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
+import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
+import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.MoreBlockCollectionBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.design.DesignEditorViewModel;
-import pro.sketchware.activities.editor.LogicEditorActivity;
-import pro.sketchware.activities.editor.event.AddEventActivity;
-import pro.sketchware.activities.editor.event.CollapsibleEventLayout;
-import pro.sketchware.widgets.base.CollapsibleViewHolder;
-import pro.sketchware.widgets.CollapsibleButton;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.navigationrail.NavigationRailView;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-
-import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
-import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
-import pro.sketchware.util.Helper;
-import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
-import pro.sketchware.R;
-import pro.sketchware.core.project.ClassInfo;
-import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.codegen.EventRegistry;
+import pro.sketchware.core.exception.CompileException;
+import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.FontCollectionManager;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.util.SketchToast;
 import pro.sketchware.core.project.SoundCollectionManager;
-import pro.sketchware.util.UIHelper;
 import pro.sketchware.core.validation.UniqueNameValidator;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
+import pro.sketchware.widgets.CollapsibleButton;
+import pro.sketchware.widgets.base.CollapsibleViewHolder;
 
-public class EventListFragment extends DesignProjectFragment implements View.OnClickListener, MoreblockImporterDialog.CallBack {
+public class EventListFragment extends DesignProjectFragment
+        implements View.OnClickListener, MoreblockImporterDialog.CallBack {
 
     private ProjectFileBean currentActivity;
     private NavigationRailView paletteView;
@@ -92,18 +89,23 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         return fragment;
     }
 
-    private final ActivityResultLauncher<Intent> addEventLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (isAdded()) {
-                    refreshEvents();
-                }
-            });
-    private final ActivityResultLauncher<Intent> openEvent = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        // in case any Events were added, e.g. a new MoreBlock
-        if (isAdded()) {
-            refreshEvents();
-        }
-    });
+    private final ActivityResultLauncher<Intent> addEventLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (isAdded()) {
+                            refreshEvents();
+                        }
+                    });
+    private final ActivityResultLauncher<Intent> openEvent =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        // in case any Events were added, e.g. a new MoreBlock
+                        if (isAdded()) {
+                            refreshEvents();
+                        }
+                    });
 
     public static int getCategoryIcon(int i) {
         return switch (i) {
@@ -149,7 +151,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
     @Override
     public void onClick(View v) {
         if (!UIHelper.isClickThrottled() && v.getId() == R.id.fab) {
-            Intent intent = new Intent(requireActivity().getApplicationContext(), AddEventActivity.class);
+            Intent intent =
+                    new Intent(requireActivity().getApplicationContext(), AddEventActivity.class);
             intent.putExtra("sc_id", sc_id);
             intent.putExtra("project_file", currentActivity);
             intent.putExtra("category_index", getPaletteIndex());
@@ -158,7 +161,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
     }
 
     @Override
-    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+    public View onCreateView(
+            LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         sc_id = requireProjectId();
         ViewGroup view = (ViewGroup) inflater.inflate(R.layout.fr_logic_list, container, false);
         initialize(view);
@@ -171,12 +175,14 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
                 .activeProjectFile()
-                .observe(getViewLifecycleOwner(), projectFile -> {
-                    if (projectFile != null) {
-                        setCurrentActivity(projectFile);
-                        refreshEvents();
-                    }
-                });
+                .observe(
+                        getViewLifecycleOwner(),
+                        projectFile -> {
+                            if (projectFile != null) {
+                                setCurrentActivity(projectFile);
+                                refreshEvents();
+                            }
+                        });
     }
 
     private void setCurrentActivity(ProjectFileBean projectFileBean) {
@@ -184,18 +190,24 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
     }
 
     public void refreshEvents() {
-        if (currentActivity != null && eventAdapter != null && paletteView != null && importMoreBlockFromCollection != null) {
+        if (currentActivity != null
+                && eventAdapter != null
+                && paletteView != null
+                && importMoreBlockFromCollection != null) {
             moreBlocks.clear();
             viewEvents.clear();
             componentEvents.clear();
             activityEvents.clear();
             drawerViewEvents.clear();
-            for (Pair<String, String> moreBlock : projectData().getMoreBlocks(currentActivity.getJavaName())) {
-                EventBean eventBean = new EventBean(EventBean.EVENT_TYPE_ETC, -1, moreBlock.first, "moreBlock");
+            for (Pair<String, String> moreBlock :
+                    projectData().getMoreBlocks(currentActivity.getJavaName())) {
+                EventBean eventBean =
+                        new EventBean(EventBean.EVENT_TYPE_ETC, -1, moreBlock.first, "moreBlock");
                 eventBean.initValue();
                 moreBlocks.add(eventBean);
             }
-            EventBean initLogicEvent = new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
+            EventBean initLogicEvent =
+                    new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
             initLogicEvent.initValue();
             activityEvents.add(initLogicEvent);
             for (EventBean eventBean : projectData().getEvents(currentActivity.getJavaName())) {
@@ -248,13 +260,23 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             return;
         }
         if (projectData().isMoreBlockUsed(currentActivity.getJavaName(), moreBlock.targetId)) {
-            SketchToast.warning(requireContext(), Helper.getResString(R.string.logic_editor_message_currently_used_block), 0).show();
+            SketchToast.warning(
+                            requireContext(),
+                            Helper.getResString(R.string.logic_editor_message_currently_used_block),
+                            0)
+                    .show();
         } else {
             projectData().removeMoreBlock(currentActivity.getJavaName(), moreBlock.targetId);
-            SketchToast.toast(requireContext(), Helper.getResString(R.string.common_message_complete_delete), 0).show();
+            SketchToast.toast(
+                            requireContext(),
+                            Helper.getResString(R.string.common_message_complete_delete),
+                            0)
+                    .show();
             int paletteIndex = getPaletteIndex();
-            ArrayList<EventBean> paletteEvents = paletteIndex >= 0 ? events.get(paletteIndex) : null;
-            if (paletteEvents != null && position >= 0 && position < paletteEvents.size()) paletteEvents.remove(position);
+            ArrayList<EventBean> paletteEvents =
+                    paletteIndex >= 0 ? events.get(paletteIndex) : null;
+            if (paletteEvents != null && position >= 0 && position < paletteEvents.size())
+                paletteEvents.remove(position);
             eventAdapter.refreshAfterDelete();
         }
     }
@@ -292,7 +314,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         fab = parent.findViewById(R.id.fab);
         noEvents.setVisibility(View.GONE);
         noEvents.setText(R.string.event_message_no_events);
-        eventList.setLayoutManager(new LinearLayoutManager(parent.getContext(), RecyclerView.VERTICAL, false));
+        eventList.setLayoutManager(
+                new LinearLayoutManager(parent.getContext(), RecyclerView.VERTICAL, false));
         eventAdapter = new EventAdapter();
         eventList.setAdapter(eventAdapter);
         fab.setOnClickListener(this);
@@ -309,59 +332,68 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         events.put(4, moreBlocks);
         importMoreBlockFromCollection = parent.findViewById(R.id.tv_import);
         importMoreBlockFromCollection.setText(R.string.logic_button_import_more_block);
-        importMoreBlockFromCollection.setOnClickListener(v -> showImportMoreBlockFromCollectionsDialog());
+        importMoreBlockFromCollection.setOnClickListener(
+                v -> showImportMoreBlockFromCollectionsDialog());
         setupSearchAndSort(parent);
     }
 
     private void setupSearchAndSort(ViewGroup parent) {
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        searchInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (eventAdapter != null) {
-                    eventAdapter.filterEvents(s.toString());
-                }
-            }
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        if (eventAdapter != null) {
+                            eventAdapter.filterEvents(s.toString());
+                        }
+                    }
 
-            @Override
-            public void afterTextChanged(Editable s) {}
-        });
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
 
-        sortMenuIcon.setOnClickListener(v -> {
-            PopupMenu popup = new PopupMenu(requireContext(), sortMenuIcon);
-            popup.getMenuInflater().inflate(R.menu.logic_sort_menu, popup.getMenu());
-            popup.setOnMenuItemClickListener(item -> {
-                int id = item.getItemId();
-                if (id == R.id.sort_default) {
-                    if (eventAdapter != null) eventAdapter.setSortMode(0);
-                    return true;
-                } else if (id == R.id.sort_alphabetical) {
-                    if (eventAdapter != null) eventAdapter.setSortMode(1);
-                    return true;
-                }
-                return false;
-            });
-            popup.show();
-        });
+        sortMenuIcon.setOnClickListener(
+                v -> {
+                    PopupMenu popup = new PopupMenu(requireContext(), sortMenuIcon);
+                    popup.getMenuInflater().inflate(R.menu.logic_sort_menu, popup.getMenu());
+                    popup.setOnMenuItemClickListener(
+                            item -> {
+                                int id = item.getItemId();
+                                if (id == R.id.sort_default) {
+                                    if (eventAdapter != null) eventAdapter.setSortMode(0);
+                                    return true;
+                                } else if (id == R.id.sort_alphabetical) {
+                                    if (eventAdapter != null) eventAdapter.setSortMode(1);
+                                    return true;
+                                }
+                                return false;
+                            });
+                    popup.show();
+                });
     }
 
     public void toggleSearchBar() {
         if (searchContainer == null) return;
-        
+
         if (searchContainer.getVisibility() == View.VISIBLE) {
             searchContainer.setVisibility(View.GONE);
             searchInput.setText("");
             searchInput.clearFocus();
-            InputMethodManager imm = (InputMethodManager) requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            InputMethodManager imm =
+                    (InputMethodManager)
+                            requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
             }
         } else {
             searchContainer.setVisibility(View.VISIBLE);
             searchInput.requestFocus();
-            InputMethodManager imm = (InputMethodManager) requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            InputMethodManager imm =
+                    (InputMethodManager)
+                            requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT);
             }
@@ -372,52 +404,75 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
         dialog.setTitle(R.string.logic_more_block_favorites_save_title);
         dialog.setIcon(R.drawable.ic_bookmark_red_48dp);
-        View dialogView = ViewUtil.inflateLayout(requireContext(), R.layout.property_popup_save_to_favorite);
-        ((TextView) dialogView.findViewById(R.id.tv_favorites_guide)).setText(R.string.logic_more_block_favorites_save_guide);
+        View dialogView =
+                ViewUtil.inflateLayout(requireContext(), R.layout.property_popup_save_to_favorite);
+        ((TextView) dialogView.findViewById(R.id.tv_favorites_guide))
+                .setText(R.string.logic_more_block_favorites_save_guide);
         EditText editText = dialogView.findViewById(R.id.ed_input);
         editText.setPrivateImeOptions("defaultInputmode=english;");
         editText.setLines(1);
         editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        UniqueNameValidator nameValidator = new UniqueNameValidator(requireContext(), dialogView.findViewById(R.id.ti_input), MoreBlockCollectionManager.getInstance().getMoreBlockNames());
+        UniqueNameValidator nameValidator =
+                new UniqueNameValidator(
+                        requireContext(),
+                        dialogView.findViewById(R.id.ti_input),
+                        MoreBlockCollectionManager.getInstance().getMoreBlockNames());
         dialog.setView(dialogView);
-        dialog.setPositiveButton(R.string.common_word_save, (v, which) -> {
-            if (nameValidator.isValid()) {
-                saveMoreBlockToCollection(Helper.getText(editText), moreBlocks.get(moreBlockPosition));
-                UIHelper.hideKeyboard(requireContext(), editText);
-                v.dismiss();
-            }
-        });
-        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> {
-            UIHelper.hideKeyboard(requireContext(), editText);
-            v.dismiss();
-        });
+        dialog.setPositiveButton(
+                R.string.common_word_save,
+                (v, which) -> {
+                    if (nameValidator.isValid()) {
+                        saveMoreBlockToCollection(
+                                Helper.getText(editText), moreBlocks.get(moreBlockPosition));
+                        UIHelper.hideKeyboard(requireContext(), editText);
+                        v.dismiss();
+                    }
+                });
+        dialog.setNegativeButton(
+                R.string.common_word_cancel,
+                (v, which) -> {
+                    UIHelper.hideKeyboard(requireContext(), editText);
+                    v.dismiss();
+                });
         dialog.show();
     }
 
     private void resetEvent(EventBean event) {
         ProjectDataStore projectDataStore = projectData();
         String javaName = currentActivity.getJavaName();
-        projectDataStore.putBlocks(javaName, event.targetId + "_" + event.eventName, new ArrayList<>());
-        SketchToast.toast(requireContext(), Helper.getResString(R.string.common_message_complete_reset), 0).show();
+        projectDataStore.putBlocks(
+                javaName, event.targetId + "_" + event.eventName, new ArrayList<>());
+        SketchToast.toast(
+                        requireContext(),
+                        Helper.getResString(R.string.common_message_complete_reset),
+                        0)
+                .show();
     }
 
     @Override
     public void onSelected(MoreBlockCollectionBean bean) {
-        new MoreblockImporter(requireActivity(), sc_id, currentActivity).importMoreblock(bean, this::refreshEvents);
+        new MoreblockImporter(requireActivity(), sc_id, currentActivity)
+                .importMoreblock(bean, this::refreshEvents);
     }
 
     private void showImportMoreBlockFromCollectionsDialog() {
-        ArrayList<MoreBlockCollectionBean> moreBlocksInCollections = MoreBlockCollectionManager.getInstance().getMoreBlocks();
+        ArrayList<MoreBlockCollectionBean> moreBlocksInCollections =
+                MoreBlockCollectionManager.getInstance().getMoreBlocks();
         new MoreblockImporterDialog(requireActivity(), moreBlocksInCollections, this).show();
     }
 
     private void deleteEvent(EventBean event, int position) {
         EventBean.deleteEvent(sc_id, event, currentActivity);
-        SketchToast.toast(requireContext(), Helper.getResString(R.string.common_message_complete_delete), 0).show();
+        SketchToast.toast(
+                        requireContext(),
+                        Helper.getResString(R.string.common_message_complete_delete),
+                        0)
+                .show();
         int paletteIndex = getPaletteIndex();
         ArrayList<EventBean> paletteEvents = paletteIndex >= 0 ? events.get(paletteIndex) : null;
-        if (paletteEvents != null && position >= 0 && position < paletteEvents.size()) paletteEvents.remove(position);
+        if (paletteEvents != null && position >= 0 && position < paletteEvents.size())
+            paletteEvents.remove(position);
         eventAdapter.refreshAfterDelete();
     }
 
@@ -438,10 +493,13 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
     }
 
     private void saveMoreBlockToCollection(String moreBlockName, EventBean moreBlock) {
-        String moreBlockSpec = projectData().getMoreBlockSpec(currentActivity.getJavaName(), moreBlock.targetId);
+        String moreBlockSpec =
+                projectData().getMoreBlockSpec(currentActivity.getJavaName(), moreBlock.targetId);
         ProjectDataStore projectDataStore = projectData();
         String javaName = currentActivity.getJavaName();
-        ArrayList<BlockBean> moreBlockBlocks = projectDataStore.getBlocks(javaName, moreBlock.targetId + "_" + moreBlock.eventName);
+        ArrayList<BlockBean> moreBlockBlocks =
+                projectDataStore.getBlocks(
+                        javaName, moreBlock.targetId + "_" + moreBlock.eventName);
 
         boolean hasAnyBlocks = false;
         boolean failedToAddResourceToCollections = false;
@@ -453,25 +511,34 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                     String parameter = next.parameters.get(i);
 
                     if (paramType.isExactType("resource") || paramType.isExactType("resource_bg")) {
-                        if (projectResources().hasImage(parameter) && !ImageCollectionManager.getInstance().hasResource(parameter)) {
+                        if (projectResources().hasImage(parameter)
+                                && !ImageCollectionManager.getInstance().hasResource(parameter)) {
                             try {
-                                ImageCollectionManager.getInstance().addResource(sc_id, projectResources().getImageBean(parameter));
+                                ImageCollectionManager.getInstance()
+                                        .addResource(
+                                                sc_id, projectResources().getImageBean(parameter));
                             } catch (CompileException unused) {
                                 failedToAddResourceToCollections = true;
                             }
                         }
                     } else if (paramType.isExactType("sound")) {
-                        if (projectResources().hasSound(parameter) && !SoundCollectionManager.getInstance().hasResource(parameter)) {
+                        if (projectResources().hasSound(parameter)
+                                && !SoundCollectionManager.getInstance().hasResource(parameter)) {
                             try {
-                                SoundCollectionManager.getInstance().addResource(sc_id, projectResources().getSoundBean(parameter));
+                                SoundCollectionManager.getInstance()
+                                        .addResource(
+                                                sc_id, projectResources().getSoundBean(parameter));
                             } catch (Exception unused) {
                                 failedToAddResourceToCollections = true;
                             }
                         }
                     } else if (paramType.isExactType("font")) {
-                        if (projectResources().hasFont(parameter) && !FontCollectionManager.getInstance().hasResource(parameter)) {
+                        if (projectResources().hasFont(parameter)
+                                && !FontCollectionManager.getInstance().hasResource(parameter)) {
                             try {
-                                FontCollectionManager.getInstance().addResource(sc_id, projectResources().getFontBean(parameter));
+                                FontCollectionManager.getInstance()
+                                        .addResource(
+                                                sc_id, projectResources().getFontBean(parameter));
                             } catch (CompileException unused) {
                                 failedToAddResourceToCollections = true;
                             }
@@ -483,15 +550,30 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         }
         if (hasAnyBlocks) {
             if (failedToAddResourceToCollections) {
-                SketchToast.warning(requireContext(), Helper.getResString(R.string.logic_more_block_message_missed_resource_exist), 0).show();
+                SketchToast.warning(
+                                requireContext(),
+                                Helper.getResString(
+                                        R.string.logic_more_block_message_missed_resource_exist),
+                                0)
+                        .show();
             } else {
-                SketchToast.toast(requireContext(), Helper.getResString(R.string.logic_more_block_message_resource_added), 0).show();
+                SketchToast.toast(
+                                requireContext(),
+                                Helper.getResString(
+                                        R.string.logic_more_block_message_resource_added),
+                                0)
+                        .show();
             }
         }
         try {
-            MoreBlockCollectionManager.getInstance().addMoreBlock(moreBlockName, moreBlockSpec, moreBlockBlocks, true);
+            MoreBlockCollectionManager.getInstance()
+                    .addMoreBlock(moreBlockName, moreBlockSpec, moreBlockBlocks, true);
         } catch (Exception saveException) {
-            SketchToast.warning(requireContext(), Helper.getResString(R.string.common_error_failed_to_save), 0).show();
+            SketchToast.warning(
+                            requireContext(),
+                            Helper.getResString(R.string.common_error_failed_to_save),
+                            0)
+                    .show();
         }
     }
 
@@ -517,9 +599,11 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             holder.targetType.setVisibility(View.VISIBLE);
             holder.targetId.setVisibility(View.VISIBLE);
             holder.previewContainer.setVisibility(View.VISIBLE);
-            holder.description.setVisibility(eventBean.eventType == EventBean.EVENT_TYPE_ETC ? View.VISIBLE : View.GONE);
+            holder.description.setVisibility(
+                    eventBean.eventType == EventBean.EVENT_TYPE_ETC ? View.VISIBLE : View.GONE);
             holder.preview.setVisibility(View.VISIBLE);
-            holder.preview.setImageResource(EventRegistry.getEventIconResource(eventBean.eventName));
+            holder.preview.setImageResource(
+                    EventRegistry.getEventIconResource(eventBean.eventName));
             holder.optionsLayout.showDelete();
             if (eventBean.eventType == EventBean.EVENT_TYPE_ETC) {
                 holder.optionsLayout.showAddToCollection();
@@ -532,19 +616,22 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                 }
                 holder.targetId.setText(eventBean.targetId);
                 holder.type.setText(EventBean.getEventTypeName(eventBean.eventType));
-                holder.type.setBackgroundResource(EventRegistry.getEventIconResource(eventBean.eventName));
+                holder.type.setBackgroundResource(
+                        EventRegistry.getEventIconResource(eventBean.eventName));
                 holder.name.setText(EventRegistry.getEventName(eventBean.eventName));
                 holder.icon.setImageResource(R.drawable.ic_mtrl_code);
                 holder.preview.setVisibility(View.GONE);
                 holder.targetType.setVisibility(View.GONE);
             } else {
-                holder.icon.setImageResource(EventBean.getEventIconResource(eventBean.eventType, eventBean.targetType));
+                holder.icon.setImageResource(
+                        EventBean.getEventIconResource(eventBean.eventType, eventBean.targetType));
                 if (eventBean.eventType == EventBean.EVENT_TYPE_VIEW) {
                     holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
                     holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_COMPONENT) {
-                    holder.targetType.setText(ComponentBean.getComponentName(requireContext(), eventBean.targetType));
+                    holder.targetType.setText(
+                            ComponentBean.getComponentName(requireContext(), eventBean.targetType));
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_ETC) {
                     holder.icon.setImageResource(R.drawable.ic_mtrl_code);
                     holder.targetType.setVisibility(View.GONE);
@@ -559,7 +646,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                 holder.type.setBackgroundResource(EventBean.getEventTypeBgRes(eventBean.eventType));
                 holder.name.setText(EventRegistry.getEventName(eventBean.eventName));
                 if (eventBean.eventType == EventBean.EVENT_TYPE_ETC) {
-                    holder.description.setText(ReturnMoreblockManager.getMbTypeList(eventBean.targetId));
+                    holder.description.setText(
+                            ReturnMoreblockManager.getMbTypeList(eventBean.targetId));
                 }
             }
             if (eventBean.isCollapsed) {
@@ -591,7 +679,7 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             String previousQuery = searchQuery;
             searchQuery = "";
             filteredEvents.clear();
-            
+
             if (!previousQuery.isEmpty()) {
                 searchQuery = previousQuery;
                 applyFilterAndSort();
@@ -632,7 +720,9 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                     String eventName = event.eventName.toLowerCase();
                     String targetId = event.targetId.toLowerCase();
                     String displayName = EventRegistry.getEventName(event.eventName).toLowerCase();
-                    if (eventName.contains(searchQuery) || targetId.contains(searchQuery) || displayName.contains(searchQuery)) {
+                    if (eventName.contains(searchQuery)
+                            || targetId.contains(searchQuery)
+                            || displayName.contains(searchQuery)) {
                         filteredEvents.add(event);
                     }
                 }
@@ -648,8 +738,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             if (listToSort.isEmpty()) return;
 
             if (sortMode == 1) {
-                Collections.sort(listToSort, (a, b) -> 
-                    a.eventName.compareToIgnoreCase(b.eventName));
+                Collections.sort(
+                        listToSort, (a, b) -> a.eventName.compareToIgnoreCase(b.eventName));
             }
         }
 
@@ -664,7 +754,9 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.fr_logic_list_item, parent, false));
+            return new ViewHolder(
+                    LayoutInflater.from(parent.getContext())
+                            .inflate(R.layout.fr_logic_list_item, parent, false));
         }
 
         private class ViewHolder extends CollapsibleViewHolder {
@@ -695,60 +787,63 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                 previewContainer = itemView.findViewById(R.id.ll_preview);
                 optionContainer = itemView.findViewById(R.id.event_option_layout);
                 optionsLayout = itemView.findViewById(R.id.event_option);
-                optionsLayout.setButtonOnClickListener(v -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        int pos = getLayoutPosition();
-                        if (pos == RecyclerView.NO_POSITION) return;
-                        EventBean eventBean = getActiveList().get(pos);
-                        if (v instanceof CollapsibleButton button) {
-                            setAnimateNextTransformation(true);
-                            int id = button.getButtonId();
-                            if (id == 2) {
-                                eventBean.buttonPressed = id;
-                                eventBean.isConfirmation = false;
-                                eventBean.isCollapsed = false;
-                                notifyItemChanged(pos);
-                                showSaveMoreBlockToCollectionsDialog(pos);
-                            } else {
-                                eventBean.buttonPressed = id;
-                                eventBean.isConfirmation = true;
-                                notifyItemChanged(pos);
-                            }
-                        } else {
-                            if (v.getId() == R.id.confirm_no) {
-                                eventBean.isConfirmation = false;
-                                setAnimateNextTransformation(true);
-                                notifyItemChanged(pos);
-                            } else if (v.getId() == R.id.confirm_yes) {
-                                if (eventBean.buttonPressed == 0) {
-                                    eventBean.isConfirmation = false;
-                                    eventBean.isCollapsed = true;
+                optionsLayout.setButtonOnClickListener(
+                        v -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                int pos = getLayoutPosition();
+                                if (pos == RecyclerView.NO_POSITION) return;
+                                EventBean eventBean = getActiveList().get(pos);
+                                if (v instanceof CollapsibleButton button) {
                                     setAnimateNextTransformation(true);
-                                    resetEvent(eventBean);
-                                    notifyItemChanged(pos);
-                                } else if (eventBean.buttonPressed == 1) {
-                                    eventBean.isConfirmation = false;
-                                    int originalPosition = currentCategoryEvents.indexOf(eventBean);
-                                    if (getPaletteIndex() != 4) {
-                                        deleteEvent(eventBean, originalPosition);
+                                    int id = button.getButtonId();
+                                    if (id == 2) {
+                                        eventBean.buttonPressed = id;
+                                        eventBean.isConfirmation = false;
+                                        eventBean.isCollapsed = false;
+                                        notifyItemChanged(pos);
+                                        showSaveMoreBlockToCollectionsDialog(pos);
                                     } else {
-                                        deleteMoreBlock(eventBean, originalPosition);
+                                        eventBean.buttonPressed = id;
+                                        eventBean.isConfirmation = true;
+                                        notifyItemChanged(pos);
+                                    }
+                                } else {
+                                    if (v.getId() == R.id.confirm_no) {
+                                        eventBean.isConfirmation = false;
+                                        setAnimateNextTransformation(true);
+                                        notifyItemChanged(pos);
+                                    } else if (v.getId() == R.id.confirm_yes) {
+                                        if (eventBean.buttonPressed == 0) {
+                                            eventBean.isConfirmation = false;
+                                            eventBean.isCollapsed = true;
+                                            setAnimateNextTransformation(true);
+                                            resetEvent(eventBean);
+                                            notifyItemChanged(pos);
+                                        } else if (eventBean.buttonPressed == 1) {
+                                            eventBean.isConfirmation = false;
+                                            int originalPosition =
+                                                    currentCategoryEvents.indexOf(eventBean);
+                                            if (getPaletteIndex() != 4) {
+                                                deleteEvent(eventBean, originalPosition);
+                                            } else {
+                                                deleteMoreBlock(eventBean, originalPosition);
+                                            }
+                                        }
+                                        fab.show();
                                     }
                                 }
-                                fab.show();
                             }
-                        }
-                    }
-                });
+                        });
                 onDoneInitializingViews();
-                root.setOnClickListener(v -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        int pos = getLayoutPosition();
-                        if (pos == RecyclerView.NO_POSITION) return;
-                        EventBean eventBean = getActiveList().get(pos);
-                        openEvent(eventBean.targetId, eventBean.eventName);
-                    }
-                });
+                root.setOnClickListener(
+                        v -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                int pos = getLayoutPosition();
+                                if (pos == RecyclerView.NO_POSITION) return;
+                                EventBean eventBean = getActiveList().get(pos);
+                                openEvent(eventBean.targetId, eventBean.eventName);
+                            }
+                        });
             }
 
             @Override

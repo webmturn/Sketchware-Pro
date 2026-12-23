@@ -3,12 +3,9 @@ package pro.sketchware.util;
 import android.graphics.Typeface;
 import android.util.Log;
 import android.widget.TextView;
-
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
-
 import java.io.File;
-
 import pro.sketchware.R;
 
 /** File-backed previews must reset both text and typeface when a recycled row is rebound. */

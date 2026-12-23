@@ -7,7 +7,6 @@ import static pro.sketchware.util.FileUtil.readFile;
 import static pro.sketchware.util.FileUtil.writeFile;
 
 import com.google.gson.Gson;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,9 +16,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.Helper;
 
 public class LocalLibrariesUtil {
     private static final String MAVEN_COORDINATE_FILE_NAME = "maven-coordinate";
@@ -89,7 +87,8 @@ public class LocalLibrariesUtil {
             return new ArrayList<>();
         }
         try {
-            ArrayList<HashMap<String, Object>> libraries = new Gson().fromJson(fileContent, Helper.TYPE_MAP_LIST);
+            ArrayList<HashMap<String, Object>> libraries =
+                    new Gson().fromJson(fileContent, Helper.TYPE_MAP_LIST);
             return libraries != null ? libraries : new ArrayList<>();
         } catch (com.google.gson.JsonSyntaxException e) {
             return new ArrayList<>();
@@ -105,8 +104,8 @@ public class LocalLibrariesUtil {
     }
 
     /**
-     * Deletes selected libraries with smart sub-dependency handling:
-     * sub-deps shared by other root libraries are kept and reported.
+     * Deletes selected libraries with smart sub-dependency handling: sub-deps shared by other root
+     * libraries are kept and reported.
      *
      * @return names of sub-deps that were kept because they are shared
      */
@@ -118,30 +117,32 @@ public class LocalLibrariesUtil {
         Map<String, List<String>> refMap = buildSubDepReferenceMap(localLibraries);
 
         List<String> retained = new ArrayList<>();
-        localLibraries.removeIf(library -> {
-            if (!library.isSelected()) return false;
+        localLibraries.removeIf(
+                library -> {
+                    if (!library.isSelected()) return false;
 
-            // Attempt to delete sub-deps of this root library
-            if (library.isRootLibrary()) {
-                for (String subDep : library.getSubDependencyNames()) {
-                    List<String> refs = refMap.getOrDefault(subDep, Collections.emptyList());
-                    // Only delete if exclusively used by this library
-                    if (refs.size() <= 1) {
-                        deleteFile(getLocalLibsPath().concat(subDep));
-                        deleteFile(getFallbackLocalLibsPath().concat(subDep));
-                        removeFromProjectLibs(projectUsedLibs, subDep);
-                    } else {
-                        retained.add(subDep);
+                    // Attempt to delete sub-deps of this root library
+                    if (library.isRootLibrary()) {
+                        for (String subDep : library.getSubDependencyNames()) {
+                            List<String> refs =
+                                    refMap.getOrDefault(subDep, Collections.emptyList());
+                            // Only delete if exclusively used by this library
+                            if (refs.size() <= 1) {
+                                deleteFile(getLocalLibsPath().concat(subDep));
+                                deleteFile(getFallbackLocalLibsPath().concat(subDep));
+                                removeFromProjectLibs(projectUsedLibs, subDep);
+                            } else {
+                                retained.add(subDep);
+                            }
+                        }
                     }
-                }
-            }
 
-            // Delete the library itself
-            deleteFile(getLocalLibsPath().concat(library.getName()));
-            deleteFile(getFallbackLocalLibsPath().concat(library.getName()));
-            removeFromProjectLibs(projectUsedLibs, library.getName());
-            return true;
-        });
+                    // Delete the library itself
+                    deleteFile(getLocalLibsPath().concat(library.getName()));
+                    deleteFile(getFallbackLocalLibsPath().concat(library.getName()));
+                    removeFromProjectLibs(projectUsedLibs, library.getName());
+                    return true;
+                });
 
         if (projectUsedLibs != null) {
             rewriteLocalLibFile(scId, new Gson().toJson(projectUsedLibs));
@@ -156,8 +157,8 @@ public class LocalLibrariesUtil {
     }
 
     /**
-     * Builds a map from sub-dependency folder name to the list of root library names
-     * that include it in their dependency-tree.json.
+     * Builds a map from sub-dependency folder name to the list of root library names that include
+     * it in their dependency-tree.json.
      */
     public static Map<String, List<String>> buildSubDepReferenceMap(List<LocalLibrary> libraries) {
         Map<String, List<String>> refMap = new HashMap<>();
@@ -174,8 +175,9 @@ public class LocalLibrariesUtil {
         private final Map<String, List<String>> rootLibrariesBySubDependency;
         private final Map<String, List<String>> subDependenciesByRootLibrary;
 
-        public EnabledRootDependencyState(Map<String, List<String>> rootLibrariesBySubDependency,
-                                          Map<String, List<String>> subDependenciesByRootLibrary) {
+        public EnabledRootDependencyState(
+                Map<String, List<String>> rootLibrariesBySubDependency,
+                Map<String, List<String>> subDependenciesByRootLibrary) {
             this.rootLibrariesBySubDependency = rootLibrariesBySubDependency;
             this.subDependenciesByRootLibrary = subDependenciesByRootLibrary;
         }
@@ -237,8 +239,8 @@ public class LocalLibrariesUtil {
     }
 
     /**
-     * Returns libraries that are not root libraries AND are not referenced by any
-     * root library's dependency-tree.json — i.e., they are orphaned transitive deps.
+     * Returns libraries that are not root libraries AND are not referenced by any root library's
+     * dependency-tree.json — i.e., they are orphaned transitive deps.
      */
     public static List<LocalLibrary> getOrphanLibraries() {
         List<LocalLibrary> all = getAllLocalLibraries();
@@ -258,12 +260,11 @@ public class LocalLibrariesUtil {
     }
 
     /**
-     * Returns sub-dependency folder names for a root library that are not already
-     * enabled in the project's local lib file.
+     * Returns sub-dependency folder names for a root library that are not already enabled in the
+     * project's local lib file.
      */
     public static List<String> getMissingSubDeps(
-            LocalLibrary rootLib,
-            ArrayList<HashMap<String, Object>> projectUsedLibs) {
+            LocalLibrary rootLib, ArrayList<HashMap<String, Object>> projectUsedLibs) {
         if (!rootLib.isRootLibrary()) return Collections.emptyList();
         Set<String> enabled = new HashSet<>();
         for (HashMap<String, Object> map : projectUsedLibs) {
