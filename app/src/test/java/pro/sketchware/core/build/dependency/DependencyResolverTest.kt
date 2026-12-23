@@ -6,8 +6,10 @@ import org.cosmic.ide.dependency.resolver.eventReciever
 import org.cosmic.ide.dependency.resolver.pomCache
 import org.cosmic.ide.dependency.resolver.repositories
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -96,10 +98,56 @@ class DependencyResolverTest {
     }
 
     @Test
+    fun sameJarKeepsSeparateDexFilesPerApi() {
+        val jar = temp.newFile("classes.jar")
+        val sample = DexSample::class.java.name.replace('.', '/') + ".class"
+        val code = requireNotNull(javaClass.getResourceAsStream("/$sample")).use { it.readBytes() }
+        jar.writeBytes(zip(sample, code))
+
+        val stale = temp.newFile("classes2.dex")
+        val first = LocalLibraryDex(jar, 21)
+        first.compile(emptyList(), emptyList())
+        assertFalse(stale.exists())
+        val original = first.file.readBytes()
+
+        val second = LocalLibraryDex(jar, 28)
+        assertFalse(second.isReady())
+        second.compile(emptyList(), emptyList())
+        assertFalse(original.contentEquals(second.file.readBytes()))
+
+        assertEquals(first.file, cachedDex(21))
+        assertEquals(second.file, cachedDex(28))
+        assertArrayEquals(original, first.file.readBytes())
+    }
+
+    private fun cachedDex(api: Int) =
+        LocalLibraryDex.forBuild(temp.root, api, "") { error("Unexpected compilation for API $api") }
+
+    private class DexSample
+
+    @Test
+    fun resourceOnlyJarNeedsNoDex() {
+        val jar = temp.newFile("classes.jar")
+        ZipOutputStream(jar.outputStream()).close()
+        val dex = LocalLibraryDex(jar, 21)
+        assertNull(dex.compile(emptyList(), emptyList()))
+        assertNull(cachedDex(28))
+    }
+
+    @Test
+    fun failedRecompilePreservesTheOtherApiDex() {
+        val dir = temp.root.resolve("root-v1")
+        dir.resolve("dex-min-api").writeText("32")
+        dir.resolve("classes.jar").writeBytes(zip("Broken.class", byteArrayOf(1)))
+        resolve("optional", optional = true)
+        assertEquals(listOf("dexing", "dex failed"), result)
+        assertEquals("cached", dir.resolve("classes.dex").readText())
+    }
+
+    @Test
     fun incompletePrimaryCannotBeMaskedByTheFallback() {
         cachedLibrary(temp.root.resolve("fallback"), "cached")
-        val old = temp.root.resolve("cached-v1/classes.jar")
-        old.parentFile.mkdirs()
+        val old = temp.newFolder("cached-v1").resolve("classes.jar")
         old.writeText("truncated")
         resolve("cached")
         assertEquals(listOf("failed"), result)
@@ -143,6 +191,7 @@ class DependencyResolverTest {
         dir.mkdirs()
         ZipOutputStream(dir.resolve("classes.jar").outputStream()).close()
         dir.resolve("classes.dex").writeText("cached")
+        dir.resolve("dex-min-api").writeText("21")
     }
 
     private fun resolve(

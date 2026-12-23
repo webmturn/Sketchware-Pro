@@ -65,6 +65,7 @@ import pro.sketchware.core.build.compiler.JarBuilder;
 import pro.sketchware.core.build.compiler.KotlinCompilerBridge;
 import pro.sketchware.core.build.compiler.R8Compiler;
 import pro.sketchware.core.build.compiler.ResourceCompiler;
+import pro.sketchware.core.build.dependency.LocalLibraryDex;
 import pro.sketchware.core.exception.MissingFileException;
 import pro.sketchware.core.exception.SimpleException;
 import pro.sketchware.core.exception.SketchwareException;
@@ -72,6 +73,7 @@ import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.library.BuiltInLibrary;
 import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.library.ExtLibSelected;
+import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.library.ManageLocalLibrary;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ProguardHandler;
@@ -1317,51 +1319,30 @@ public class ProjectBuilder {
             }
         }
 
-        /* Add local libraries' main DEX files */
-        ArrayList<HashMap<String, Object>> list = localLibraryManager.list;
-        for (int localLibIdx = 0, listSize = list.size(); localLibIdx < listSize; localLibIdx++) {
-            HashMap<String, Object> localLibrary = list.get(localLibIdx);
-            Object localLibraryName = localLibrary.get("name");
-
-            if (localLibraryName instanceof String) {
-                Object localLibraryDexPath = localLibrary.get("dexPath");
-
-                if (localLibraryDexPath instanceof String) {
-                    if (!proguard.libIsProguardFMEnabled((String) localLibraryName)) {
-                        dexes.add(new File((String) localLibraryDexPath));
-                        /* Add library's extra DEX files */
-                        File localLibraryDirectory =
-                                new File((String) localLibraryDexPath).getParentFile();
-
-                        if (localLibraryDirectory != null) {
-                            File[] localLibraryFiles = localLibraryDirectory.listFiles();
-
-                            if (localLibraryFiles != null) {
-                                for (File localLibraryFile : localLibraryFiles) {
-                                    String filename = localLibraryFile.getName();
-
-                                    if (!filename.equals("classes.dex")
-                                            && filename.startsWith("classes")
-                                            && filename.endsWith(".dex")) {
-                                        dexes.add(localLibraryFile);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    SketchwareUtil.toastError(
-                            String.format(
-                                    Helper.getResString(R.string.error_invalid_dex_path),
-                                    localLibIdx),
-                            Toast.LENGTH_LONG);
-                }
-            } else {
+        for (int i = 0; i < localLibraryManager.list.size(); i++) {
+            var library = localLibraryManager.list.get(i);
+            if (!(library.get("name") instanceof String name)) {
                 SketchwareUtil.toastError(
-                        String.format(
-                                Helper.getResString(R.string.error_invalid_lib_name), localLibIdx),
+                        String.format(Helper.getResString(R.string.error_invalid_lib_name), i),
                         Toast.LENGTH_LONG);
+                continue;
             }
+            if (proguard.libIsProguardFMEnabled(name)) continue;
+
+            File dex =
+                    LocalLibraryDex.forBuild(
+                            LocalLibrariesUtil.getLocalLibraryDirectory(name),
+                            settings.getMinSdkVersion(),
+                            androidJarPath,
+                            this::getClasspath);
+            if (dex == null) continue; // Resource-only AAR
+            if (!dex.isFile()) {
+                SketchwareUtil.toastError(
+                        String.format(Helper.getResString(R.string.error_invalid_dex_path), i),
+                        Toast.LENGTH_LONG);
+                continue;
+            }
+            dexes.addAll(listMergedDexFiles(dex.getParentFile()));
         }
 
         for (String dexFilePath :

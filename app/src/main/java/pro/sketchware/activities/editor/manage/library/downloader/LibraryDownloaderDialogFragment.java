@@ -34,11 +34,13 @@ import pro.sketchware.R;
 import pro.sketchware.activities.editor.manage.library.downloader.DependencyDownloadItem.DownloadState;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.build.BuildDefaults;
 import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.build.dependency.DependencyResolver;
 import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.library.LocalLibraryImportPackageIndex;
+import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.LibraryDownloaderDialogBinding;
 import pro.sketchware.util.DefinitionFiles;
@@ -54,6 +56,7 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
     private final Gson gson = new Gson();
     private BuildSettings buildSettings;
+    private int minSdk;
 
     private boolean notAssociatedWithProject;
     private String dependencyName;
@@ -102,6 +105,10 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
 
         notAssociatedWithProject = args.getBoolean("notAssociatedWithProject", false);
         buildSettings = (BuildSettings) args.getSerializable("buildSettings");
+        minSdk =
+                args.getInt(
+                        ProjectSettings.SETTING_MINIMUM_SDK_VERSION,
+                        BuildDefaults.VAR_DEFAULT_MIN_SDK_VERSION);
         localLibFile = args.getString("localLibFile");
         if (buildSettings == null || (!notAssociatedWithProject && localLibFile == null)) {
             dismissAllowingStateLoss();
@@ -220,7 +227,12 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
                     try {
                         var resolver =
                                 new DependencyResolver(
-                                        group, artifact, version, skipSubDeps, buildSettings);
+                                        group,
+                                        artifact,
+                                        version,
+                                        skipSubDeps,
+                                        buildSettings,
+                                        minSdk);
                         BuiltInLibraries.maybeExtractAndroidJar(
                                 (message, progress) ->
                                         handler.post(

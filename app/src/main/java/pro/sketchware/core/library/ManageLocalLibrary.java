@@ -193,11 +193,9 @@ public class ManageLocalLibrary {
     public ArrayList<String> getNativeLibs() {
         ArrayList<String> nativeLibraryDirectories = new ArrayList<>();
 
-        for (String localLibraryDexPath : getDexLocalLibrary()) {
-            File localLibraryDexFile = new File(localLibraryDexPath);
-            File parentDir = localLibraryDexFile.getParentFile();
-            if (parentDir == null) continue;
-            File jniFolder = new File(parentDir, "jni");
+        for (var library : list) {
+            if (!(library.get("name") instanceof String name)) continue;
+            File jniFolder = new File(LocalLibrariesUtil.getLocalLibraryDirectory(name), "jni");
             if (jniFolder.isDirectory()) {
                 nativeLibraryDirectories.add(jniFolder.getAbsolutePath());
             }

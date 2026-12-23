@@ -30,6 +30,7 @@ import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.library.LocalLibrary;
+import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 
 /** Tests browsing and project controls with disposable private library/project fixtures. */
@@ -85,6 +86,24 @@ public class LocalLibraryManagerTest {
         for (File dir : fixtureDirs) Files.deleteIfExists(dir.toPath());
         if (createdFallbackRoot) Files.deleteIfExists(fallbackRoot.toPath());
         if (createdProjectDir) Files.deleteIfExists(projectDir.toPath());
+    }
+
+    @Test
+    public void downloaderUsesTheProjectsMinimumSdk() throws Exception {
+        write(new File(SketchwarePaths.getProjectSettingsPath(SC_ID)), "{\"min_sdk\":\"28\"}");
+        write(new File(SketchwarePaths.getProjectBuildConfigPath(SC_ID)), "{\"min_sdk\":\"23\"}");
+        launch(true);
+        scenario.onActivity(
+                activity -> {
+                    activity.findViewById(R.id.download_library_button).performClick();
+                    var fragments = activity.getSupportFragmentManager();
+                    fragments.executePendingTransactions();
+                    var args =
+                            fragments
+                                    .findFragmentByTag("library_downloader_dialog")
+                                    .requireArguments();
+                    assertEquals(28, args.getInt(ProjectSettings.SETTING_MINIMUM_SDK_VERSION));
+                });
     }
 
     @Test

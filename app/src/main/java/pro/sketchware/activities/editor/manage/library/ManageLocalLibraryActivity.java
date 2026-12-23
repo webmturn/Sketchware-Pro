@@ -261,6 +261,11 @@ public class ManageLocalLibraryActivity extends BaseAppCompatActivity {
                     Bundle bundle = new Bundle();
                     bundle.putBoolean("notAssociatedWithProject", notAssociatedWithProject);
                     bundle.putSerializable("buildSettings", buildSettings);
+                    if (projectSettings != null) {
+                        bundle.putInt(
+                                ProjectSettings.SETTING_MINIMUM_SDK_VERSION,
+                                projectSettings.getMinSdkVersion());
+                    }
                     bundle.putString("localLibFile", getLocalLibFile(scId).getAbsolutePath());
 
                     LibraryDownloaderDialogFragment fragment =

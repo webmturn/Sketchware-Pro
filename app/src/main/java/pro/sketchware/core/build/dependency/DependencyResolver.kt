@@ -1,9 +1,5 @@
 package pro.sketchware.core.build.dependency
 
-import com.android.tools.r8.CompilationMode
-import com.android.tools.r8.D8
-import com.android.tools.r8.D8Command
-import com.android.tools.r8.OutputMode
 import com.google.gson.Gson
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -14,6 +10,7 @@ import org.cosmic.ide.dependency.resolver.api.Repository
 import org.cosmic.ide.dependency.resolver.eventReciever
 import org.cosmic.ide.dependency.resolver.getArtifact
 import org.cosmic.ide.dependency.resolver.repositories
+import pro.sketchware.core.build.BuildDefaults
 import pro.sketchware.core.build.BuildSettings
 import pro.sketchware.core.library.BuiltInLibraries
 import pro.sketchware.core.library.LocalLibrariesUtil.DOWNLOAD_TEMP_PREFIX
@@ -39,7 +36,8 @@ class DependencyResolver internal constructor(
     private val buildSettings: BuildSettings?,
     private val primary: File,
     private val fallback: File,
-    private val compileAssets: File
+    private val compileAssets: File,
+    private val minApi: Int = BuildDefaults.VAR_DEFAULT_MIN_SDK_VERSION
 ) {
     companion object {
         private val DEFAULT_REPOS = """
@@ -118,11 +116,11 @@ class DependencyResolver internal constructor(
 
     constructor(
         groupId: String, artifactId: String, version: String,
-        skipDependencies: Boolean, buildSettings: BuildSettings?
+        skipDependencies: Boolean, buildSettings: BuildSettings?, minApi: Int
     ) : this(
         groupId, artifactId, version, skipDependencies, buildSettings,
         SketchwarePaths.getLocalLibsDir(), SketchwarePaths.getLocalLibsFallbackDir(),
-        BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH
+        BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, minApi
     ) {
         val repositoriesJson = Paths.get(SketchwarePaths.getRepositoriesJsonPath())
         if (Files.notExists(repositoriesJson)) {
@@ -292,7 +290,7 @@ class DependencyResolver internal constructor(
     }
 
     private fun downloadJar(artifact: Artifact, target: File, callback: DependencyResolverCallback): Path {
-        val root = Files.createDirectories(target.parentFile.toPath())
+        val root = Files.createDirectories(target.toPath().parent)
         val repairing = target.exists()
         val pending = Files.createTempDirectory(root, DOWNLOAD_TEMP_PREFIX).toFile()
         try {
@@ -332,25 +330,21 @@ class DependencyResolver internal constructor(
         classpath: List<Path>,
         callback: DependencyResolverCallback
     ): Boolean {
-        val dex = jar.resolveSibling("classes.dex").toFile()
-        if (!dex.isFile || dex.length() == 0L) {
-            callback.dexing(artifact)
-            val androidJar = compileAssets.resolve("android.jar").absolutePath
-            val libraryJars = listOf(
-                compileAssets.resolve("core-lambda-stubs.jar").toPath(),
-                Paths.get(buildSettings?.getValue(BuildSettings.SETTING_ANDROID_JAR_PATH, androidJar) ?: androidJar)
-            )
-            try {
-                compileJarWithFallback(jar, classpath.filterNot { it == jar }, libraryJars)
-            } catch (e: OutOfMemoryError) {
-                if (dex.isFile) dex.delete()
-                callback.dexingFailed(artifact, RuntimeException("Out of memory during dexing: ${artifact.artifactId}", e))
-                return false
-            } catch (e: Exception) {
-                if (dex.isFile) dex.delete()
-                callback.dexingFailed(artifact, e)
-                return false
+        try {
+            val dex = LocalLibraryDex(jar.toFile(), minApi)
+            if (!dex.isReady()) {
+                callback.dexing(artifact)
+                val defaultJar = compileAssets.resolve("android.jar").absolutePath
+                val androidJar = buildSettings?.getValue(BuildSettings.SETTING_ANDROID_JAR_PATH, defaultJar)
+                val stubs = compileAssets.resolve("core-lambda-stubs.jar")
+                dex.compile(listOf(stubs.toPath(), Paths.get(androidJar ?: defaultJar)), classpath)
             }
+        } catch (e: OutOfMemoryError) {
+            callback.dexingFailed(artifact, RuntimeException("Out of memory during dexing: ${artifact.artifactId}", e))
+            return false
+        } catch (e: Exception) {
+            callback.dexingFailed(artifact, e)
+            return false
         }
         callback.onResolutionComplete(artifact)
         return true
@@ -378,9 +372,10 @@ class DependencyResolver internal constructor(
                 if (!entryDestination.startsWith(directory) || entryDestination == path) {
                     throw IOException("Invalid AAR entry: ${entry.name}")
                 }
+                if (directory.relativize(entryDestination).first().toString() == LocalLibraryDex.CACHE) return@forEach
                 if (entryDestination.parent == directory) {
                     when (entryDestination.fileName.toString()) {
-                        "classes.dex", "maven-coordinate", "dependency-tree.json", "config" -> return@forEach
+                        "classes.dex", LocalLibraryDex.MIN_API_FILE, "maven-coordinate", "dependency-tree.json", "config" -> return@forEach
                     }
                 }
                 if (entry.isDirectory) {
@@ -490,34 +485,4 @@ class DependencyResolver internal constructor(
     /** Extracts the leading integer major version from a version string, e.g. "4.12.0" → 4. */
     private fun parseMajorVersion(version: String): Int =
         version.trimStart().split(".", "-").firstOrNull()?.toIntOrNull() ?: 0
-
-    /**
-     * Compiles a JAR to DEX using D8, trying without classpath first to minimize memory usage.
-     * If the minimal-classpath attempt fails (e.g. desugaring needs type info from dependencies),
-     * retries with full classpath. This reduces D8 memory from O(N) to O(1) for most libraries.
-     */
-    private fun compileJarWithFallback(jarFile: Path, jars: List<Path>, libraryJars: List<Path>) {
-        Files.createDirectories(jarFile.parent)
-        val minApi = buildSettings?.minSdkVersion ?: 26
-        try {
-            // Fast path: no classpath, minimal memory
-            D8.run(
-                D8Command.builder().setIntermediate(true).setMode(CompilationMode.RELEASE)
-                    .setMinApiLevel(minApi)
-                    .addProgramFiles(jarFile).addLibraryFiles(libraryJars)
-                    .setOutput(jarFile.parent, OutputMode.DexIndexed).build()
-            )
-        } catch (_: Throwable) {
-            // Fallback: full classpath for desugaring
-            System.gc()
-            D8.run(
-                D8Command.builder().setIntermediate(true).setMode(CompilationMode.RELEASE)
-                    .setMinApiLevel(minApi)
-                    .addProgramFiles(jarFile).addLibraryFiles(libraryJars).addClasspathFiles(jars)
-                    .setOutput(jarFile.parent, OutputMode.DexIndexed).build()
-            )
-        } finally {
-            System.gc()
-        }
-    }
 }
