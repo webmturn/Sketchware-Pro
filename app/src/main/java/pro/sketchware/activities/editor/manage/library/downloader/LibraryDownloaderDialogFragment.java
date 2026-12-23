@@ -82,7 +82,10 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
         if (downloadExecutor != null && !downloadExecutor.isShutdown()) {
             downloadExecutor.shutdownNow();
         }
-        unregisterNetworkCallback();
+        if (networkCallback != null) {
+            connectivityManager.unregisterNetworkCallback(networkCallback);
+            networkCallback = null;
+        }
         binding = null;
     }
 
@@ -124,41 +127,28 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
     }
 
     private void registerNetworkCallback() {
+        var button = binding.btnDownload;
         networkCallback =
                 new NetworkCallback() {
                     @Override
                     public void onAvailable(@NonNull Network network) {
-                        super.onAvailable(network);
-                        var activity = getActivity();
-                        if (activity != null) {
-                            activity.runOnUiThread(
-                                    () -> {
-                                        if (binding != null) binding.btnDownload.setEnabled(true);
-                                    });
-                        }
+                        button.setEnabled(true);
                     }
 
                     @Override
                     public void onLost(@NonNull Network network) {
-                        super.onLost(network);
-                        var activity = getActivity();
-                        if (activity != null) {
-                            activity.runOnUiThread(
-                                    () -> {
-                                        if (binding != null) binding.btnDownload.setEnabled(false);
-                                    });
-                        }
+                        button.setEnabled(false);
                     }
                 };
-        connectivityManager.registerDefaultNetworkCallback(networkCallback);
-        // Initial check
-        binding.btnDownload.setEnabled(isNetworkAvailable());
-    }
-
-    private void unregisterNetworkCallback() {
-        if (connectivityManager != null && networkCallback != null) {
-            connectivityManager.unregisterNetworkCallback(networkCallback);
+        try {
+            connectivityManager.registerDefaultNetworkCallback(
+                    networkCallback, new Handler(Looper.getMainLooper()));
+        } catch (RuntimeException e) {
+            // Android can reject the callback when the app reaches its network request limit.
+            Log.w("LibraryDownloader", "Checking connectivity on demand", e);
+            networkCallback = null;
         }
+        button.setEnabled(networkCallback == null || isNetworkAvailable());
     }
 
     public void setOnLibraryDownloadedTask(OnLibraryDownloadedTask onLibraryDownloadedTask) {
@@ -166,6 +156,10 @@ public class LibraryDownloaderDialogFragment extends BottomSheetDialogFragment {
     }
 
     private void initDownloadFlow() {
+        if (networkCallback == null && !isNetworkAvailable()) {
+            SketchwareUtil.toastError(getString(R.string.common_message_check_network));
+            return;
+        }
         dependencyName = Helper.getText(binding.dependencyInput).trim();
         if (dependencyName.isEmpty()) {
             binding.dependencyInputLayout.setError(
