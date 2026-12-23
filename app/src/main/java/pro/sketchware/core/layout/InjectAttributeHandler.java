@@ -1,5 +1,7 @@
 package pro.sketchware.core.layout;
 
+import static pro.sketchware.core.layout.relativelayout.RelativeLayoutAttributes.RELATIVE_ID_ATTRIBUTES;
+
 import android.util.Pair;
 import java.io.IOException;
 import java.io.StringReader;
@@ -56,6 +58,18 @@ public class InjectAttributeHandler {
         return replace == null
                 ? Set.of()
                 : new HashSet<>(Arrays.asList(replace.split("\\s*,\\s*")));
+    }
+
+    public Map<String, String> generatedParentAttributes(Map<String, String> injected) {
+        Set<String> replaced = attributesToReplace(injected);
+        Map<String, String> generated = new LinkedHashMap<>();
+        viewBean.parentAttributes.forEach(
+                (key, value) -> {
+                    if (injected.containsKey(key) || replaced.contains(key)) return;
+                    generated.put(
+                            key, RELATIVE_ID_ATTRIBUTES.contains(key) ? "@id/" + value : value);
+                });
+        return generated;
     }
 
     static void removeOverriddenAttributes(

@@ -82,6 +82,68 @@ public class PreviewLayoutParamsTest {
     private static String projectId;
 
     @Test
+    public void relativeRulesUseExplicitAttributesInBothPreviewAndXml() {
+        onMain(
+                () -> {
+                    var parent = new ViewBean("parent", ViewBean.VIEW_TYPE_LAYOUT_RELATIVE);
+                    parent.parent = "root";
+                    parent.parentType = ViewBean.VIEW_TYPE_LAYOUT_LINEAR;
+                    var first = new ViewBean("first", ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW);
+                    var second = new ViewBean("second", ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW);
+                    var child = new ViewBean("child", ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW);
+                    child.parentAttributes.put("android:layout_centerInParent", "true");
+                    child.parentAttributes.put("android:layout_below", "first");
+                    child.parentAttributes.put("android:layout_alignParentTop", "true");
+                    child.parentAttributes.put("android:layout_alignLeft", "first");
+                    child.inject =
+                            "android:layout_centerInParent=\"false\" android:layout_below=\"@id/second\""
+                                    + " tools:replace=\"android:layout_alignParentTop\""
+                                    + " tools:layout_alignLeft=\"@id/second\"";
+
+                    ViewPane pane = new Environment(320).pane();
+                    pane.updateRootLayout(projectId, "main");
+                    var views = new ArrayList<>(List.of(parent, first, second, child));
+                    for (ViewBean bean : views) {
+                        if (bean != parent) {
+                            bean.parent = parent.id;
+                            bean.parentType = parent.type;
+                        }
+                        bean.index = -1;
+                        pane.addViewAndUpdateIndex(pane.createItemView(bean));
+                    }
+                    View view = pane.findViewWithTag("child");
+                    var params = (RelativeLayout.LayoutParams) view.getLayoutParams();
+                    assertEquals(0, params.getRule(RelativeLayout.CENTER_IN_PARENT));
+                    assertEquals(0, params.getRule(RelativeLayout.ALIGN_PARENT_TOP));
+                    int firstId = pane.findViewWithTag("first").getId();
+                    int secondId = pane.findViewWithTag("second").getId();
+                    assertEquals(secondId, params.getRule(RelativeLayout.BELOW));
+                    assertEquals(firstId, params.getRule(RelativeLayout.ALIGN_LEFT));
+
+                    BuildConfig config = new BuildConfig();
+                    config.sc_id = projectId;
+                    var file =
+                            new ProjectFileBean(
+                                    ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW, "main");
+                    var generator = new LayoutGenerator(config, file);
+                    generator.setViews(views);
+                    String xml = generator.toXmlString();
+                    assertTrue(xml.contains(child.inject));
+                    assertFalse(xml.contains("android:layout_centerInParent=\"true\""));
+                    assertFalse(xml.contains("android:layout_below=\"@id/first\""));
+                    assertFalse(xml.contains("android:layout_alignParentTop="));
+                    assertTrue(xml.contains("android:layout_alignLeft=\"@id/first\""));
+
+                    child.inject = "";
+                    pane.updateView(child);
+                    params = (RelativeLayout.LayoutParams) view.getLayoutParams();
+                    assertEquals(
+                            RelativeLayout.TRUE, params.getRule(RelativeLayout.CENTER_IN_PARENT));
+                    assertEquals(firstId, params.getRule(RelativeLayout.BELOW));
+                });
+    }
+
+    @Test
     public void roundedCardKeepsOnlyDistinctLayoutGuides() {
         onMain(
                 () -> {

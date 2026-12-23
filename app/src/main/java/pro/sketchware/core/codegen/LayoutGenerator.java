@@ -1,7 +1,5 @@
 package pro.sketchware.core.codegen;
 
-import static pro.sketchware.core.layout.relativelayout.RelativeLayoutAttributes.RELATIVE_ID_ATTRIBUTES;
-
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.view.Gravity;
@@ -618,14 +616,10 @@ public class LayoutGenerator {
         }
 
         if (!viewBean.parentAttributes.isEmpty()) {
-            viewBean.parentAttributes.forEach(
-                    (key, value) -> {
-                        String[] parts = key.split(":");
-                        widgetTag.addAttribute(
-                                parts[0],
-                                parts[1],
-                                RELATIVE_ID_ATTRIBUTES.contains(key) ? "@id/" + value : value);
-                    });
+            var injected = injectHandler.getNamespacedAttributes();
+            injectHandler
+                    .generatedParentAttributes(injected)
+                    .forEach((name, value) -> widgetTag.addAttribute(null, name, value));
         }
 
         if (widgetTag.getCleanRootElementName().equals("CollapsingToolbarLayout")
