@@ -466,6 +466,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                                 if (projectFile == null) return;
                                 Intent intent =
                                         new Intent(getApplicationContext(), AddViewActivity.class);
+                                intent.putStringArrayListExtra("screen_names", getScreenNames());
                                 intent.putExtra("project_file", projectFile);
                                 intent.putExtra("request_code", 265);
                                 editActivityLauncher.launch(intent);

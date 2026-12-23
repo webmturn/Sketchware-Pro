@@ -376,6 +376,10 @@ public class ViewFilesFragment extends BaseFragment {
                                     }
                                 } else {
                                     Intent intent = new Intent(getContext(), AddViewActivity.class);
+                                    intent.putStringArrayListExtra(
+                                            "screen_names",
+                                            ((ManageViewActivity) requireActivity())
+                                                    .getProjectLayoutFiles());
                                     intent.putExtra("project_file", projectFileBean);
                                     intent.putExtra("request_code", REQUEST_CODE_ADD_VIEW_ACTIVITY);
                                     addViewLauncher.launch(intent);

@@ -3,6 +3,7 @@ package pro.sketchware.activities.editor.manage.view;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -11,6 +12,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.TextView;
 import androidx.annotation.StringRes;
 import androidx.lifecycle.Lifecycle;
@@ -18,6 +20,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.google.android.material.textfield.TextInputLayout;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
@@ -26,17 +31,84 @@ import pro.sketchware.util.Helper;
 
 @RunWith(AndroidJUnit4.class)
 public class AddViewDrawerTest {
+    private static Intent layoutIntent(Class<? extends Activity> screen, String... names) {
+        return new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(), screen)
+                .putStringArrayListExtra("screen_names", new ArrayList<>(List.of(names)));
+    }
+
+    private static Intent editPage(String name, String... existing) {
+        return layoutIntent(AddViewActivity.class, existing)
+                .putExtra("request_code", AddViewActivity.REQUEST_CODE_EDIT)
+                .putExtra(
+                        "project_file",
+                        new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, name));
+    }
+
+    @Test(timeout = 30000)
+    public void drawerDisplayNameIsReservedForPagesAndCustomViews() {
+        String drawer = ProjectFileBean.getDrawerName("main");
+        try (ActivityScenario<AddViewActivity> page =
+                ActivityScenario.launch(layoutIntent(AddViewActivity.class, drawer))) {
+            page.onActivity(
+                    activity -> {
+                        EditText name = activity.findViewById(R.id.ed_name);
+                        TextInputLayout field = activity.findViewById(R.id.ti_name);
+                        name.setText("drawer_main");
+                        activity.findViewById(R.id.btn_save).performClick();
+                        assertNotNull(field.getError());
+                        assertFalse(activity.isFinishing());
+                    });
+        }
+        try (ActivityScenario<AddCustomViewActivity> custom =
+                ActivityScenario.launch(layoutIntent(AddCustomViewActivity.class, drawer))) {
+            custom.onActivity(
+                    activity -> {
+                        EditText name = activity.findViewById(R.id.ed_input);
+                        TextInputLayout field = activity.findViewById(R.id.ti_input);
+                        name.setText("drawer_main");
+                        activity.findViewById(R.id.common_dialog_ok_button).performClick();
+                        assertNotNull(field.getError());
+                        assertFalse(activity.isFinishing());
+                        name.setText("drawer_main_item");
+                        assertNull(field.getError());
+                    });
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void enablingDrawerChecksExistingLayoutsWhenCreatingOrEditingPage() {
+        try (ActivityScenario<AddViewActivity> create =
+                ActivityScenario.launch(layoutIntent(AddViewActivity.class, "drawer_profile"))) {
+            create.onActivity(
+                    activity ->
+                            ((EditText) activity.findViewById(R.id.ed_name)).setText("profile"));
+            assertDrawerConflict(create);
+        }
+        try (ActivityScenario<AddViewActivity> edit =
+                ActivityScenario.launch(editPage("profile", "drawer_profile"))) {
+            assertDrawerConflict(edit);
+        }
+    }
+
+    private static void assertDrawerConflict(ActivityScenario<AddViewActivity> scenario) {
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        scenario.onActivity(
+                activity -> {
+                    TextInputLayout name = activity.findViewById(R.id.ti_name);
+                    CheckBox drawer = option(activity, R.string.editor_preview_drawer);
+                    drawer.performClick();
+                    activity.findViewById(R.id.btn_save).performClick();
+                    assertFalse(activity.isFinishing());
+                    assertNotNull(name.getError());
+                    assertTrue(name.getError().toString().contains("drawer_profile"));
+                    drawer.performClick();
+                    assertNull(name.getError());
+                });
+    }
+
     @Test(timeout = 30000)
     public void drawerCanBeEnabledAndSavedWithoutAToolbar() {
-        Intent intent =
-                new Intent(
-                                InstrumentationRegistry.getInstrumentation().getTargetContext(),
-                                AddViewActivity.class)
-                        .putExtra("request_code", AddViewActivity.REQUEST_CODE_EDIT)
-                        .putExtra(
-                                "project_file",
-                                new ProjectFileBean(
-                                        ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main"));
+        Intent intent = editPage("main");
         try (ActivityScenario<AddViewActivity> scenario =
                 ActivityScenario.launchActivityForResult(intent)) {
             scenario.onActivity(

@@ -3,6 +3,7 @@ package pro.sketchware.core.build
 import org.w3c.dom.Node
 import pro.sketchware.util.XmlUtil
 import java.io.File
+import java.io.IOException
 
 class ViewBindingBuilder(
     private val inputFiles: List<File>,
@@ -12,7 +13,17 @@ class ViewBindingBuilder(
     private val bindingPackageName = "$packageName.databinding"
 
     fun generateBindings() {
-        inputFiles.forEach { generateBindingForLayoutAndWrite(it) }
+        val layouts = mutableMapOf<String, File>()
+        for (file in inputFiles) {
+            val name = generateFileNameForLayout(file.nameWithoutExtension)
+            val previous = layouts.put(name, file)
+            if (previous != null) {
+                throw IOException("ViewBinding: ${previous.name} and ${file.name} both generate $name.java")
+            }
+        }
+        for ((name, file) in layouts) {
+            File(outputDir, "$name.java").writeText(generateBindingForLayout(file))
+        }
     }
 
     /** generate binding and return class code */
@@ -92,14 +103,6 @@ ${
         """.trimIndent()
 
         return content
-    }
-
-    /** generate view binding and save in output file */
-    private fun generateBindingForLayoutAndWrite(layoutFile: File) {
-        val name = generateFileNameForLayout(layoutFile.nameWithoutExtension)
-        val file = File(outputDir, "$name.java")
-        val content = generateBindingForLayout(layoutFile)
-        file.writeText(content)
     }
 
     private fun generateImports(views: List<View>, rootView: View): String {

@@ -102,16 +102,29 @@ public class AddViewActivity extends BaseAppCompatActivity {
         }
     }
 
-    private boolean isValid(ActivityNameValidator validator) {
-        revalidateName();
-        return validator.isValid();
+    private boolean revalidateName() {
+        if (requestCode == REQUEST_CODE_EDIT) {
+            String error = drawerNameError(projectFileBean.fileName);
+            binding.tiName.setError(error);
+            return error == null;
+        }
+        if (nameValidator == null) return false;
+        CharSequence input = binding.edName.getText();
+        nameValidator.onTextChanged(input, 0, 0, input.length());
+        return nameValidator.isValid();
     }
 
-    private void revalidateName() {
-        if (nameValidator != null) {
-            CharSequence input = binding.edName.getText();
-            nameValidator.onTextChanged(input, 0, 0, input.length());
+    private String drawerNameError(String fileName) {
+        if (!featureDrawer
+                || (projectFileBean != null
+                        && projectFileBean.hasActivityOption(
+                                ProjectFileBean.OPTION_ACTIVITY_DRAWER))) {
+            return null;
         }
+        String drawerName = ProjectFileBean.getDrawerName(fileName).substring(1);
+        return ActivityNameValidator.isNameTaken(screenNames, drawerName)
+                ? Helper.getResString(R.string.create_view_drawer_name_taken, drawerName)
+                : null;
     }
 
     private void slideOutHorizontally(View view, String direction) {
@@ -268,9 +281,10 @@ public class AddViewActivity extends BaseAppCompatActivity {
 
         binding.btnSave.setOnClickListener(
                 v -> {
+                    if (!revalidateName()) return;
                     if (REQUEST_CODE_EDIT == requestCode) {
                         handleEditFile();
-                    } else if (isValid(nameValidator)) {
+                    } else {
                         handleCreateFile();
                     }
                 });
@@ -319,7 +333,7 @@ public class AddViewActivity extends BaseAppCompatActivity {
     }
 
     private void handleCreateFile() {
-        String fileName = getFileName();
+        String fileName = getFileName(Helper.getText(binding.edName).trim());
         ProjectFileBean projectFileBean =
                 new ProjectFileBean(
                         ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY,
@@ -346,13 +360,6 @@ public class AddViewActivity extends BaseAppCompatActivity {
     }
 
     private void handleEditModeInitialization() {
-        nameValidator =
-                new ActivityNameValidator(
-                        getApplicationContext(),
-                        binding.tiName,
-                        BlockConstants.RESERVED_KEYWORDS,
-                        new ArrayList<>(),
-                        projectFileBean.fileName);
         String displayName = projectFileBean.fileName;
         for (String suffix :
                 new String[] {"_bottomdialog_fragment", "_dialog_fragment", "_fragment"}) {
@@ -395,30 +402,17 @@ public class AddViewActivity extends BaseAppCompatActivity {
                         getApplicationContext(),
                         binding.tiName,
                         BlockConstants.RESERVED_KEYWORDS,
-                        new ArrayList<>()) {
+                        screenNames) {
                     @Override
-                    public void onTextChanged(
-                            CharSequence input, int start, int before, int count) {
-                        super.onTextChanged(input, start, before, count);
-                        if (!valid) return;
-                        String fileName = getFileName();
-                        if (fileName.length() > 100) {
-                            textInputLayout.setErrorEnabled(true);
-                            textInputLayout.setError(
-                                    Helper.getResString(R.string.invalid_value_max_lenth, 100));
-                            valid = false;
-                        } else if (screenNames != null && screenNames.contains(fileName)) {
-                            textInputLayout.setErrorEnabled(true);
-                            textInputLayout.setError(
-                                    Helper.getResString(R.string.common_message_name_unavailable));
-                            valid = false;
-                        }
+                    protected String layoutNameError(String name) {
+                        String fileName = getFileName(name);
+                        String error = super.layoutNameError(fileName);
+                        return error != null ? error : drawerNameError(fileName);
                     }
                 };
     }
 
-    private String getFileName() {
-        String rawName = Helper.getText(binding.edName).trim();
+    private String getFileName(String rawName) {
         String suffix = getSuffix(binding.viewTypeSelector);
         return rawName.endsWith(suffix) ? rawName : rawName + suffix;
     }
@@ -528,7 +522,10 @@ public class AddViewActivity extends BaseAppCompatActivity {
                                 switch (item.type) {
                                     case FEATURE_TYPE_STATUS_BAR -> featureStatusBar = isChecked;
                                     case FEATURE_TYPE_TOOLBAR -> featureToolbar = isChecked;
-                                    case FEATURE_TYPE_DRAWER -> featureDrawer = isChecked;
+                                    case FEATURE_TYPE_DRAWER -> {
+                                        featureDrawer = isChecked;
+                                        if (binding.edName.length() > 0) revalidateName();
+                                    }
                                     case FEATURE_TYPE_FAB -> featureFab = isChecked;
                                 }
                                 updateFeatureTip();
