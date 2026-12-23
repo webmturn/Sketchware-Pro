@@ -38,6 +38,7 @@ import pro.sketchware.databinding.DialogCreateNewFileLayoutBinding;
 import pro.sketchware.databinding.DialogInputLayoutBinding;
 import pro.sketchware.databinding.ManageFileBinding;
 import pro.sketchware.databinding.ManageJavaItemHsBinding;
+import pro.sketchware.graphics.SvgUtils;
 import pro.sketchware.graphics.VectorDrawableLoader;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
@@ -53,21 +54,17 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
     private String numProj;
     private String temp;
     private ResourceImportViewModel importModel;
+    private SvgUtils svgUtils;
 
     private ManageFileBinding binding;
 
-    public static String getLastDirectory(String path) {
-        // Get the index of the last occurrence of '/' character
-        int lastSlashIndex = path.lastIndexOf('/');
-
-        // Get the substring from the start to the lastSlashIndex
-        String parentPath = path.substring(0, lastSlashIndex);
-
-        // Get the index of the last occurrence of '/' in the parentPath
-        lastSlashIndex = parentPath.lastIndexOf('/');
-
-        // Extract the last directory name
-        return parentPath.substring(lastSlashIndex + 1);
+    private boolean supportsVectors() {
+        var root = new File(SketchwarePaths.getProjectResourcePath(numProj)).toPath();
+        String folder = root.relativize(new File(temp).toPath()).getName(0).toString();
+        return folder.equals("drawable")
+                || folder.startsWith("drawable-")
+                || folder.equals("mipmap")
+                || folder.startsWith("mipmap-");
     }
 
     @Override
@@ -106,6 +103,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             return;
         }
         frc = new FileResConfig(numProj);
+        svgUtils = new SvgUtils(getApplicationContext());
         setupDialog();
         checkDir(savedInstanceState);
         initToolbar();
@@ -347,7 +345,10 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                             return;
                         }
                         importModel.start(
-                                TaskHost.of(ManageResourceActivity.this), files, new File(temp));
+                                TaskHost.of(ManageResourceActivity.this),
+                                files,
+                                new File(temp),
+                                supportsVectors() ? svgUtils : null);
                     }
                 };
 
@@ -473,6 +474,12 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             data = arrayList;
         }
 
+        @Override
+        public void onViewRecycled(@NonNull ViewHolder holder) {
+            SvgUtils.cancelLoad(holder.binding.icon);
+            super.onViewRecycled(holder);
+        }
+
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -492,17 +499,20 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
 
             // Clear previous load to prevent stale images when views are recycled
             Glide.with(ManageResourceActivity.this).clear(binding.icon);
+            SvgUtils.cancelLoad(binding.icon);
             binding.icon.setImageDrawable(null);
 
             if (FileUtil.isDirectory(path)) {
                 binding.icon.setImageResource(R.drawable.ic_mtrl_folder);
             } else {
                 try {
-                    if (FileUtil.isImageFile(path)) {
+                    if (ResourceImportViewModel.isSvg(path)) {
+                        svgUtils.loadPreview(binding.icon, path, R.drawable.ic_mtrl_file);
+                    } else if (FileUtil.isImageFile(path)) {
                         Glide.with(ManageResourceActivity.this)
                                 .load(new File(path))
                                 .into(binding.icon);
-                    } else if (path.endsWith(".xml") && "drawable".equals(getLastDirectory(path))) {
+                    } else if (path.endsWith(".xml") && supportsVectors()) {
                         new VectorDrawableLoader()
                                 .setImageVectorFromFile(binding.icon, path, numProj);
                     } else {

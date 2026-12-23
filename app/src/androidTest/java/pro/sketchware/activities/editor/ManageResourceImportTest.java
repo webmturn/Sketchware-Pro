@@ -4,10 +4,14 @@ import static org.junit.Assert.*;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.ImageView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -38,6 +42,91 @@ import pro.sketchware.databinding.ManageFileBinding;
 
 @RunWith(AndroidJUnit4.class)
 public class ManageResourceImportTest {
+    private static final byte[] SVG =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <rect width="24" height="24" fill="#ff0000"/>
+            </svg>
+            """
+                    .getBytes(StandardCharsets.UTF_8);
+
+    @Test(timeout = 30000)
+    public void rawSvgKeepsItsBytesAndShowsAPreview() throws Exception {
+        try (var project = new Project()) {
+            project.select(project.source("badge.svg", SVG));
+            project.awaitIdle();
+            assertArrayEquals(
+                    SVG, Files.readAllBytes(project.typeDir.toPath().resolve("badge.svg")));
+            assertEquals(1, project.typeDir.listFiles().length);
+            waitUntil(
+                    () -> {
+                        var pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                        project.scenario.onActivity(
+                                activity -> {
+                                    var list = binding(activity).filesListRecyclerView;
+                                    var row = list.findViewHolderForAdapterPosition(0);
+                                    if (row == null) return;
+                                    ImageView icon = row.itemView.findViewById(R.id.icon);
+                                    var canvas = new Canvas(pixel);
+                                    canvas.translate(-icon.getWidth() / 2f, -icon.getHeight() / 2f);
+                                    icon.draw(canvas);
+                                });
+                        return pixel.getPixel(0, 0) == Color.RED;
+                    });
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void drawableAndMipmapImportsConvertSvgFilesAndFolderContents() throws Exception {
+        try (var project = new Project()) {
+            File source = project.source("badge.SVG", SVG);
+            var drawable = new File(project.resourceDir, "drawable-xhdpi");
+            project.enter(drawable);
+            project.select(source);
+            project.awaitIdle();
+            Path output = drawable.toPath().resolve("badge.xml");
+            String vector = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+            assertTrue(vector, vector.contains("<vector"));
+            assertTrue(vector, vector.contains("android:fillColor=\"#ff0000\""));
+            assertEquals(1, drawable.listFiles().length);
+            assertArrayEquals(SVG, Files.readAllBytes(source.toPath()));
+
+            var mipmap = new File(project.resourceDir, "mipmap-night");
+            assertTrue(mipmap.mkdir());
+            var folder = Files.createDirectory(project.sources.resolve("icons"));
+            Files.write(folder.resolve("badge.svg"), SVG);
+            project.enter(mipmap);
+            project.select(folder.toFile());
+            project.awaitIdle();
+            assertArrayEquals(
+                    Files.readAllBytes(output),
+                    Files.readAllBytes(mipmap.toPath().resolve("icons/badge.xml")));
+            assertFalse(mipmap.toPath().resolve("icons/badge.svg").toFile().exists());
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void rejectedSvgFilesPreserveExistingResourcesAndDoNotStopTheBatch() throws Exception {
+        try (var project = new Project()) {
+            var drawable = project.resourceDir.toPath().resolve("drawable");
+            Files.write(drawable.resolve("badge.xml"), new byte[] {1});
+            Files.write(drawable.resolve("photo.png"), new byte[] {2});
+            project.enter(drawable.toFile());
+            project.select(
+                    project.source("badge.svg", SVG),
+                    project.source("photo.svg", SVG),
+                    project.source("broken.svg", "<not_svg/>".getBytes(StandardCharsets.UTF_8)),
+                    project.source("empty.svg", "<svg/>".getBytes(StandardCharsets.UTF_8)),
+                    project.source("ok.svg", SVG));
+            project.awaitIdle();
+            assertArrayEquals(new byte[] {1}, Files.readAllBytes(drawable.resolve("badge.xml")));
+            assertArrayEquals(new byte[] {2}, Files.readAllBytes(drawable.resolve("photo.png")));
+            assertTrue(Files.isRegularFile(drawable.resolve("ok.xml")));
+            assertEquals(3, drawable.toFile().listFiles().length);
+            waitUntil(() -> project.toasts.stream().anyMatch(text -> text.contains("broken.svg")));
+        }
+    }
+
     @Test(timeout = 30000)
     public void copyingRunsOffMainWhileTheUiRemainsResponsive() throws Exception {
         try (Project project = new Project()) {
@@ -140,7 +229,7 @@ public class ManageResourceImportTest {
         try (Project project = new Project()) {
             project.select();
             project.awaitIdle();
-            String warning = context().getString(R.string.error_no_files_selected);
+            String warning = project.activity.getString(R.string.error_no_files_selected);
             waitUntil(() -> project.toasts.stream().anyMatch(text -> text.contains(warning)));
             assertEquals(0, project.typeDir.listFiles().length);
         }

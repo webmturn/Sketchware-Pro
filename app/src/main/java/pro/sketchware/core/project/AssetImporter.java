@@ -14,7 +14,17 @@ import java.nio.file.attribute.BasicFileAttributes;
 public final class AssetImporter {
     private AssetImporter() {}
 
+    @FunctionalInterface
+    public interface FileCopier {
+        void copy(Path source, Path target) throws IOException;
+    }
+
     public static void importEntry(File source, File destination) throws IOException {
+        importEntry(source, destination, AssetImporter::copyFile);
+    }
+
+    public static void importEntry(File source, File destination, FileCopier copier)
+            throws IOException {
         Path selected = source.toPath();
         if (Files.isSymbolicLink(selected))
             throw new IOException("Symbolic links cannot be imported");
@@ -58,13 +68,13 @@ public final class AssetImporter {
                             throws IOException {
                         if (!attrs.isRegularFile())
                             throw new IOException("Source is not a regular file");
-                        copyFile(file, targetOf(file));
+                        copier.copy(file, targetOf(file));
                         return FileVisitResult.CONTINUE;
                     }
                 });
     }
 
-    private static void copyFile(Path source, Path target) throws IOException {
+    public static void copyFile(Path source, Path target) throws IOException {
         if (Files.isSymbolicLink(target) || Files.isDirectory(target))
             throw new IOException("Destination is not a regular file");
         Path pending = Files.createTempFile(target.getParent(), ".asset-import-", ".tmp");

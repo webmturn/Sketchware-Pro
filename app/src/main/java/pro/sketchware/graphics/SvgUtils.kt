@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 const val SIZE_MULTIPLIER = 2
 
 class SvgUtils(private val context: Context) {
-    private var imageLoader: ImageLoader? = null
+    private lateinit var imageLoader: ImageLoader
 
     companion object {
         private val SVG_NAMED_COLORS = mapOf(
@@ -112,12 +112,12 @@ class SvgUtils(private val context: Context) {
                 .target(imageView)
                 .build()
 
-            imageLoader!!.enqueue(request)
+            imageLoader.enqueue(request)
         }
     }
 
     fun loadImage(imageView: ImageView, svg: ByteArray, cacheKey: String) {
-        imageLoader!!.enqueue(ImageRequest.Builder(context)
+        imageLoader.enqueue(ImageRequest.Builder(context)
             .data(ByteBuffer.wrap(svg))
             .memoryCacheKey(cacheKey)
             .target(imageView)
@@ -133,7 +133,7 @@ class SvgUtils(private val context: Context) {
                 .target(imageView)
                 .build()
 
-            imageLoader!!.enqueue(request)
+            imageLoader.enqueue(request)
         }
     }
 
@@ -174,9 +174,10 @@ class SvgUtils(private val context: Context) {
         imageLoader.enqueue(request)
     }
 
-    fun loadWithoutQueue(imageView: ImageView, filePath: String) {
-        imageView.load(filePath) {
-            decoderFactory { result, options, _ -> SvgDecoder(result.source, options) }
+    fun loadPreview(imageView: ImageView, filePath: String, fallback: Int) {
+        imageView.load(File(filePath), imageLoader) {
+            placeholder(fallback)
+            error(fallback)
         }
     }
 
@@ -253,7 +254,11 @@ class SvgUtils(private val context: Context) {
         return writer.toString()
     }
 
-    private fun convertToVector(output: Path, data: String) {
+    fun convertToVector(source: Path, output: Path) {
+        convertToVector(output, String(Files.readAllBytes(source), Charsets.UTF_8), requirePath = true)
+    }
+
+    private fun convertToVector(output: Path, data: String, requirePath: Boolean = false) {
         // Create XML parser factory
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = true
@@ -270,8 +275,8 @@ class SvgUtils(private val context: Context) {
         val serializer = factory.newSerializer()
         serializer.setOutput(writer)
 
-        // Write the vector drawable
-        writeVectorDrawable(serializer, svgAttributes, inputParser)
+        val hasPath = writeVectorDrawable(serializer, svgAttributes, inputParser)
+        require(!requirePath || hasPath) { "SVG has no supported paths" }
 
         Files.write(output, writer.toString().toByteArray(Charsets.UTF_8))
     }
@@ -327,9 +332,8 @@ class SvgUtils(private val context: Context) {
         serializer: XmlSerializer,
         attributes: SvgAttributes,
         parser: XmlPullParser
-    ) {
-
-
+    ): Boolean {
+        var hasPath = false
         serializer.startDocument("UTF-8", true)
 
         // Write vector tag
@@ -351,12 +355,16 @@ class SvgUtils(private val context: Context) {
                             paints.add(paints.last().withAttributes(parser))
                         }
 
-                        "path" -> {
-                            writePath(serializer, parser, parser.getAttributeValue(null, "d"), paints.last())
-                        }
-
-                        "circle", "rect", "ellipse", "polygon", "polyline" -> {
-                            writePath(serializer, parser, convertShapeToPath(parser), paints.last())
+                        "path", "circle", "rect", "ellipse", "polygon", "polyline" -> {
+                            val data = if (parser.name == "path") {
+                                parser.getAttributeValue(null, "d")
+                            } else {
+                                convertShapeToPath(parser)
+                            }
+                            if (!data.isNullOrBlank()) {
+                                writePath(serializer, parser, data, paints.last())
+                                hasPath = true
+                            }
                         }
                     }
                 }
@@ -372,15 +380,15 @@ class SvgUtils(private val context: Context) {
 
         serializer.endTag(null, "vector")
         serializer.endDocument()
+        return hasPath
     }
 
     private fun writePath(
         serializer: XmlSerializer,
         parser: XmlPullParser,
-        pathData: String?,
+        pathData: String,
         inheritedPaint: SvgPaint
     ) {
-        if (pathData.isNullOrBlank()) return
         val paint = inheritedPaint.withAttributes(parser)
         val opacity = parser.getAttributeValue(null, "opacity")?.toFloatOrNull() ?: 1f
         serializer.startTag(null, "path")
