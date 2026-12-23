@@ -84,11 +84,16 @@ public class ProjectListManager {
         return null;
     }
 
-    public static void deleteProject(Context context, String projectId) {
+    public static boolean deleteProject(Context context, String projectId) {
         File projectDirectory = new File(SketchwarePaths.getProjectListPath(projectId));
-        if (projectDirectory.exists()) {
-            EncryptedFileUtil fileUtil = new EncryptedFileUtil();
-            fileUtil.deleteDirectory(projectDirectory);
+        boolean hadDirectory = projectDirectory.exists();
+        EncryptedFileUtil fileUtil = new EncryptedFileUtil();
+        if (hadDirectory) fileUtil.deleteDirectory(projectDirectory);
+
+        // deleteDirectory doesn't report failures. Keep resources until the metadata is gone.
+        boolean metadataGone = Files.notExists(projectDirectory.toPath().resolve("project"));
+        if (!metadataGone) return false;
+        if (hadDirectory) {
             fileUtil.deleteDirectoryByPath(SketchwarePaths.getMyscPath(projectId));
             fileUtil.deleteDirectoryByPath(
                     SketchwarePaths.getImagesPath() + File.separator + projectId);
@@ -105,6 +110,11 @@ public class ProjectListManager {
             new SharedPrefsHelper(context, "D03_" + projectId).clearAll();
             new SharedPrefsHelper(context, "D04_" + projectId).clearAll();
         }
+        var preferences = new SharedPrefsHelper(context, "project");
+        if (projectId.equals(preferences.getString("pinnedProject", "-1"))) {
+            preferences.remove("pinnedProject");
+        }
+        return true;
     }
 
     public static void initializeDb(Context context, boolean unused) {

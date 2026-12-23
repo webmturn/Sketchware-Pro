@@ -71,6 +71,10 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
         return shownProjects.size();
     }
 
+    int indexOf(HashMap<String, Object> project) {
+        return shownProjects.indexOf(project);
+    }
+
     private boolean matchesQuery(HashMap<String, Object> projectMap, String searchQuery) {
         searchQuery = searchQuery.toLowerCase();
         for (String key : Arrays.asList("sc_id", "my_ws_name", "my_app_name", "my_sc_pkg_name")) {
@@ -151,35 +155,28 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
         holder.binding.tvPublished.setText(scId);
         holder.itemView.setTag("custom");
 
-        holder.binding
-                .getRoot()
-                .setOnClickListener(
-                        v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                projectsFragment.toDesignActivity(scId);
-                            }
-                        });
-
-        View.OnClickListener showProjectSettingsDialog =
+        holder.itemView.setOnClickListener(
                 v -> {
-                    UIHelper.disableTemporarily(v);
-                    int currentPosition = holder.getAbsoluteAdapterPosition();
-                    if (currentPosition != RecyclerView.NO_POSITION) {
-                        showProjectOptionsBottomSheet(projectMap, currentPosition);
-                    }
-                };
-
-        holder.binding.expand.setOnClickListener(showProjectSettingsDialog);
+                    if (holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
+                    if (!UIHelper.isClickThrottled()) projectsFragment.toDesignActivity(scId);
+                });
+        holder.itemView.setOnLongClickListener(v -> showOptions(holder, projectMap));
+        holder.binding.expand.setOnClickListener(
+                v -> {
+                    if (showOptions(holder, projectMap)) UIHelper.disableTemporarily(v);
+                });
         holder.binding.imgIcon.setOnClickListener(
-                v -> toProjectSettingOrRequestPermission(projectMap, position));
-        holder.binding
-                .getRoot()
-                .setOnLongClickListener(
-                        v -> {
-                            showProjectOptionsBottomSheet(
-                                    projectMap, holder.getAbsoluteAdapterPosition());
-                            return true;
-                        });
+                v -> {
+                    int index = holder.getBindingAdapterPosition();
+                    if (index != RecyclerView.NO_POSITION) openProjectSettings(projectMap, index);
+                });
+    }
+
+    private boolean showOptions(ProjectViewHolder holder, HashMap<String, Object> project) {
+        int position = holder.getBindingAdapterPosition();
+        if (position == RecyclerView.NO_POSITION) return false;
+        showProjectOptionsBottomSheet(project, position);
+        return true;
     }
 
     @NonNull
@@ -203,18 +200,19 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
         progressDialog.show();
 
         String scId = MapValueHelper.getString(projectMap, "sc_id");
-        BackgroundTasks.runIo(
+        BackgroundTasks.callIo(
                 TaskHost.of(activity),
                 "ProjectsAdapter",
                 () -> ProjectListManager.deleteProject(activity, scId),
-                () -> {
-                    progressDialog.dismiss();
+                deleted -> {
+                    if (deleted) projectsFragment.onProjectDeleted(scId);
                     projectsFragment.refreshProjectsList();
+                    progressDialog.dismiss();
                 },
                 error -> progressDialog.dismiss());
     }
 
-    private void toProjectSettingOrRequestPermission(HashMap<String, Object> project, int index) {
+    private void openProjectSettings(HashMap<String, Object> project, int index) {
         Intent intent = new Intent(activity, MyProjectSettingActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra("sc_id", MapValueHelper.getString(project, "sc_id"));
@@ -269,7 +267,7 @@ public class ProjectsAdapter extends RecyclerView.Adapter<ProjectsAdapter.Projec
 
         binding.projectSettings.setOnClickListener(
                 v -> {
-                    toProjectSettingOrRequestPermission(projectMap, position);
+                    openProjectSettings(projectMap, position);
                     projectOptionsBSD.dismiss();
                 });
 

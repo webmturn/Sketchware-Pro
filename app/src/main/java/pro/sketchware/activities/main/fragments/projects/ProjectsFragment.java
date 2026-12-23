@@ -219,6 +219,19 @@ public class ProjectsFragment extends PermissionFragment {
         }
     }
 
+    private ProjectComparator projectOrder() {
+        return new ProjectComparator(
+                preference.getInt("sortBy", ProjectComparator.DEFAULT),
+                preference.getString("pinnedProject", "-1"));
+    }
+
+    private boolean canApplyRefresh(MyprojectsBinding view, Activity activity, int generation) {
+        return binding == view
+                && generation == refreshGeneration
+                && !activity.isFinishing()
+                && !activity.isDestroyed();
+    }
+
     public void refreshProjectsList() {
         MyprojectsBinding view = binding;
         Activity activity = getActivity();
@@ -234,10 +247,7 @@ public class ProjectsFragment extends PermissionFragment {
             return;
         }
 
-        var comparator =
-                new ProjectComparator(
-                        preference.getIntDefault("sortBy"),
-                        preference.getString("pinnedProject", "-1"));
+        var comparator = projectOrder();
         executorService.execute(
                 () -> {
                     List<HashMap<String, Object>> loadedProjects =
@@ -245,10 +255,7 @@ public class ProjectsFragment extends PermissionFragment {
                     loadedProjects.sort(comparator);
                     activity.runOnUiThread(
                             () -> {
-                                if (binding != view
-                                        || generation != refreshGeneration
-                                        || activity.isFinishing()
-                                        || activity.isDestroyed()) return;
+                                if (!canApplyRefresh(view, activity, generation)) return;
                                 if (binding.swipeRefresh.isRefreshing())
                                     binding.swipeRefresh.setRefreshing(false);
                                 if (binding.loadingContainer.getVisibility() == View.VISIBLE) {
@@ -266,38 +273,37 @@ public class ProjectsFragment extends PermissionFragment {
         MyprojectsBinding view = binding;
         Activity activity = getActivity();
         if (view == null || activity == null || scId == null) return;
+        int generation = refreshGeneration;
         executorService.execute(
                 () -> {
                     HashMap<String, Object> project = ProjectListManager.getProjectById(scId);
                     if (project == null) return;
                     activity.runOnUiThread(
                             () -> {
-                                if (binding != view
-                                        || activity.isFinishing()
-                                        || activity.isDestroyed()) return;
-                                if (newlyCreated) {
-                                    projectsList.removeIf(
-                                            row ->
-                                                    scId.equals(
-                                                            MapValueHelper.getString(
-                                                                    row, "sc_id")));
-                                    projectsList.add(0, project);
-                                    applyProjectFilter();
-                                    if (projectsAdapter.getItemCount() > 0)
-                                        view.myprojects.scrollToPosition(0);
-                                    return;
-                                }
-                                for (int i = 0; i < projectsList.size(); i++) {
-                                    if (scId.equals(
-                                            MapValueHelper.getString(
-                                                    projectsList.get(i), "sc_id"))) {
-                                        projectsList.set(i, project);
-                                        applyProjectFilter();
-                                        return;
-                                    }
-                                }
+                                if (!canApplyRefresh(view, activity, generation)) return;
+                                onProjectSaved(project, newlyCreated);
                             });
                 });
+    }
+
+    void onProjectSaved(HashMap<String, Object> project, boolean newlyCreated) {
+        boolean existing = removeProject(MapValueHelper.getString(project, "sc_id"));
+        if (!existing && !newlyCreated) return;
+        projectsList.add(project);
+        projectsList.sort(projectOrder());
+        applyProjectFilter();
+        if (newlyCreated) {
+            int visible = projectsAdapter.indexOf(project);
+            if (visible >= 0) binding.myprojects.scrollToPosition(visible);
+        }
+    }
+
+    private boolean removeProject(String scId) {
+        return projectsList.removeIf(row -> scId.equals(MapValueHelper.getString(row, "sc_id")));
+    }
+
+    void onProjectDeleted(String scId) {
+        if (removeProject(scId) && binding != null) applyProjectFilter();
     }
 
     private void applyProjectFilter() {
