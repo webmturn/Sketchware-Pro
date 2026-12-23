@@ -1,7 +1,6 @@
 package pro.sketchware.core.codegen;
 
 import android.content.res.AssetManager;
-import com.google.gson.Gson;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,7 +12,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -21,10 +19,10 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
+import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
-import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
 
 public final class GradleLocalLibraries {
@@ -155,18 +153,10 @@ public final class GradleLocalLibraries {
     }
 
     private static List<Library> readLibraries(String projectId) {
-        String json = FileUtil.readFile(SketchwarePaths.getProjectLocalLibraryPath(projectId));
-        var records = new Gson().fromJson(json, Helper.TYPE_MAP_LIST);
-        if (records == null) {
-            return List.of();
-        }
         List<Library> libraries = new ArrayList<>();
-        for (Map<String, Object> record : records) {
-            if (record == null) {
-                continue;
-            }
+        for (var record : LocalLibrariesUtil.readLocalLibraryConfig(projectId)) {
             String name = record.get("name") instanceof String value ? value : null;
-            String coordinate = mavenCoordinate(record.get("dependency"));
+            String coordinate = LocalLibrariesUtil.mavenCoordinate(record.get("dependency"));
             File directory = null;
             if (coordinate == null && isLibraryName(name)) {
                 File primary = libraryDirectory(SketchwarePaths.getLocalLibsDir(), name);
@@ -206,15 +196,7 @@ public final class GradleLocalLibraries {
         if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        return mavenCoordinate(FileUtil.readFile(file.getAbsolutePath()).trim());
-    }
-
-    private static String mavenCoordinate(Object value) {
-        if (value instanceof String coordinate
-                && coordinate.matches("[^:'\\\\\\s]+:[^:'\\\\\\s]+:[^:'\\\\\\s]+")) {
-            return coordinate;
-        }
-        return null;
+        return LocalLibrariesUtil.mavenCoordinate(FileUtil.readFile(file.getAbsolutePath()).trim());
     }
 
     private static void writeAar(Path source, Path target, String defaultPackage)

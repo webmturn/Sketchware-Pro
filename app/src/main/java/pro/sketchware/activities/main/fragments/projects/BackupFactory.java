@@ -28,6 +28,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -740,18 +741,18 @@ public class BackupFactory {
     }
 
     private void rebuildLocalLibraryPaths() throws IOException {
-        ArrayList<HashMap<String, Object>> libs = LocalLibrariesUtil.getLocalLibraries(sc_id);
+        var libs = LocalLibrariesUtil.getLocalLibraries(sc_id);
         if (libs.isEmpty()) return;
 
-        ArrayList<HashMap<String, Object>> rebuilt = new ArrayList<>();
-        for (HashMap<String, Object> lib : libs) {
-            String name = MapValueHelper.getString(lib, "name");
-            if (name == null || name.isEmpty()) continue;
-            requireLocalLibraryName(name);
-            String dependency = MapValueHelper.getString(lib, "dependency");
-            rebuilt.add(
-                    LocalLibrariesUtil.createLibraryMap(
-                            name, dependency.isEmpty() ? null : dependency));
+        List<Map<String, Object>> rebuilt = new ArrayList<>();
+        for (var lib : libs) {
+            String dependency = LocalLibrariesUtil.mavenCoordinate(lib.get("dependency"));
+            if (lib.get("name") instanceof String name && !name.isEmpty()) {
+                requireLocalLibraryName(name);
+                rebuilt.add(LocalLibrariesUtil.createLibraryMap(name, dependency));
+            } else if (dependency != null) {
+                rebuilt.add(Map.of("dependency", dependency));
+            }
         }
         Files.write(
                 LocalLibrariesUtil.getLocalLibFile(sc_id).toPath(),

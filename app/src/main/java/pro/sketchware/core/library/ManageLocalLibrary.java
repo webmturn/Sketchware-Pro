@@ -1,7 +1,6 @@
 package pro.sketchware.core.library;
 
 import android.widget.Toast;
-import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.File;
 import java.util.ArrayList;
@@ -10,7 +9,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import pro.sketchware.R;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.SketchwareUtil;
@@ -22,66 +20,19 @@ public class ManageLocalLibrary {
 
     public ManageLocalLibrary(String sc_id) {
         projectId = sc_id;
-        String localLibraryConfigPath = SketchwarePaths.getProjectLocalLibraryPath(projectId);
-        if (FileUtil.isExistFile(localLibraryConfigPath)) {
-            try {
-                String content = FileUtil.readFile(localLibraryConfigPath);
-                if (content.trim().isEmpty()) {
-                    list = new ArrayList<>();
-                    return;
-                }
-                Gson gson = new Gson();
-                list = gson.fromJson(content, Helper.TYPE_MAP_LIST);
+        list = new ArrayList<>();
+        try {
+            // Gradle export still needs the dependencies that aren't installed on this device.
+            for (var entry : LocalLibrariesUtil.readLocalLibraryConfig(projectId)) {
+                if (!(entry.get("name") instanceof String name) || name.isEmpty()) continue;
+                if (!LocalLibrariesUtil.getLocalLibraryDirectory(name).isDirectory()) continue;
 
-                if (list == null) {
-                    // A JSON null also means that no local libraries were selected.
-                    list = new ArrayList<>();
-                    return;
-                } else {
-                    ArrayList<HashMap<String, Object>> normalizedList = new ArrayList<>();
-                    boolean changed = false;
-                    for (HashMap<String, Object> entry : list) {
-                        Object nameObject = entry.get("name");
-                        if (!(nameObject instanceof String) || ((String) nameObject).isEmpty()) {
-                            changed = true;
-                            continue;
-                        }
-
-                        String name = (String) nameObject;
-                        File primaryLibDir = new File(SketchwarePaths.getLocalLibsDir(), name);
-                        File fallbackLibDir =
-                                new File(SketchwarePaths.getLocalLibsFallbackDir(), name);
-                        if (!primaryLibDir.exists() && !fallbackLibDir.exists()) {
-                            changed = true;
-                            continue;
-                        }
-
-                        Object dependencyObject = entry.get("dependency");
-                        String dependency =
-                                dependencyObject instanceof String
-                                                && !((String) dependencyObject).isEmpty()
-                                        ? (String) dependencyObject
-                                        : null;
-                        HashMap<String, Object> normalizedEntry =
-                                LocalLibrariesUtil.createLibraryMap(name, dependency);
-                        normalizedList.add(normalizedEntry);
-                        if (!entry.equals(normalizedEntry)) {
-                            changed = true;
-                        }
-                    }
-                    list = normalizedList;
-                    if (changed) {
-                        FileUtil.writeFile(localLibraryConfigPath, gson.toJson(list));
-                    }
-                    return;
-                }
-            } catch (JsonParseException e) {
-                // fall-through to shared error handler
+                String dependency = entry.get("dependency") instanceof String value ? value : null;
+                list.add(LocalLibrariesUtil.createLibraryMap(name, dependency));
             }
-
+        } catch (JsonParseException e) {
             SketchwareUtil.toastError(Helper.getResString(R.string.local_lib_error_invalid_config));
         }
-        list = new ArrayList<>();
     }
 
     public ArrayList<String> getAssets() {

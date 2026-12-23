@@ -7,6 +7,7 @@ import static pro.sketchware.util.FileUtil.readFile;
 import static pro.sketchware.util.FileUtil.writeFile;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +16,7 @@ import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.Helper;
@@ -80,21 +82,20 @@ public class LocalLibrariesUtil {
     }
 
     public static ArrayList<HashMap<String, Object>> getLocalLibraries(String scId) {
-        File localLibFile = getLocalLibFile(scId);
-        if (!localLibFile.exists()) {
-            return new ArrayList<>();
-        }
-        String fileContent = readFile(localLibFile.getAbsolutePath());
-        if (fileContent.trim().isEmpty()) {
-            return new ArrayList<>();
-        }
         try {
-            ArrayList<HashMap<String, Object>> libraries =
-                    new Gson().fromJson(fileContent, Helper.TYPE_MAP_LIST);
-            return libraries != null ? libraries : new ArrayList<>();
-        } catch (com.google.gson.JsonSyntaxException e) {
+            return readLocalLibraryConfig(scId);
+        } catch (JsonSyntaxException e) {
             return new ArrayList<>();
         }
+    }
+
+    public static ArrayList<HashMap<String, Object>> readLocalLibraryConfig(String scId) {
+        File file = getLocalLibFile(scId);
+        if (!file.isFile()) return new ArrayList<>();
+        var libraries = new Gson().fromJson(readFile(file.getAbsolutePath()), Helper.TYPE_MAP_LIST);
+        if (libraries == null) return new ArrayList<>();
+        libraries.removeIf(Objects::isNull);
+        return libraries;
     }
 
     public static File getLocalLibFile(String scId) {
@@ -328,38 +329,20 @@ public class LocalLibrariesUtil {
     }
 
     private static String resolveDependencyNotation(String basePath, String dependency) {
-        if (isValidMavenCoordinate(dependency)) {
-            return dependency;
-        }
+        if (mavenCoordinate(dependency) != null) return dependency;
 
         String coordinatePath = basePath + "/" + MAVEN_COORDINATE_FILE_NAME;
-        if (isExistFile(coordinatePath)) {
-            String storedDependency = readFile(coordinatePath).trim();
-            if (isValidMavenCoordinate(storedDependency)) {
-                return storedDependency;
-            }
-        }
-
-        return null;
+        return isExistFile(coordinatePath)
+                ? mavenCoordinate(readFile(coordinatePath).trim())
+                : null;
     }
 
-    private static boolean isValidMavenCoordinate(String dependency) {
-        if (dependency == null || dependency.isEmpty()) {
-            return false;
+    public static String mavenCoordinate(Object value) {
+        if (value instanceof String coordinate
+                && coordinate.matches("[^:'\\\\\\s]+:[^:'\\\\\\s]+:[^:'\\\\\\s]+")) {
+            return coordinate;
         }
-
-        String[] parts = dependency.split(":");
-        if (parts.length != 3) {
-            return false;
-        }
-
-        for (String part : parts) {
-            if (part == null || part.trim().isEmpty()) {
-                return false;
-            }
-        }
-
-        return true;
+        return null;
     }
 
     public static File getLocalLibraryDirectory(String name) {

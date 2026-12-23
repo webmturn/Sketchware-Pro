@@ -423,9 +423,7 @@ public class ManageLocalLibraryActivity extends BaseAppCompatActivity {
     private void toggleLibrary(boolean isChecked, String name) {
         LocalLibrary lib = findLibraryByName(name);
         if (!isChecked) {
-            // Remove the library itself
             projectUsedLibs.removeIf(m -> name.equals(String.valueOf(m.get("name"))));
-            // Step 4: cascade disable — remove exclusive sub-deps
             if (lib != null && lib.isRootLibrary()) {
                 Set<String> sharedByOthers = getSubDepsSharedByOtherEnabledLibs(name);
                 for (String subDep : lib.getSubDependencyNames()) {
@@ -435,19 +433,9 @@ public class ManageLocalLibraryActivity extends BaseAppCompatActivity {
                 }
             }
         } else {
-            // Add the library itself (avoid duplicate)
             if (!isUsedLibrary(name)) {
-                String dependency = null;
-                for (Map<String, Object> libraryMap : projectUsedLibs) {
-                    if (name.equals(String.valueOf(libraryMap.get("name")))) {
-                        Object dependencyValue = libraryMap.get("dependency");
-                        dependency = dependencyValue != null ? dependencyValue.toString() : null;
-                        break;
-                    }
-                }
-                projectUsedLibs.add(createLibraryMap(name, dependency));
+                projectUsedLibs.add(createLibraryMap(name, null));
             }
-            // Step 4: cascade enable — also enable missing sub-deps
             if (lib != null && lib.isRootLibrary()) {
                 for (String subDep : LocalLibrariesUtil.getMissingSubDeps(lib, projectUsedLibs)) {
                     projectUsedLibs.add(createLibraryMap(subDep, null));

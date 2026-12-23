@@ -36,6 +36,7 @@ import pro.sketchware.activities.base.PermissionResultTestActivity;
 import pro.sketchware.activities.main.fragments.projects.BackupFactory;
 import pro.sketchware.activities.main.fragments.projects.BackupRestoreManager;
 import pro.sketchware.activities.main.fragments.projects.SingleCopyTask;
+import pro.sketchware.core.library.LocalLibrariesUtil;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -155,6 +156,24 @@ public class BackupFailureTest {
                     "Timed out waiting for the imported backup",
                     SystemClock.uptimeMillis() < deadline);
             SystemClock.sleep(20);
+        }
+    }
+
+    @Test
+    public void restoreKeepsMavenDependenciesWithoutALocalFolder() throws Exception {
+        try (var scope = new CustomBlockBackupTest.Scope();
+                var source = new CustomBlockBackupTest.OwnedProject();
+                var destination = new CustomBlockBackupTest.OwnedProject()) {
+            source.fixture.seed(false, false);
+            LocalLibrariesUtil.rewriteLocalLibFile(
+                    source.id(), "[{\"dependency\":\"androidx.core:core:1.16.0\"}]");
+            BackupFactory restore = new BackupFactory(destination.id());
+            restore.restore(backup(source.id()));
+
+            assertTrue(restore.getError(), restore.isRestoreSuccess());
+            var libraries = LocalLibrariesUtil.getLocalLibraries(destination.id());
+            assertEquals(1, libraries.size());
+            assertEquals("androidx.core:core:1.16.0", libraries.get(0).get("dependency"));
         }
     }
 

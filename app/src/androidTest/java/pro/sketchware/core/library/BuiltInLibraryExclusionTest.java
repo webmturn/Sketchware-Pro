@@ -222,17 +222,21 @@ public class BuiltInLibraryExclusionTest {
             var catalog =
                     String.format(
                             """
-                            [{"name":"%s"},{"dependency":"androidx.core:core:1.16.0"}]
+                            [{"name":"%s"},{"dependency":"androidx.core:core:1.16.0"},
+                             {"name":"%s-missing","dependency":"test.sample:remote:1.0"}]
                     """,
-                            libraryName);
+                            libraryName, libraryName);
             Files.write(
                     Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId)),
                     catalog.getBytes(StandardCharsets.UTF_8));
             configure(true, BuiltInLibraries.ANDROIDX_CORE);
 
+            // Export initializes the on-device libraries before generating build.gradle.
+            assertEquals(1, new ManageLocalLibrary(projectId).list.size());
             String gradle = gradleWithAppCompat();
             assertTrue(gradle.contains("'*.aar'"));
             assertTrue(gradle.contains("implementation 'androidx.core:core:1.16.0'"));
+            assertTrue(gradle.contains("implementation 'test.sample:remote:1.0'"));
             assertFalse(gradle.contains("exclude group: 'androidx.core', module: 'core'"));
             GradleLocalLibraries.copyAars(projectId, output);
             assertFalse(Files.exists(output.resolve("local-library-2.aar")));
@@ -251,6 +255,7 @@ public class BuiltInLibraryExclusionTest {
             Files.delete(output);
             Files.deleteIfExists(jar);
             Files.deleteIfExists(namespace);
+            Files.deleteIfExists(library.resolve("packages.txt"));
             Files.delete(library);
         }
     }
