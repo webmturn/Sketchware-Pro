@@ -2,6 +2,8 @@ package pro.sketchware.activities.main.fragments.projects;
 
 import static org.junit.Assert.*;
 
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -66,6 +68,22 @@ public class ProjectOptionsBottomSheetTest {
         show.setAccessible(true);
         AtomicReference<View> dialogRoot = new AtomicReference<>();
         try (var scenario = ActivityScenario.launch(PermissionResultTestActivity.class)) {
+            if (constrained) {
+                scenario.onActivity(
+                        activity ->
+                                activity.setRequestedOrientation(
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+                var resources =
+                        InstrumentationRegistry.getInstrumentation()
+                                .getTargetContext()
+                                .getResources();
+                long deadline = SystemClock.uptimeMillis() + 5000;
+                while (resources.getConfiguration().orientation
+                                != Configuration.ORIENTATION_LANDSCAPE
+                        && SystemClock.uptimeMillis() < deadline) {
+                    SystemClock.sleep(30);
+                }
+            }
             try {
                 scenario.onActivity(
                         activity -> {
@@ -95,11 +113,20 @@ public class ProjectOptionsBottomSheetTest {
                                             .orElseThrow();
                             dialogRoot.set(root);
                             if (constrained) {
-                                float density = activity.getResources().getDisplayMetrics().density;
+                                var metrics = activity.getResources().getDisplayMetrics();
+                                assertTrue(
+                                        "Expected a landscape host",
+                                        metrics.widthPixels > metrics.heightPixels);
                                 WindowManager.LayoutParams params =
                                         (WindowManager.LayoutParams) root.getLayoutParams();
-                                params.width = Math.round(720 * density);
-                                params.height = Math.round(320 * density);
+                                params.width =
+                                        Math.min(
+                                                metrics.widthPixels,
+                                                Math.round(720 * metrics.density));
+                                params.height =
+                                        Math.min(
+                                                metrics.heightPixels,
+                                                Math.round(320 * metrics.density));
                                 activity.getWindowManager().updateViewLayout(root, params);
                             }
                         });
