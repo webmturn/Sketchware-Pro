@@ -31,9 +31,7 @@ public class BlockSelectorAdapterTest {
                 () -> {
                     var items = new ArrayList<>(List.of("A", "B", "A"));
                     var clicks = new ArrayList<Integer>();
-                    var adapter =
-                            new BlockSelectorDetailsAdapter((ignored, index) -> clicks.add(index));
-                    adapter.submitList(items);
+                    var adapter = new BlockSelectorDetailsAdapter(items, clicks::add);
                     showList(adapter);
                     list.findViewHolderForAdapterPosition(2).itemView.performClick();
                     View oldB = list.findViewHolderForAdapterPosition(1).itemView;
@@ -42,8 +40,12 @@ public class BlockSelectorAdapterTest {
                     adapter.notifyDataSetChanged();
                     oldB.performClick();
                     layout();
-                    list.findViewHolderForAdapterPosition(0).itemView.performClick();
+                    View first = list.findViewHolderForAdapterPosition(0).itemView;
+                    first.performClick();
                     assertEquals(List.of(2, 0), clicks);
+                    assertEquals(2, adapter.getItemCount());
+                    float[] radii = cornerRadii(first);
+                    assertTrue("The new first row needs rounded top corners", radii[0] > radii[4]);
                 });
     }
 
@@ -85,10 +87,14 @@ public class BlockSelectorAdapterTest {
                     assertEquals(List.of("open C", "edit C"), actions);
 
                     View last = list.findViewHolderForAdapterPosition(2).itemView;
-                    var ripple = (RippleDrawable) last.getBackground();
-                    float[] radii = ((GradientDrawable) ripple.getDrawable(0)).getCornerRadii();
+                    float[] radii = cornerRadii(last);
                     assertTrue("The last row needs rounded bottom corners", radii[4] > radii[0]);
                 });
+    }
+
+    private static float[] cornerRadii(View row) {
+        var ripple = (RippleDrawable) row.getBackground();
+        return ((GradientDrawable) ripple.getDrawable(0)).getCornerRadii();
     }
 
     private void showList(RecyclerView.Adapter<?> adapter) {

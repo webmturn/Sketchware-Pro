@@ -1,6 +1,5 @@
 package pro.sketchware.activities.settings.fragments.block.selector.details;
 
-import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -8,7 +7,7 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-import com.google.android.material.appbar.MaterialToolbar;
+import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -28,6 +27,7 @@ import pro.sketchware.util.UI;
 public class BlockSelectorDetailsFragment extends BaseFragment {
     private int index;
     private List<Selector> selectors;
+    private List<String> items;
     private FragmentBlockSelectorManagerBinding binding;
     private BlockSelectorDetailsAdapter adapter;
 
@@ -42,24 +42,6 @@ public class BlockSelectorDetailsFragment extends BaseFragment {
     }
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        Bundle args = getArguments();
-        if (args == null) {
-            selectors = new ArrayList<>();
-            index = -1;
-            return;
-        }
-        index = args.getInt("index", -1);
-        selectors = args.getParcelableArrayList("selectors");
-        if (selectors == null) {
-            selectors = new ArrayList<>();
-        }
-    }
-
-    @Nullable
-    @Override
     public View onCreateView(
             @NonNull LayoutInflater inflater,
             @Nullable ViewGroup container,
@@ -71,147 +53,132 @@ public class BlockSelectorDetailsFragment extends BaseFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        if (index < 0
-                || index >= selectors.size()
-                || selectors.get(index) == null
-                || !selectors.get(index).isValid()) {
+        Bundle args = getArguments();
+        index = args == null ? -1 : args.getInt("index", -1);
+        selectors = args == null ? null : args.getParcelableArrayList("selectors");
+        Selector selector = currentSelector();
+        if (selector == null) {
             getParentFragmentManager().popBackStack();
             return;
         }
 
         configureToolbar(binding.toolbar);
+        binding.toolbar.setTitle(selector.getName());
+        binding.toolbar.getMenu().clear();
 
-        adapter = new BlockSelectorDetailsAdapter((selector, indexA) -> showActionsDialog(indexA));
-
-        adapter.submitList(selectors.get(index).getData());
+        items = selector.getData();
+        adapter = new BlockSelectorDetailsAdapter(items, this::showActionsDialog);
         binding.list.setAdapter(adapter);
-
-        binding.createNew.setOnClickListener(v -> showCreateEditDialog(false, 0));
+        binding.createNew.setOnClickListener(v -> showItemDialog(RecyclerView.NO_POSITION, null));
 
         UI.addSystemWindowInsetToPadding(binding.appBarLayout, true, true, true, true);
         UI.addSystemWindowInsetToPadding(binding.content, true, false, true, true);
         UI.addSystemWindowInsetToMargin(binding.createNew, false, false, true, true);
     }
 
-    private void showCreateEditDialog(boolean isEdit, int indexA) {
-        if (index < 0
-                || index >= selectors.size()
-                || selectors.get(index) == null
-                || !selectors.get(index).isValid()) {
-            getParentFragmentManager().popBackStack();
-            return;
-        }
-        DialogAddCustomActivityBinding dialogBinding =
-                DialogAddCustomActivityBinding.inflate(LayoutInflater.from(requireContext()));
-        dialogBinding.activityNameInputLayout.setHint(
-                Helper.getResString(R.string.selector_hint_item));
-        if (isEdit) {
-            if (indexA < 0 || indexA >= selectors.get(index).getData().size()) {
-                SketchwareUtil.toastError(
-                        Helper.getResString(R.string.common_error_an_error_occurred));
-                return;
-            }
-            dialogBinding.activityNameInput.setText(selectors.get(index).getData().get(indexA));
-        }
+    @Nullable
+    private Selector currentSelector() {
+        if (selectors == null || index < 0 || index >= selectors.size()) return null;
+        Selector selector = selectors.get(index);
+        return selector != null && selector.isValid() ? selector : null;
+    }
 
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        dialog.setTitle(isEdit ? R.string.common_word_edit : R.string.selector_title_new_item);
-        dialog.setPositiveButton(
-                isEdit ? R.string.common_word_save : R.string.common_word_create, null);
-        dialog.setNegativeButton(R.string.common_word_cancel, null);
-        dialog.setView(dialogBinding.getRoot());
-        Helper.addClearErrorOnTextChangeTextWatcher(dialogBinding.activityNameInputLayout);
-        AlertDialog shown = dialog.show();
-        shown.getButton(AlertDialog.BUTTON_POSITIVE)
+    @Nullable
+    private String itemAt(int position) {
+        return position >= 0 && position < items.size() ? items.get(position) : null;
+    }
+
+    private boolean canChangeItem(int position, @Nullable String original) {
+        if (binding == null) return false;
+        Selector selector = currentSelector();
+        if (selector != null
+                && selector.getData() == items
+                && (original == null || original.equals(itemAt(position)))) {
+            return true;
+        }
+        SketchwareUtil.toastError(getString(R.string.common_error_an_error_occurred));
+        return false;
+    }
+
+    private void showItemDialog(int position, @Nullable String original) {
+        boolean editing = original != null;
+        var input = DialogAddCustomActivityBinding.inflate(getLayoutInflater());
+        input.activityNameInputLayout.setHint(getString(R.string.selector_hint_item));
+        if (editing) input.activityNameInput.setText(original);
+        Helper.addClearErrorOnTextChangeTextWatcher(input.activityNameInputLayout);
+
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(requireActivity())
+                        .setTitle(
+                                editing
+                                        ? R.string.common_word_edit
+                                        : R.string.selector_title_new_item)
+                        .setPositiveButton(
+                                editing ? R.string.common_word_save : R.string.common_word_create,
+                                null)
+                        .setNegativeButton(R.string.common_word_cancel, null)
+                        .setView(input.getRoot())
+                        .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(
                         v -> {
-                            String newItem = Helper.getText(dialogBinding.activityNameInput);
-                            if (newItem.isEmpty()) {
-                                dialogBinding.activityNameInputLayout.setError(
-                                        Helper.getResString(R.string.error_selector_item_required));
+                            if (!canChangeItem(position, original)) {
+                                dialog.dismiss();
                                 return;
                             }
-                            List<String> data = selectors.get(index).getData();
-                            List<String> original = new ArrayList<>(data);
-                            if (isEdit) data.set(indexA, newItem);
-                            else data.add(newItem);
-                            if (saveAll()) {
-                                adapter.notifyDataSetChanged();
-                                shown.dismiss();
-                            } else {
-                                data.clear();
-                                data.addAll(original);
+                            String value = Helper.getText(input.activityNameInput);
+                            if (value.isEmpty()) {
+                                input.activityNameInputLayout.setError(
+                                        getString(R.string.error_selector_item_required));
+                                return;
                             }
+
+                            if (editing) items.set(position, value);
+                            else items.add(value);
+
+                            if (saveAll()) dialog.dismiss();
+                            else if (editing) items.set(position, original);
+                            else items.remove(items.size() - 1);
                         });
     }
 
-    private void showActionsDialog(int indexA) {
-        if (index < 0
-                || index >= selectors.size()
-                || indexA < 0
-                || indexA >= selectors.get(index).getData().size()) {
-            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
-            return;
-        }
-        DialogSelectorActionsBinding dialogBinding =
-                DialogSelectorActionsBinding.inflate(LayoutInflater.from(requireContext()));
+    private void showActionsDialog(int position) {
+        String original = itemAt(position);
+        if (original == null) return;
+        var actions = DialogSelectorActionsBinding.inflate(getLayoutInflater());
+        AlertDialog dialog =
+                new MaterialAlertDialogBuilder(requireActivity())
+                        .setTitle(R.string.selector_title_actions)
+                        .setView(actions.getRoot())
+                        .create();
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity()).create();
-        dialog.setTitle(R.string.selector_title_actions);
-        dialog.setView(dialogBinding.getRoot());
-
-        dialogBinding.edit.setOnClickListener(
+        actions.export.setVisibility(View.GONE);
+        actions.edit.setOnClickListener(
                 v -> {
                     dialog.dismiss();
-                    if (index < 0
-                            || index >= selectors.size()
-                            || indexA < 0
-                            || indexA >= selectors.get(index).getData().size()) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.common_error_an_error_occurred));
-                        return;
-                    }
-                    showCreateEditDialog(true, indexA);
+                    if (canChangeItem(position, original)) showItemDialog(position, original);
                 });
-
-        dialogBinding.export.setVisibility(View.GONE);
-
-        dialogBinding.delete.setOnClickListener(
+        actions.delete.setOnClickListener(
                 v -> {
                     dialog.dismiss();
-                    showConfirmationDialog(
-                            Helper.getResString(R.string.selector_message_delete_item),
-                            confirmDialog -> {
-                                if (index < 0
-                                        || index >= selectors.size()
-                                        || indexA < 0
-                                        || indexA >= selectors.get(index).getData().size()) {
-                                    SketchwareUtil.toastError(
-                                            Helper.getResString(
-                                                    R.string.common_error_an_error_occurred));
-                                    confirmDialog.dismiss();
-                                    return;
-                                }
-                                String removed = selectors.get(index).getData().remove(indexA);
-                                if (saveAll()) adapter.notifyDataSetChanged();
-                                else selectors.get(index).getData().add(indexA, removed);
-                                confirmDialog.dismiss();
-                            },
-                            DialogInterface::dismiss);
+                    if (canChangeItem(position, original)) confirmDelete(position, original);
                 });
-
         dialog.show();
     }
 
-    private void showConfirmationDialog(
-            String message, OnDialogClickListener onConfirm, OnDialogClickListener onCancel) {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        dialog.setTitle(R.string.selector_title_attention);
-        dialog.setMessage(message);
-        dialog.setPositiveButton(R.string.common_word_yes, (v, which) -> onConfirm.onClick(v));
-        dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> onCancel.onClick(v));
-
-        dialog.show();
+    private void confirmDelete(int position, String original) {
+        new MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.selector_title_attention)
+                .setMessage(R.string.selector_message_delete_item)
+                .setPositiveButton(
+                        R.string.common_word_yes,
+                        (dialog, which) -> {
+                            if (!canChangeItem(position, original)) return;
+                            items.remove(position);
+                            if (!saveAll()) items.add(position, original);
+                        })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
     }
 
     private boolean saveAll() {
@@ -222,31 +189,19 @@ public class BlockSelectorDetailsFragment extends BaseFragment {
                 if (!selector.isValid()) throw new IOException("Invalid selector definition");
             }
             DefinitionFiles.write(BlockSelectorConsts.BLOCK_SELECTORS_FILE, selectors);
-            SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
+            adapter.notifyDataSetChanged();
+            SketchwareUtil.toast(getString(R.string.common_word_saved));
             return true;
         } catch (IOException e) {
-            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_failed_to_save));
+            SketchwareUtil.toastError(getString(R.string.common_error_failed_to_save));
             return false;
         }
-    }
-
-    @Override
-    public void configureToolbar(@NonNull MaterialToolbar toolbar) {
-        super.configureToolbar(toolbar);
-        if (!selectors.get(index).getName().isEmpty()) {
-            toolbar.setTitle(selectors.get(index).getName());
-        }
-        toolbar.getMenu().clear();
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
         binding = null;
-    }
-
-    @FunctionalInterface
-    public interface OnDialogClickListener {
-        void onClick(DialogInterface dialog);
+        adapter = null;
     }
 }

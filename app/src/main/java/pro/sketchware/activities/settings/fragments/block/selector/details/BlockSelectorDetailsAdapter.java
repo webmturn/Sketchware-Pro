@@ -3,21 +3,26 @@ package pro.sketchware.activities.settings.fragments.block.selector.details;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.DiffUtil;
-import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-import pro.sketchware.activities.settings.fragments.block.selector.BlockSelectorAdapter.OnClickListener;
+import java.util.List;
+import java.util.function.IntConsumer;
 import pro.sketchware.databinding.LayoutBlockSelectorBinding;
 import pro.sketchware.util.UI;
 
 public class BlockSelectorDetailsAdapter
-        extends ListAdapter<String, BlockSelectorDetailsAdapter.ViewHolder> {
+        extends RecyclerView.Adapter<BlockSelectorDetailsAdapter.ViewHolder> {
 
-    private final OnClickListener onClick;
+    private final List<String> items;
+    private final IntConsumer onClick;
 
-    public BlockSelectorDetailsAdapter(OnClickListener onClick) {
-        super(new ItemDiff());
+    public BlockSelectorDetailsAdapter(List<String> items, IntConsumer onClick) {
+        this.items = items;
         this.onClick = onClick;
+    }
+
+    @Override
+    public int getItemCount() {
+        return items.size();
     }
 
     @NonNull
@@ -31,15 +36,14 @@ public class BlockSelectorDetailsAdapter
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        holder.binding.name.setText(getItem(position));
-        holder.itemView.setBackgroundResource(
-                UI.getShapedBackgroundForList(getCurrentList(), position));
+        holder.binding.name.setText(items.get(position));
+        holder.itemView.setBackgroundResource(UI.getShapedBackgroundForList(items, position));
     }
 
     static final class ViewHolder extends RecyclerView.ViewHolder {
         private final LayoutBlockSelectorBinding binding;
 
-        ViewHolder(LayoutBlockSelectorBinding binding, OnClickListener onClick) {
+        ViewHolder(LayoutBlockSelectorBinding binding, IntConsumer onClick) {
             super(binding.getRoot());
             this.binding = binding;
 
@@ -47,21 +51,9 @@ public class BlockSelectorDetailsAdapter
                     v -> {
                         int position = getBindingAdapterPosition();
                         if (position != RecyclerView.NO_POSITION) {
-                            onClick.onClick(null, position);
+                            onClick.accept(position);
                         }
                     });
-        }
-    }
-
-    private static final class ItemDiff extends DiffUtil.ItemCallback<String> {
-        @Override
-        public boolean areItemsTheSame(@NonNull String oldItem, @NonNull String newItem) {
-            return oldItem.equals(newItem);
-        }
-
-        @Override
-        public boolean areContentsTheSame(@NonNull String oldItem, @NonNull String newItem) {
-            return oldItem.equals(newItem);
         }
     }
 }
