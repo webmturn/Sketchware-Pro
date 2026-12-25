@@ -23,7 +23,6 @@ import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.exception.SimpleException;
 import pro.sketchware.core.library.BuiltInLibraries;
-import pro.sketchware.core.library.ManageLocalLibrary;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
@@ -232,7 +231,7 @@ public class AppBundleCompiler {
             }
 
             /* Start with enabled Local libraries' JARs */
-            var jars = new ManageLocalLibrary(builder.projectFilePaths.sc_id).getLocalLibraryJars();
+            var jars = builder.localLibraryManager.getLocalLibraryJars();
 
             /* Add built-in libraries' JARs */
             for (var library : builder.builtInLibraryManager.getLibraries()) {

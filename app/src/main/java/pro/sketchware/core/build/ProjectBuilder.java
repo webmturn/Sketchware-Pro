@@ -47,6 +47,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
@@ -487,7 +488,9 @@ public class ProjectBuilder {
         }
 
         /* Add local libraries to the classpath */
-        classpath.append(localLibraryManager.getJarLocalLibrary());
+        for (File jar : localLibraryManager.getLocalLibraryJars()) {
+            classpath.append(':').append(jar.getPath());
+        }
 
         /* Append user's custom classpath */
         if (!buildSettings.getValue(BuildSettings.SETTING_CLASSPATH, "").isEmpty()) {
@@ -505,40 +508,26 @@ public class ProjectBuilder {
         return classpath.toString();
     }
 
-    /**
-     * @return Similar to {@link ProjectBuilder#getClasspath()}, but doesn't return some local
-     *     libraries' JARs if ProGuard full mode is enabled
-     */
-    public String getProguardClasspath() {
-        Set<String> localLibraryJarsWithFullModeOn = new HashSet<>();
-
-        for (HashMap<String, Object> localLibrary : localLibraryManager.list) {
-            Object nameObject = localLibrary.get("name");
-            Object jarPathObject = localLibrary.get("jarPath");
-
-            if (nameObject instanceof String name && jarPathObject instanceof String jarPath) {
-                if (proguard.libIsProguardFMEnabled(name)) {
-                    localLibraryJarsWithFullModeOn.add(jarPath);
-                }
+    private Set<String> fullModeJars() {
+        Set<String> jars = new LinkedHashSet<>();
+        for (var library : localLibraryManager.list) {
+            if (library.get("jarPath") instanceof String path
+                    && library.get("name") instanceof String name
+                    && proguard.libIsProguardFMEnabled(name)) {
+                jars.add(path);
             }
         }
+        return jars;
+    }
 
-        String normalClasspath = getClasspath();
-        StringBuilder classpath = new StringBuilder();
-        for (String classpathPart : normalClasspath.split(":")) {
-            if (localLibraryJarsWithFullModeOn.contains(classpathPart)) {
-                continue;
-            }
-
-            if (!classpathPart.equals(projectFilePaths.compiledClassesPath)) {
-                classpath.append(classpathPart).append(':');
+    private String getProguardClasspath(Set<String> programJars) {
+        List<String> classpath = new ArrayList<>();
+        for (String path : getClasspath().split(":")) {
+            if (!path.equals(projectFilePaths.compiledClassesPath) && !programJars.contains(path)) {
+                classpath.add(path);
             }
         }
-
-        // remove trailing delimiter
-        classpath.deleteCharAt(classpath.length() - 1);
-
-        return classpath.toString();
+        return String.join(":", classpath);
     }
 
     /**
@@ -1221,10 +1210,8 @@ public class ProjectBuilder {
                         BuiltInLibraries.getLibraryClassesJarPath(library.getName()));
             }
 
-            for (String jarPath : localLibraryManager.getJarLocalLibrary().split(":")) {
-                if (!jarPath.trim().isEmpty()) {
-                    apkBuilder.addResourcesFromJar(new File(jarPath));
-                }
+            for (File jar : localLibraryManager.getLocalLibraryJars()) {
+                apkBuilder.addResourcesFromJar(jar);
             }
 
             /* Add project's native libraries */
@@ -1645,18 +1632,14 @@ public class ProjectBuilder {
         ArrayList<String> jars = new ArrayList<>();
         jars.add(projectFilePaths.compiledClassesPath + ".jar");
 
-        for (HashMap<String, Object> libEntry : localLibraryManager.list) {
-            String obj = String.valueOf(libEntry.get("name"));
-            if (libEntry.containsKey("jarPath") && proguard.libIsProguardFMEnabled(obj)) {
-                jars.add(String.valueOf(libEntry.get("jarPath")));
-            }
-        }
+        Set<String> programJars = fullModeJars();
+        jars.addAll(programJars);
         try {
             JarBuilder.INSTANCE.generateJar(new File(projectFilePaths.compiledClassesPath));
             new R8Compiler(
                             rules,
                             config.toArray(new String[0]),
-                            getProguardClasspath().split(":"),
+                            getProguardClasspath(programJars).split(":"),
                             jars.toArray(new String[0]),
                             settings.getMinSdkVersion(),
                             projectFilePaths)
@@ -1705,15 +1688,13 @@ public class ProjectBuilder {
         args.add("-injars");
         args.add(projectFilePaths.compiledClassesPath);
 
-        for (HashMap<String, Object> libEntry : localLibraryManager.list) {
-            String obj = String.valueOf(libEntry.get("name"));
-            if (libEntry.containsKey("jarPath") && proguard.libIsProguardFMEnabled(obj)) {
-                args.add("-injars");
-                args.add(String.valueOf(libEntry.get("jarPath")));
-            }
+        Set<String> programJars = fullModeJars();
+        for (String jar : programJars) {
+            args.add("-injars");
+            args.add(jar);
         }
         args.add("-libraryjars");
-        args.add(getProguardClasspath());
+        args.add(getProguardClasspath(programJars));
         args.add("-outjars");
         args.add(projectFilePaths.proguardClassesPath);
         if (proguard.isDebugFilesEnabled()) {

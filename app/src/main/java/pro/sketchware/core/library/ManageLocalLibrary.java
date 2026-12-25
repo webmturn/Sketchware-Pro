@@ -167,29 +167,6 @@ public class ManageLocalLibrary {
         return jars;
     }
 
-    public String getJarLocalLibrary() {
-        StringBuilder classpath = new StringBuilder();
-
-        for (int i = 0, listSize = list.size(); i < listSize; i++) {
-            HashMap<String, Object> localLibrary = list.get(i);
-            Object jarPath = localLibrary.get("jarPath");
-
-            if (jarPath instanceof String) {
-                classpath.append(":");
-                classpath.append((String) jarPath);
-            } else {
-                SketchwareUtil.toastError(
-                        String.format(
-                                Helper.getResString(R.string.local_lib_error_invalid_jar),
-                                i,
-                                localLibrary.get("name")),
-                        Toast.LENGTH_LONG);
-            }
-        }
-
-        return classpath.toString();
-    }
-
     public ArrayList<String> getNativeLibs() {
         ArrayList<String> nativeLibraryDirectories = new ArrayList<>();
 
