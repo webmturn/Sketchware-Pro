@@ -520,6 +520,8 @@ public class BlocksManager extends BaseAppCompatActivity {
     }
 
     private final class PaletteDragCallback extends ItemTouchHelper.SimpleCallback {
+        private final int[] location = new int[2];
+
         PaletteDragCallback() {
             super(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
         }
@@ -586,9 +588,14 @@ public class BlocksManager extends BaseAppCompatActivity {
                 boolean isCurrentlyActive) {
             super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
             if (pendingOrderSave != null) return;
-            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
-                binding.background.setClipChildren(!isItNearTrash(draggedView, binding.recycleBin));
-                if (isItInTrash(draggedView, binding.recycleBin)) {
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && draggedView != null) {
+                binding.recycleBin.getLocationOnScreen(location);
+                int trashY = location[1];
+                draggedView.getLocationOnScreen(location);
+                int distance = Math.abs(location[1] - trashY);
+                int height = draggedView.getMeasuredHeight();
+                binding.background.setClipChildren(distance > height);
+                if (distance <= height / 2) {
                     int pos = viewHolder.getBindingAdapterPosition();
                     binding.recycleBinCard.setAlpha(0.5f);
                     if (!isCurrentlyActive
@@ -1272,36 +1279,6 @@ public class BlocksManager extends BaseAppCompatActivity {
                                 shown.dismiss();
                             }
                         });
-    }
-
-    private boolean isItInTrash(View draggedView, View trash) {
-        if (draggedView == null) return false;
-
-        int[] trashLocation = new int[2];
-        trash.getLocationOnScreen(trashLocation);
-
-        int[] draggedLocation = new int[2];
-        draggedView.getLocationOnScreen(draggedLocation);
-
-        int draggedY = draggedLocation[1];
-
-        return draggedY <= trashLocation[1] + draggedView.getMeasuredHeight() / 2
-                && draggedY >= trashLocation[1] - draggedView.getMeasuredHeight() / 2;
-    }
-
-    private boolean isItNearTrash(View draggedView, View trash) {
-        if (draggedView == null) return false;
-
-        int[] trashLocation = new int[2];
-        trash.getLocationOnScreen(trashLocation);
-
-        int[] draggedLocation = new int[2];
-        draggedView.getLocationOnScreen(draggedLocation);
-
-        int draggedY = draggedLocation[1];
-
-        return draggedY <= trashLocation[1] + draggedView.getMeasuredHeight() * 2 / 2
-                && draggedY >= trashLocation[1] - draggedView.getMeasuredHeight() * 2 / 2;
     }
 
     private static final int FIRST_CUSTOM_PALETTE = 9;
