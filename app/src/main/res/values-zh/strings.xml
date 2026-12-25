@@ -1463,7 +1463,8 @@
     <string name="dialog_rebuild_indices_done">已为 %d 个库重建导入索引。</string>
     <string name="dialog_orphan_libs_title">孤立库</string>
     <string name="dialog_orphan_libs_none">未找到孤立库。</string>
-    <string name="dialog_orphan_libs_body">以下库未被任何根库引用，可考虑删除：</string>
+    <string name="dialog_orphan_libs_body">以下库未被任何项目或根库引用，确定删除吗？</string>
+    <string name="orphan_cleanup_failed">清理未完成，请检查项目的本地库配置后重试。</string>
     <string name="sub_dependencies_subtitle">子依赖</string>
     <string name="sub_dependencies_empty">无子依赖</string>
     <string name="sub_dependencies_disable_required_message">%1$s 仍被这些已启用的根库依赖：\n\n%2$s\n\n请先禁用这些根库。</string>

@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import pro.sketchware.R;
@@ -452,9 +453,18 @@ public class ManageLocalLibraryActivity extends BaseAppCompatActivity {
         adapter.notifyDataSetChanged();
     }
 
-    /** Step 2: Shows a dialog listing orphaned libraries with option to delete them. */
     private void showOrphanCleanupDialog() {
-        List<LocalLibrary> orphans = LocalLibrariesUtil.getOrphanLibraries();
+        showLoadingDialog();
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(this),
+                "Find unused libraries",
+                LocalLibrariesUtil::getOrphanLibraries,
+                this::confirmOrphanCleanup,
+                this::onCleanupFailed);
+    }
+
+    private void confirmOrphanCleanup(Set<File> orphans) {
+        dismissLoadingDialog();
         if (orphans.isEmpty()) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.dialog_orphan_libs_title)
@@ -463,36 +473,35 @@ public class ManageLocalLibraryActivity extends BaseAppCompatActivity {
                     .show();
             return;
         }
-        StringBuilder names = new StringBuilder();
-        for (LocalLibrary lib : orphans) names.append(lib.getName()).append('\n');
+        StringJoiner names = new StringJoiner("\n");
+        for (File directory : orphans) names.add(directory.getName());
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.dialog_orphan_libs_title)
-                .setMessage(Helper.getResString(R.string.dialog_orphan_libs_body) + "\n\n" + names)
+                .setMessage(getString(R.string.dialog_orphan_libs_body) + "\n\n" + names)
                 .setPositiveButton(
                         R.string.common_word_delete,
                         (d, w) -> {
                             showLoadingDialog();
-                            executorService.execute(
+                            BackgroundTasks.runIo(
+                                    TaskHost.of(this),
+                                    "Delete unused libraries",
+                                    () -> LocalLibrariesUtil.deleteOrphanLibraries(orphans),
                                     () -> {
-                                        for (LocalLibrary lib : orphans) {
-                                            lib.setSelected(true);
-                                        }
-                                        deleteSelectedLocalLibraries(
-                                                scId, new ArrayList<>(orphans), projectUsedLibs);
-                                        runOnUiThread(
-                                                () -> {
-                                                    if (isFinishing() || isDestroyed()) return;
-                                                    dismissLoadingDialog();
-                                                    SketchwareUtil.toast(
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .toast_deleted_successfully));
-                                                    runLoadLocalLibrariesTask();
-                                                });
-                                    });
+                                        dismissLoadingDialog();
+                                        SketchwareUtil.toast(
+                                                getString(R.string.toast_deleted_successfully));
+                                        runLoadLocalLibrariesTask();
+                                    },
+                                    this::onCleanupFailed);
                         })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
+    }
+
+    private void onCleanupFailed(Throwable error) {
+        dismissLoadingDialog();
+        SketchwareUtil.toastError(getString(R.string.orphan_cleanup_failed));
+        runLoadLocalLibrariesTask();
     }
 
     private void rebuildAllImportIndices() {

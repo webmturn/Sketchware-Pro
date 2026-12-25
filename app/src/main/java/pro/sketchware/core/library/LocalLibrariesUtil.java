@@ -9,16 +9,23 @@ import static pro.sketchware.util.FileUtil.writeFile;
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
+import kotlin.io.path.PathsKt;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.GsonUtils;
 import pro.sketchware.util.Helper;
 
 public class LocalLibrariesUtil {
@@ -63,7 +70,7 @@ public class LocalLibrariesUtil {
         }
 
         // Collect all sub-dependency folder names from root libraries
-        Set<String> subDepNames = new HashSet<>();
+        Set<String> subDepNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (LocalLibrary lib : allLibraries) {
             if (lib.isRootLibrary()) {
                 subDepNames.addAll(lib.getSubDependencyNames());
@@ -92,7 +99,11 @@ public class LocalLibrariesUtil {
     public static ArrayList<HashMap<String, Object>> readLocalLibraryConfig(String scId) {
         File file = getLocalLibFile(scId);
         if (!file.isFile()) return new ArrayList<>();
-        var libraries = new Gson().fromJson(readFile(file.getAbsolutePath()), Helper.TYPE_MAP_LIST);
+        return parseLocalLibraries(readFile(file.getAbsolutePath()));
+    }
+
+    private static ArrayList<HashMap<String, Object>> parseLocalLibraries(String content) {
+        var libraries = GsonUtils.getGson().fromJson(content, Helper.TYPE_MAP_LIST);
         if (libraries == null) return new ArrayList<>();
         libraries.removeIf(Objects::isNull);
         return libraries;
@@ -241,25 +252,48 @@ public class LocalLibrariesUtil {
         return new EnabledRootDependencyState(refMap, subDepsByRootLibrary);
     }
 
-    /**
-     * Returns libraries that are not root libraries AND are not referenced by any root library's
-     * dependency-tree.json — i.e., they are orphaned transitive deps.
-     */
-    public static List<LocalLibrary> getOrphanLibraries() {
-        List<LocalLibrary> all = getAllLocalLibraries();
-        Set<String> allReferenced = new HashSet<>();
-        for (LocalLibrary lib : all) {
-            if (lib.isRootLibrary()) {
-                allReferenced.addAll(lib.getSubDependencyNames());
+    public static Set<File> getOrphanLibraries() throws IOException {
+        // getAllLocalLibraries hides transitive dependencies but includes standalone libraries.
+        Set<File> candidates = new LinkedHashSet<>();
+        for (LocalLibrary library : getAllLocalLibraries()) {
+            if (!library.dependencyTreeReadable) {
+                throw new IOException("Unreadable dependency tree in " + library.directory);
+            }
+            if (!library.isRootLibrary()) candidates.add(library.directory);
+        }
+        if (candidates.isEmpty()) return candidates;
+
+        File data = new File(SketchwarePaths.getAbsolutePathOf(SketchwarePaths.DATA_PATH));
+        if (Files.notExists(data.toPath())) return candidates;
+        File[] projects = data.listFiles(File::isDirectory);
+        if (projects == null) throw new IOException("Cannot list " + data);
+        Set<String> used = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (File project : projects) {
+            File config = getLocalLibFile(project.getName());
+            if (Files.notExists(config.toPath())) continue;
+            // The regular editor reader treats an I/O error as an empty configuration.
+            String content =
+                    new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8);
+            try {
+                for (var entry : parseLocalLibraries(content)) {
+                    if (entry.get("name") instanceof String name) used.add(name);
+                }
+            } catch (JsonSyntaxException e) {
+                throw new IOException("Invalid library configuration: " + config, e);
             }
         }
-        List<LocalLibrary> orphans = new ArrayList<>();
-        for (LocalLibrary lib : all) {
-            if (!lib.isRootLibrary() && !allReferenced.contains(lib.getName())) {
-                orphans.add(lib);
-            }
+        candidates.removeIf(library -> used.contains(library.getName()));
+        return candidates;
+    }
+
+    public static void deleteOrphanLibraries(Set<File> confirmed) throws IOException {
+        // Recheck the exact directories. A project or the storage location may have changed.
+        if (!getOrphanLibraries().containsAll(confirmed)) {
+            throw new IOException("Library usage changed during cleanup");
         }
-        return orphans;
+        for (File directory : confirmed) {
+            PathsKt.deleteRecursively(directory.toPath());
+        }
     }
 
     /**

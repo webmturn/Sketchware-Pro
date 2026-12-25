@@ -19,10 +19,12 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -86,6 +88,68 @@ public class LocalLibraryManagerTest {
         for (File dir : fixtureDirs) Files.deleteIfExists(dir.toPath());
         if (createdFallbackRoot) Files.deleteIfExists(fallbackRoot.toPath());
         if (createdProjectDir) Files.deleteIfExists(projectDir.toPath());
+    }
+
+    @Test
+    public void orphanCleanupSkipsLibrariesEnabledInAnyProject() throws Exception {
+        write(projectLibraries, "[{\"name\":\"" + CUSTOM_FOLDER + "\"}]");
+
+        Set<File> orphans = LocalLibrariesUtil.getOrphanLibraries();
+        assertTrue(orphans.contains(new File(fallbackRoot, OTHER_FOLDER)));
+        assertFalse(orphans.contains(new File(fallbackRoot, ROOT_FOLDER)));
+        assertFalse(orphans.contains(new File(fallbackRoot, CUSTOM_FOLDER)));
+    }
+
+    @Test
+    public void cleanupRechecksUsageBeforeDeletingTheConfirmedLibraries() throws Exception {
+        File custom = new File(fallbackRoot, CUSTOM_FOLDER);
+        File other = new File(fallbackRoot, OTHER_FOLDER);
+        Set<File> confirmed = Set.of(custom, other);
+        assertTrue(LocalLibrariesUtil.getOrphanLibraries().containsAll(confirmed));
+        String config = "[{\"name\":\"" + CUSTOM_FOLDER + "\"}]";
+        write(projectLibraries, config);
+        assertThrows(IOException.class, () -> LocalLibrariesUtil.deleteOrphanLibraries(confirmed));
+        assertTrue(custom.isDirectory());
+        assertTrue(other.isDirectory());
+
+        LocalLibrariesUtil.deleteOrphanLibraries(Set.of(other));
+        assertFalse(other.exists());
+        assertEquals(
+                config,
+                new String(Files.readAllBytes(projectLibraries.toPath()), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void unreadableReferencesStopCleanup() throws Exception {
+        File library = new File(fallbackRoot, OTHER_FOLDER);
+        write(projectLibraries, "[{");
+        assertThrows(
+                IOException.class, () -> LocalLibrariesUtil.deleteOrphanLibraries(Set.of(library)));
+        write(projectLibraries, "[]");
+        write(new File(fallbackRoot, ROOT_FOLDER + "/dependency-tree.json"), "[{");
+        assertThrows(
+                IOException.class, () -> LocalLibrariesUtil.deleteOrphanLibraries(Set.of(library)));
+        assertTrue(library.isDirectory());
+    }
+
+    @Test
+    public void cleanupDoesNotFollowALibraryToAnotherStorageLocation() throws Exception {
+        File original = new File(fallbackRoot, CUSTOM_FOLDER);
+        assertTrue(LocalLibrariesUtil.getOrphanLibraries().contains(original));
+        File shared = new File(SketchwarePaths.getLocalLibsDir(), CUSTOM_FOLDER);
+        boolean createdRoot = shared.getParentFile().mkdirs();
+        try {
+            assertTrue(shared.mkdir());
+            fixtureDirs.add(shared);
+            write(new File(shared, "fixture.txt"), "new library");
+            assertThrows(
+                    IOException.class,
+                    () -> LocalLibrariesUtil.deleteOrphanLibraries(Set.of(original)));
+            assertTrue(shared.isDirectory());
+            assertTrue(original.isDirectory());
+        } finally {
+            if (createdRoot) fixtureDirs.add(shared.getParentFile());
+        }
     }
 
     @Test

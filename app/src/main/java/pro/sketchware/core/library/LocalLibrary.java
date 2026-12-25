@@ -14,7 +14,8 @@ import java.util.Map;
 import pro.sketchware.util.LogUtil;
 
 public class LocalLibrary {
-    private final String name;
+    final File directory;
+    final boolean dependencyTreeReadable;
     private final String size;
     private boolean isSelected;
 
@@ -64,14 +65,15 @@ public class LocalLibrary {
     }
 
     private LocalLibrary(
-            String name,
-            String size,
+            File directory,
             boolean isRootLibrary,
+            boolean dependencyTreeReadable,
             List<String> subDependencyNames,
             List<DepInfo> allDependencies,
             String coordinate) {
-        this.name = name;
-        this.size = size;
+        this.directory = directory;
+        this.size = formatFileSize(getFileSize(directory));
+        this.dependencyTreeReadable = dependencyTreeReadable;
         this.isRootLibrary = isRootLibrary;
         this.subDependencyNames = subDependencyNames;
         this.allDependencies = allDependencies;
@@ -83,6 +85,7 @@ public class LocalLibrary {
         List<String> subDeps = new ArrayList<>();
         List<DepInfo> allDeps = new ArrayList<>();
         boolean isRoot = depTreeFile.exists();
+        boolean readable = !isRoot;
         if (isRoot) {
             try {
                 String json = readFile(depTreeFile.getAbsolutePath());
@@ -138,6 +141,7 @@ public class LocalLibrary {
                             }
                         }
                     }
+                    readable = entries.size() == allDeps.size();
                 }
             } catch (Exception e) {
                 LogUtil.w(
@@ -166,17 +170,11 @@ public class LocalLibrary {
                 if (!coordinate.isEmpty()) break;
             }
         }
-        return new LocalLibrary(
-                file.getName(),
-                formatFileSize(getFileSize(file)),
-                isRoot,
-                subDeps,
-                allDeps,
-                coordinate);
+        return new LocalLibrary(file, isRoot, readable, subDeps, allDeps, coordinate);
     }
 
     public String getName() {
-        return name;
+        return directory.getName();
     }
 
     public String getCoordinate() {
