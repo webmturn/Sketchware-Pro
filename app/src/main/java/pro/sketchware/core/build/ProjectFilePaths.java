@@ -212,7 +212,6 @@ public class ProjectFilePaths {
     public final HashMap<String, Object> metadata;
     private volatile Material3LibraryManager material3LibraryManager;
     private final EncryptedFileUtil fileUtil;
-    private final Context context;
     public BuildConfig buildConfig;
     public boolean generateDataBindingClasses;
     public boolean isAndroidStudioExport;
@@ -229,7 +228,6 @@ public class ProjectFilePaths {
 
     public ProjectFilePaths(
             Context context, String myscFolderPath, HashMap<String, Object> metadata) {
-        this.context = context;
         this.metadata = metadata;
         buildConfig = new BuildConfig();
         sc_id = MapValueHelper.getString(metadata, "sc_id");
@@ -1325,68 +1323,29 @@ public class ProjectFilePaths {
                 FileUtil.copyFile(path, SketchwarePaths.getTempCommandsPath());
             }
 
-            var viewBindingBuilder = new ViewBindingBuilder(List.of(), new File("."), packageName);
-
-            // Generate layouts unless a custom version of it exists already
-            // at /Internal storage/.sketchware/data/<sc_id>/files/resource/layout/
-            ArrayList<ProjectFileBean> regularLayouts = projectFileManager.getActivities();
-            for (ProjectFileBean layout : regularLayouts) {
+            boolean viewBindingEnabled = isViewBindingEnable();
+            var viewBindingBuilder = new ViewBindingBuilder(packageName);
+            var layouts = new ArrayList<>(projectFileManager.getActivities());
+            layouts.addAll(projectFileManager.getCustomViews());
+            for (ProjectFileBean layout : layouts) {
                 String xmlName = layout.getXmlName();
-                LayoutGenerator layoutGenerator = new LayoutGenerator(buildConfig, layout);
-                layoutGenerator.setViews(
+                if (layoutFiles.contains(new File(layoutDir, xmlName))) continue;
+
+                LayoutGenerator generator = new LayoutGenerator(buildConfig, layout);
+                ViewBean fab =
+                        layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
+                                ? projectDataManager.getFabView(xmlName)
+                                : null;
+                generator.setViews(
                         ProjectDataStore.getSortedRootViews(projectDataManager.getViews(xmlName)),
-                        projectDataManager.getFabView(xmlName));
-                var ogFile = new File(layoutDir + xmlName);
-                if (!layoutFiles.contains(ogFile)) {
-                    srcCodeBeans.add(
-                            new SrcCodeBean(
-                                    xmlName,
-                                    CommandBlock.applyCommands(
-                                            xmlName, layoutGenerator.toXmlString())));
+                        fab);
+                String xml = CommandBlock.applyCommands(xmlName, generator.toXmlString());
+                srcCodeBeans.add(new SrcCodeBean(xmlName, xml));
 
-                    if (isViewBindingEnable()) {
-                        var privFile = new File(context.getCacheDir(), xmlName);
-                        FileUtil.writeFile(
-                                privFile.getAbsolutePath(),
-                                CommandBlock.applyCommands(xmlName, layoutGenerator.toXmlString()));
-                        var code = viewBindingBuilder.generateBindingForLayout(privFile);
-                        srcCodeBeans.add(
-                                new SrcCodeBean(
-                                        ViewBindingBuilder.generateFileNameForLayout(
-                                                        xmlName.replace(".xml", ""))
-                                                + ".java",
-                                        code));
-                    }
-                }
-            }
-
-            ArrayList<ProjectFileBean> customViewFiles = projectFileManager.getCustomViews();
-            for (ProjectFileBean customViewFile : customViewFiles) {
-                String xmlName = customViewFile.getXmlName();
-                LayoutGenerator layoutGenerator = new LayoutGenerator(buildConfig, customViewFile);
-                layoutGenerator.setViews(
-                        ProjectDataStore.getSortedRootViews(projectDataManager.getViews(xmlName)));
-                var ogFile = new File(layoutDir + xmlName);
-                if (!layoutFiles.contains(ogFile)) {
-                    srcCodeBeans.add(
-                            new SrcCodeBean(
-                                    xmlName,
-                                    CommandBlock.applyCommands(
-                                            xmlName, layoutGenerator.toXmlString())));
-
-                    if (isViewBindingEnable()) {
-                        var privFile = new File(context.getCacheDir(), xmlName);
-                        FileUtil.writeFile(
-                                privFile.getAbsolutePath(),
-                                CommandBlock.applyCommands(xmlName, layoutGenerator.toXmlString()));
-                        var code = viewBindingBuilder.generateBindingForLayout(privFile);
-                        srcCodeBeans.add(
-                                new SrcCodeBean(
-                                        ViewBindingBuilder.generateFileNameForLayout(
-                                                        xmlName.replace(".xml", ""))
-                                                + ".java",
-                                        code));
-                    }
+                if (viewBindingEnabled) {
+                    String name = ViewBindingBuilder.generateFileNameForLayout(layout.fileName);
+                    String code = viewBindingBuilder.generateBindingForLayout(layout.fileName, xml);
+                    srcCodeBeans.add(new SrcCodeBean(name + ".java", code));
                 }
             }
 
@@ -1493,7 +1452,7 @@ public class ProjectFilePaths {
                             + ", threadCount="
                             + threadCount
                             + ", viewBindingEnabled="
-                            + isViewBindingEnable()
+                            + viewBindingEnabled
                             + ", cacheKeyHash="
                             + cacheKeyHash
                             + ", totalBeans="

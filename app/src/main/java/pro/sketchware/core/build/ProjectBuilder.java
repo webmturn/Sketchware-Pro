@@ -311,10 +311,8 @@ public class ProjectBuilder {
                         .map(File::new)
                         .collect(Collectors.toList());
 
-        ViewBindingBuilder builder =
-                new ViewBindingBuilder(layouts, outputDirectory, projectFilePaths.packageName);
-
-        builder.generateBindings();
+        new ViewBindingBuilder(projectFilePaths.packageName)
+                .generateBindings(layouts, outputDirectory);
     }
 
     /**

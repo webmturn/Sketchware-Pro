@@ -4,15 +4,12 @@ import org.w3c.dom.Node
 import pro.sketchware.util.XmlUtil
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
-class ViewBindingBuilder(
-    private val inputFiles: List<File>,
-    private val outputDir: File,
-    private val packageName: String = "dev.pranav.viewbinding"
-) {
+class ViewBindingBuilder(private val packageName: String) {
     private val bindingPackageName = "$packageName.databinding"
 
-    fun generateBindings() {
+    fun generateBindings(inputFiles: List<File>, outputDir: File) {
         val layouts = mutableMapOf<String, File>()
         for (file in inputFiles) {
             val name = generateFileNameForLayout(file.nameWithoutExtension)
@@ -22,19 +19,25 @@ class ViewBindingBuilder(
             }
         }
         for ((name, file) in layouts) {
-            File(outputDir, "$name.java").writeText(generateBindingForLayout(file))
+            val code = file.inputStream().use { generateBindingForLayout(file.nameWithoutExtension, it) }
+            File(outputDir, "$name.java").writeText(code)
         }
     }
 
-    /** generate binding and return class code */
-    fun generateBindingForLayout(layoutFile: File): String {
-        val name = generateFileNameForLayout(layoutFile.nameWithoutExtension)
-        val rootView = getTopLevelView(layoutFile)
-        val parsed = parseViews(layoutFile)
-        val views =
-            if (parsed.isNotEmpty() && parsed.first() == rootView) parsed.drop(1) else parsed
+    fun generateBindingForLayout(layoutName: String, xml: String): String =
+        generateBindingForLayout(layoutName, xml.byteInputStream())
 
-        val content = """
+    private fun generateBindingForLayout(layoutName: String, input: InputStream): String {
+        val name = generateFileNameForLayout(layoutName)
+        val parser = XmlUtil.newSecureDocumentBuilderFactory().newDocumentBuilder()
+        val root = parser.parse(input).documentElement
+        val rootView = getTopLevelView(root)
+        val children = mutableListOf<View>()
+        parseChildren(root, children)
+        val (includes, widgets) = children.partition { it.isInclude }
+        val views = widgets + includes
+
+        return """
 // Generated file. Do not modify.
 package $bindingPackageName;
 
@@ -63,7 +66,7 @@ ${views.joinToString("\n") { "        this.${it.name} = ${it.name};" }}
     }
 
     public static $name inflate(LayoutInflater inflater, ViewGroup parent, boolean attachToParent) {
-        View root = inflater.inflate(R.layout.${layoutFile.nameWithoutExtension}, parent, false);
+        View root = inflater.inflate(R.layout.$layoutName, parent, false);
         if (attachToParent) parent.addView(root);
         return bind(root);
     }
@@ -73,12 +76,10 @@ ${views.joinToString("\n") { "        this.${it.name} = ${it.name};" }}
 ${
             if (views.isNotEmpty()) {
                 """${
-                    views.filterNot { it.isInclude }
-                        .joinToString("\n") { "        ${it.type} ${it.name} = findChildViewById(view, R.id.${it.id});" }
+                    widgets.joinToString("\n") { "        ${it.type} ${it.name} = findChildViewById(view, R.id.${it.id});" }
                 }
 ${
-                    views.filter { it.isInclude }
-                        .joinToString("\n") { "        ${it.type} ${it.name} = ${it.fullType}.bind(findChildViewById(view, R.id.${it.id}));" }
+                    includes.joinToString("\n") { "        ${it.type} ${it.name} = ${it.fullType}.bind(findChildViewById(view, R.id.${it.id}));" }
                 }
         if (${views.joinToString(" || ") { "${it.name} == null" }}) {
              throw new IllegalStateException("Required views are missing");
@@ -101,8 +102,6 @@ ${
     }
 }
         """.trimIndent()
-
-        return content
     }
 
     private fun generateImports(views: List<View>, rootView: View): String {
@@ -121,9 +120,7 @@ ${
         return imports.sorted().joinToString("\n")
     }
 
-    private fun getTopLevelView(layoutFile: File): View {
-        val document = XmlUtil.newSecureDocumentBuilderFactory().newDocumentBuilder().parse(layoutFile)
-        val element = document.documentElement
+    private fun getTopLevelView(element: Node): View {
         val fullType = resolveViewType(element)
         return View(
             fullType.substringAfterLast("."),
@@ -133,47 +130,23 @@ ${
         )
     }
 
-    private fun parseViews(layoutFile: File): List<View> {
-        val views = mutableListOf<View>()
-        val document = XmlUtil.newSecureDocumentBuilderFactory().newDocumentBuilder().parse(layoutFile)
-        parseNode(document.documentElement, views)
-        return (views.filterNot { it.isInclude } + views.filter { it.isInclude })
-    }
-
-    private fun parseNode(node: Node, views: MutableList<View>) {
-        if (node.nodeType == Node.ELEMENT_NODE) {
-            val id = node.attributes?.getNamedItem("android:id")
-            if (id != null) {
-                if (node.nodeName == "include") {
-                    val layout =
-                        node.attributes?.getNamedItem("layout")?.nodeValue?.substringAfter("/")
-                    if (layout != null) {
-                        val id = node.attributes?.getNamedItem("android:id")
-                        if (id != null) {
-                            views.add(
-                                View(
-                                    generateFileNameForLayout(layout),
-                                    bindingPackageName + "." + generateFileNameForLayout(layout),
-                                    id.nodeValue.substringAfter("/"),
-                                    true
-                                )
-                            )
-                        }
-                    }
-                } else {
-                    val fullType = resolveViewType(node)
-                    views.add(
-                        View(
-                            fullType.substringAfterLast("."),
-                            fullType,
-                            id.nodeValue.substringAfter("/")
-                        )
-                    )
+    private fun parseChildren(parent: Node, views: MutableList<View>) {
+        val children = parent.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node.nodeType != Node.ELEMENT_NODE) continue
+            val id = node.attributes.getNamedItem("android:id")?.nodeValue?.substringAfter("/")
+            if (id != null && node.nodeName == "include") {
+                val layout = node.attributes.getNamedItem("layout")?.nodeValue?.substringAfter("/")
+                if (layout != null) {
+                    val type = generateFileNameForLayout(layout)
+                    views.add(View(type, "$bindingPackageName.$type", id, isInclude = true))
                 }
+            } else if (id != null) {
+                val type = resolveViewType(node)
+                views.add(View(type.substringAfterLast("."), type, id))
             }
-            for (i in 0 until node.childNodes.length) {
-                parseNode(node.childNodes.item(i), views)
-            }
+            parseChildren(node, views)
         }
     }
 
