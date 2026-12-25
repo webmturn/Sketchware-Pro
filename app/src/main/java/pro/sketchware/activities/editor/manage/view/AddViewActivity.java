@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import java.util.ArrayList;
+import java.util.Set;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.beans.ProjectFileBean;
@@ -45,7 +46,7 @@ public class AddViewActivity extends BaseAppCompatActivity {
     private String presetName;
     private ArrayList<FeatureItem> featureItems;
     private FeaturesAdapter featuresAdapter;
-    private ArrayList<String> screenNames;
+    private Set<String> existingBindings;
     private ManageScreenActivityAddTempBinding binding;
 
     private void handleFeatureAnimation(FeatureItem featureItem) {
@@ -122,7 +123,7 @@ public class AddViewActivity extends BaseAppCompatActivity {
             return null;
         }
         String drawerName = ProjectFileBean.getDrawerName(fileName).substring(1);
-        return ActivityNameValidator.isNameTaken(screenNames, drawerName)
+        return ActivityNameValidator.isNameTaken(existingBindings, drawerName)
                 ? Helper.getResString(R.string.create_view_drawer_name_taken, drawerName)
                 : null;
     }
@@ -246,7 +247,8 @@ public class AddViewActivity extends BaseAppCompatActivity {
         binding.toolbar.setNavigationOnClickListener(v -> finish());
 
         Intent intent = getIntent();
-        screenNames = intent.getStringArrayListExtra("screen_names");
+        existingBindings =
+                ActivityNameValidator.bindingNames(intent.getStringArrayListExtra("screen_names"));
         requestCode = intent.getIntExtra("request_code", REQUEST_CODE_ADD);
         projectFileBean = intent.getParcelableExtra("project_file");
         if (projectFileBean != null) {
@@ -402,7 +404,7 @@ public class AddViewActivity extends BaseAppCompatActivity {
                         getApplicationContext(),
                         binding.tiName,
                         BlockConstants.RESERVED_KEYWORDS,
-                        screenNames) {
+                        existingBindings) {
                     @Override
                     protected String layoutNameError(String name) {
                         String fileName = getFileName(name);

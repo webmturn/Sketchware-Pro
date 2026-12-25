@@ -2,32 +2,42 @@ package pro.sketchware.core.validation;
 
 import android.content.Context;
 import com.google.android.material.textfield.TextInputLayout;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import pro.sketchware.R;
+import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.util.Helper;
 
 public class ActivityNameValidator extends BaseValidator {
 
     private static final Pattern namePattern = Pattern.compile("^[a-z][a-z0-9_]*");
     private final String[] reservedNames;
-    private final List<String> existingNames;
+    private final Set<String> existingBindings;
 
     public ActivityNameValidator(
             Context context,
             TextInputLayout textInputLayout,
             String[] reservedNames,
-            List<String> existingNames) {
+            Set<String> existingBindings) {
         super(context, textInputLayout);
         this.reservedNames = reservedNames;
-        this.existingNames = existingNames;
+        this.existingBindings = existingBindings;
     }
 
-    public static boolean isNameTaken(List<String> names, String name) {
-        // The selector displays _drawer_main as drawer_main. Both generate DrawerMainBinding.
-        return names != null
-                && (names.contains(name)
-                        || (name.startsWith("drawer_") && names.contains("_" + name)));
+    public static Set<String> bindingNames(List<String> layouts) {
+        Set<String> names = new HashSet<>();
+        if (layouts != null) {
+            for (String layout : layouts) {
+                names.add(ViewBindingBuilder.generateFileNameForLayout(layout));
+            }
+        }
+        return names;
+    }
+
+    public static boolean isNameTaken(Set<String> existingBindings, String name) {
+        return existingBindings.contains(ViewBindingBuilder.generateFileNameForLayout(name));
     }
 
     @Override
@@ -64,7 +74,7 @@ public class ActivityNameValidator extends BaseValidator {
         if (fileName.length() > 100) {
             return Helper.getResString(R.string.invalid_value_max_lenth, 100);
         }
-        return isNameTaken(existingNames, fileName)
+        return isNameTaken(existingBindings, fileName)
                 ? Helper.getResString(R.string.common_message_name_unavailable)
                 : null;
     }

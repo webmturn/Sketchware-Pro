@@ -53,6 +53,10 @@ public class AddViewDrawerTest {
                     activity -> {
                         EditText name = activity.findViewById(R.id.ed_name);
                         TextInputLayout field = activity.findViewById(R.id.ti_name);
+                        name.setText("drawer__main");
+                        assertNotNull(field.getError());
+                        name.setText("drawer_main_item");
+                        assertNull(field.getError());
                         name.setText("drawer_main");
                         activity.findViewById(R.id.btn_save).performClick();
                         assertNotNull(field.getError());
@@ -65,6 +69,8 @@ public class AddViewDrawerTest {
                     activity -> {
                         EditText name = activity.findViewById(R.id.ed_input);
                         TextInputLayout field = activity.findViewById(R.id.ti_input);
+                        name.setText("drawer_main_");
+                        assertNotNull(field.getError());
                         name.setText("drawer_main");
                         activity.findViewById(R.id.common_dialog_ok_button).performClick();
                         assertNotNull(field.getError());
@@ -85,7 +91,7 @@ public class AddViewDrawerTest {
             assertDrawerConflict(create);
         }
         try (ActivityScenario<AddViewActivity> edit =
-                ActivityScenario.launch(editPage("profile", "drawer_profile"))) {
+                ActivityScenario.launch(editPage("profile", "drawer__profile_"))) {
             assertDrawerConflict(edit);
         }
     }

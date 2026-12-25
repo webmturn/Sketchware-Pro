@@ -66,7 +66,7 @@ public class AddCustomViewActivity extends BaseDialogActivity implements View.On
                         this,
                         findViewById(R.id.ti_input),
                         BlockConstants.RESERVED_KEYWORDS,
-                        alreadyInUseNames);
+                        ActivityNameValidator.bindingNames(alreadyInUseNames));
         super.dialogOkButton.setOnClickListener(this);
         super.dialogCancelButton.setOnClickListener(this);
     }
