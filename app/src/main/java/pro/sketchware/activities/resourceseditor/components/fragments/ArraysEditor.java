@@ -15,7 +15,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -274,41 +273,6 @@ public class ArraysEditor extends ResourceEditorFragment {
         adapter = new ArraysAdapter(arraysList, this, notesMap);
         adapter.filter(activity.getResourceSearchQuery());
         binding.recyclerView.setAdapter(adapter);
-    }
-
-    private <T> HashMap<Integer, String> rebuildNotesMap(
-            ArrayList<T> existingItems,
-            HashMap<Integer, String> existingNotes,
-            ArrayList<T> importedItems,
-            HashMap<Integer, String> importedNotes,
-            ArrayList<T> finalItems) {
-        IdentityHashMap<T, Integer> existingIndexes = new IdentityHashMap<>();
-        for (int i = 0; i < existingItems.size(); i++) {
-            existingIndexes.put(existingItems.get(i), i);
-        }
-
-        IdentityHashMap<T, Integer> importedIndexes = new IdentityHashMap<>();
-        for (int i = 0; i < importedItems.size(); i++) {
-            importedIndexes.put(importedItems.get(i), i);
-        }
-
-        HashMap<Integer, String> rebuiltNotes = new HashMap<>();
-        for (int i = 0; i < finalItems.size(); i++) {
-            T item = finalItems.get(i);
-
-            Integer importedIndex = importedIndexes.get(item);
-            if (importedIndex != null && importedNotes.containsKey(importedIndex)) {
-                rebuiltNotes.put(i, importedNotes.get(importedIndex));
-                continue;
-            }
-
-            Integer existingIndex = existingIndexes.get(item);
-            if (existingIndex != null && existingNotes.containsKey(existingIndex)) {
-                rebuiltNotes.put(i, existingNotes.get(existingIndex));
-            }
-        }
-
-        return rebuiltNotes;
     }
 
     public void showEditArrayDialog(ArrayModel array, int originalIndex) {

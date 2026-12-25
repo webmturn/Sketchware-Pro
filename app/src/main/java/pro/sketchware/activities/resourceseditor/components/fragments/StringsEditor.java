@@ -14,7 +14,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Objects;
 import pro.sketchware.R;
 import pro.sketchware.activities.resourceseditor.ResourceEditorDraftState;
@@ -191,8 +190,19 @@ public class StringsEditor extends ResourceEditorFragment {
                                     existingNotes,
                                     defaultStrings,
                                     defaultNotes,
-                                    listmap,
-                                    updateMode);
+                                    listmap);
+                    String tail = defaultNotes.get(defaultStrings.size());
+                    if (isSkippingMode || isMergeAndReplace) {
+                        String previous = existingNotes.get(existingStrings.size());
+                        if (previous != null) {
+                            tail =
+                                    tail == null || previous.equals(tail)
+                                            ? previous
+                                            : previous + "\n" + tail;
+                        }
+                    }
+                    if (tail != null) notesMap.put(listmap.size(), tail);
+
                     adapter = new StringsAdapter(activity, listmap, notesMap);
                     binding.recyclerView.setAdapter(adapter);
                     activity.checkForInvalidResources();
@@ -287,53 +297,6 @@ public class StringsEditor extends ResourceEditorFragment {
         markStringChanged(listmap.size() - 1, false);
         adapter = new StringsAdapter(activity, listmap, notesMap);
         binding.recyclerView.setAdapter(adapter);
-    }
-
-    private <T> HashMap<Integer, String> rebuildNotesMap(
-            ArrayList<T> existingItems,
-            HashMap<Integer, String> existingNotes,
-            ArrayList<T> importedItems,
-            HashMap<Integer, String> importedNotes,
-            ArrayList<T> finalItems,
-            int updateMode) {
-        IdentityHashMap<T, Integer> existingIndexes = new IdentityHashMap<>();
-        for (int i = 0; i < existingItems.size(); i++) {
-            existingIndexes.put(existingItems.get(i), i);
-        }
-
-        IdentityHashMap<T, Integer> importedIndexes = new IdentityHashMap<>();
-        for (int i = 0; i < importedItems.size(); i++) {
-            importedIndexes.put(importedItems.get(i), i);
-        }
-
-        HashMap<Integer, String> rebuiltNotes = new HashMap<>();
-        for (int i = 0; i < finalItems.size(); i++) {
-            T item = finalItems.get(i);
-
-            Integer importedIndex = importedIndexes.get(item);
-            if (importedIndex != null && importedNotes.containsKey(importedIndex)) {
-                rebuiltNotes.put(i, importedNotes.get(importedIndex));
-                continue;
-            }
-
-            Integer existingIndex = existingIndexes.get(item);
-            if (existingIndex != null && existingNotes.containsKey(existingIndex)) {
-                rebuiltNotes.put(i, existingNotes.get(existingIndex));
-            }
-        }
-
-        String trailing = importedNotes.get(importedItems.size());
-        if (updateMode == 1 || updateMode == 2) {
-            String existingTrailing = existingNotes.get(existingItems.size());
-            if (existingTrailing != null) {
-                trailing =
-                        trailing == null || existingTrailing.equals(trailing)
-                                ? existingTrailing
-                                : existingTrailing + "\n" + trailing;
-            }
-        }
-        if (trailing != null) rebuiltNotes.put(finalItems.size(), trailing);
-        return rebuiltNotes;
     }
 
     @Override
