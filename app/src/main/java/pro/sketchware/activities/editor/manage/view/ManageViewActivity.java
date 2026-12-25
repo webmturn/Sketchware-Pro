@@ -31,14 +31,10 @@ import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.editor.manage.view.fragments.CustomViewFilesFragment;
 import pro.sketchware.activities.editor.manage.view.fragments.ViewFilesFragment;
-import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.core.layout.ViewTypeNames;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
@@ -47,12 +43,10 @@ public class ManageViewActivity extends BaseAppCompatActivity
         implements OnClickListener, ViewPager.OnPageChangeListener {
     private static final int TAB_COUNT = 2;
     private static final int REQUEST_CODE_ADD_ACTIVITY = 264;
-    private static final int REQUEST_CODE_ADD_CUSTOM_VIEW = 266;
-    private boolean launchedForActivity = false;
 
     private ActivityResultLauncher<Intent> addViewLauncher;
 
-    private final int[] widgetTypeCounts = new int[ViewBean.VIEW_TYPE_COUNT];
+    private final PresetLayoutFactory presets = new PresetLayoutFactory();
     public FloatingActionButton fab;
     private MaterialCardView actionButtonsContainer;
     private boolean selecting = false;
@@ -62,60 +56,12 @@ public class ManageViewActivity extends BaseAppCompatActivity
     private ViewPager viewPager;
     private String sc_id;
 
-    public final String generateUniqueWidgetId(int widgetType, String xmlName) {
-        String prefix = ViewTypeNames.getIdPrefix(widgetType);
-        int[] counters = widgetTypeCounts;
-        int nextNumber = counters[widgetType] + 1;
-        counters[widgetType] = nextNumber;
-        String candidateId = prefix + nextNumber;
-        ArrayList<ViewBean> existingViews =
-                ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
-
-        while (true) {
-            boolean isDuplicate = false;
-            for (ViewBean view : existingViews) {
-                if (candidateId.equals(view.id)) {
-                    isDuplicate = true;
-                    break;
-                }
-            }
-
-            if (!isDuplicate) {
-                return candidateId;
-            }
-
-            counters = widgetTypeCounts;
-            nextNumber = counters[widgetType] + 1;
-            counters[widgetType] = nextNumber;
-            candidateId = prefix + nextNumber;
-        }
-    }
-
     @Override
     public void onPageScrollStateChanged(int state) {}
 
     @Override
     public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
         setSelectionMode(false);
-    }
-
-    public final void addPresetViews(ProjectFileBean projectFile, ArrayList<ViewBean> presetViews) {
-        ProjectDataManager.getProjectDataManager(sc_id);
-        for (ViewBean viewBean : ProjectDataStore.getSortedRootViews(presetViews)) {
-            viewBean.id = generateUniqueWidgetId(viewBean.type, projectFile.getXmlName());
-            ProjectDataManager.getProjectDataManager(sc_id)
-                    .addView(projectFile.getXmlName(), viewBean);
-            if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
-                    && projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .addEvent(
-                                projectFile.getJavaName(),
-                                EventBean.EVENT_TYPE_VIEW,
-                                viewBean.type,
-                                viewBean.id,
-                                "onClick");
-            }
-        }
     }
 
     public void setSelectionMode(boolean selectionMode) {
@@ -217,7 +163,6 @@ public class ManageViewActivity extends BaseAppCompatActivity
                 if (isActivitiesTab) {
                     intent.putExtra("request_code", REQUEST_CODE_ADD_ACTIVITY);
                 }
-                launchedForActivity = isActivitiesTab;
                 addViewLauncher.launch(intent);
             }
         }
@@ -256,43 +201,28 @@ public class ManageViewActivity extends BaseAppCompatActivity
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
-                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                                Intent data = result.getData();
-                                ProjectFileBean projectFileBean;
-                                if (launchedForActivity) {
-                                    projectFileBean = data.getParcelableExtra("project_file");
-                                    if (projectFileBean == null) return;
-                                    activitiesFragment.addProjectFile(projectFileBean);
-                                    if (projectFileBean.hasActivityOption(
-                                            ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-                                        addCustomView(projectFileBean.getDrawerName());
-                                    }
-                                    if (projectFileBean.hasActivityOption(
-                                                    ProjectFileBean.OPTION_ACTIVITY_DRAWER)
-                                            || projectFileBean.hasActivityOption(
-                                                    ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                                        ProjectDataManager.getLibraryManager(sc_id)
-                                                        .getCompat()
-                                                        .useYn =
-                                                "Y";
-                                    }
-                                    if (data.hasExtra("preset_views")) {
-                                        addPresetViews(
-                                                projectFileBean,
-                                                data.getParcelableArrayListExtra("preset_views"));
-                                    }
-                                } else {
-                                    projectFileBean = data.getParcelableExtra("project_file");
-                                    if (projectFileBean == null) return;
-                                    customViewsFragment.addProjectFile(projectFileBean);
-                                    customViewsFragment.updateEmptyState();
-                                    if (data.hasExtra("preset_views")) {
-                                        addPresetViews(
-                                                projectFileBean,
-                                                data.getParcelableArrayListExtra("preset_views"));
-                                    }
+                            Intent data = result.getData();
+                            if (result.getResultCode() != RESULT_OK || data == null) return;
+                            ProjectFileBean file = data.getParcelableExtra("project_file");
+                            if (file == null) return;
+                            if (file.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+                                activitiesFragment.addProjectFile(file);
+                                boolean hasDrawer =
+                                        file.hasActivityOption(
+                                                ProjectFileBean.OPTION_ACTIVITY_DRAWER);
+                                if (hasDrawer) addCustomView(file.getDrawerName());
+                                if (hasDrawer
+                                        || file.hasActivityOption(
+                                                ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+                                    ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn =
+                                            "Y";
                                 }
+                            } else {
+                                customViewsFragment.addProjectFile(file);
+                                customViewsFragment.updateEmptyState();
                             }
+                            presets.addViews(
+                                    sc_id, file, data.getParcelableArrayListExtra("preset_views"));
                         });
         if (!super.isStoragePermissionGranted()) {
             finish();

@@ -10,20 +10,20 @@ import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
 import pro.sketchware.activities.editor.manage.view.PresetLayoutFactory;
-import pro.sketchware.activities.editor.manage.view.ViewPresetRequestCodes;
-import pro.sketchware.beans.EventBean;
+import pro.sketchware.activities.editor.manage.view.PresetSettingActivity;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.SelectableBean;
-import pro.sketchware.beans.ViewBean;
-import pro.sketchware.core.layout.ViewTypeNames;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.util.UIHelper;
 
 public class CustomViewFilesFragment extends BaseFragment {
     public RecyclerView recyclerView;
@@ -38,42 +38,24 @@ public class CustomViewFilesFragment extends BaseFragment {
 
     public TextView emptyText;
 
-    public int[] viewCounters = new int[ViewBean.VIEW_TYPE_COUNT];
+    private final PresetLayoutFactory presets = new PresetLayoutFactory();
+    private final ActivityResultLauncher<Intent> presetLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(), this::applyPreset);
 
-    public final String generateUniqueViewId(int viewType, String xmlName) {
-        String prefix = ViewTypeNames.getIdPrefix(viewType);
-        int[] counters = viewCounters;
-        int nextNumber = counters[viewType] + 1;
-        counters[viewType] = nextNumber;
-        String candidateId = prefix + nextNumber;
-        ArrayList<ViewBean> existingViews =
-                ProjectDataManager.getProjectDataManager(projectId).getViews(xmlName);
-        while (true) {
-            boolean isDuplicate = false;
-            for (ViewBean view : existingViews) {
-                if (candidateId.equals(view.id)) {
-                    isDuplicate = true;
-                    break;
-                }
+    private void applyPreset(ActivityResult result) {
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null) return;
+        ProjectFileBean preset = data.getParcelableExtra("preset_data");
+        if (preset == null) return;
+        for (int i = 0; i < projectFiles.size(); i++) {
+            ProjectFileBean target = projectFiles.get(i);
+            if (target.fileType == preset.fileType && target.fileName.equals(preset.fileName)) {
+                presets.replaceViews(projectId, target, preset.presetName);
+                adapter.notifyItemChanged(i);
+                return;
             }
-            if (!isDuplicate) return candidateId;
-            counters = viewCounters;
-            nextNumber = counters[viewType] + 1;
-            counters[viewType] = nextNumber;
-            candidateId = prefix + nextNumber;
         }
-    }
-
-    public final ArrayList<ViewBean> getPresetViews(String fileName, int position) {
-        ArrayList<ViewBean> presetViews;
-        if (position == ViewPresetRequestCodes.LIST_ITEM) {
-            presetViews = PresetLayoutFactory.getListItemPresetViews(fileName);
-        } else if (position == ViewPresetRequestCodes.DRAWER) {
-            presetViews = PresetLayoutFactory.getDrawerPresetViews(fileName);
-        } else {
-            presetViews = new ArrayList<>();
-        }
-        return presetViews;
     }
 
     public void addProjectFile(ProjectFileBean fileBean) {
@@ -160,43 +142,6 @@ public class CustomViewFilesFragment extends BaseFragment {
         }
         recyclerView.getAdapter().notifyDataSetChanged();
         updateEmptyState();
-    }
-
-    public void onActivityResult(int start, int end, Intent resultIntent) {
-        if ((start == ViewPresetRequestCodes.LIST_ITEM || start == ViewPresetRequestCodes.DRAWER)
-                && end == Activity.RESULT_OK) {
-            ProjectFileBean projectFileBean = projectFiles.get(adapter.selectedPosition);
-            ArrayList<ViewBean> currentViews =
-                    ProjectDataManager.getProjectDataManager(projectId)
-                            .getViews(projectFileBean.getXmlName());
-            for (end = currentViews.size() - 1; end >= 0; end--) {
-                ViewBean viewBean = currentViews.get(end);
-                ProjectDataManager.getProjectDataManager(projectId)
-                        .removeView(projectFileBean, viewBean);
-            }
-            ArrayList<ViewBean> existingViews =
-                    getPresetViews(
-                            ((ProjectFileBean) resultIntent.getParcelableExtra("preset_data"))
-                                    .presetName,
-                            start);
-            ProjectDataManager.getProjectDataManager(projectId);
-            for (ViewBean viewBean : ProjectDataStore.getSortedRootViews(existingViews)) {
-                viewBean.id = generateUniqueViewId(viewBean.type, projectFileBean.getXmlName());
-                ProjectDataManager.getProjectDataManager(projectId)
-                        .addView(projectFileBean.getXmlName(), viewBean);
-                if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
-                        && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY)
-                    ProjectDataManager.getProjectDataManager(projectId)
-                            .addEvent(
-                                    projectFileBean.getJavaName(),
-                                    EventBean.EVENT_TYPE_VIEW,
-                                    viewBean.type,
-                                    viewBean.id,
-                                    "onClick");
-            }
-            FileListAdapter fileListAdapter = adapter;
-            fileListAdapter.notifyItemChanged(fileListAdapter.selectedPosition);
-        }
     }
 
     public View onCreateView(
@@ -304,7 +249,15 @@ public class CustomViewFilesFragment extends BaseFragment {
                 checkbox.setVisibility(View.GONE);
                 itemView.setOnClickListener(new ViewFileClickListener(this, this$0));
                 itemView.setOnLongClickListener(new ViewFileLongClickListener(this, this$0));
-                presetIcon.setOnClickListener(new ViewFileEditClickListener(this, this$0));
+                presetIcon.setOnClickListener(
+                        v -> {
+                            int position = getBindingAdapterPosition();
+                            if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled())
+                                return;
+                            presetLauncher.launch(
+                                    PresetSettingActivity.editIntent(
+                                            requireContext(), projectFiles.get(position)));
+                        });
             }
         }
     }

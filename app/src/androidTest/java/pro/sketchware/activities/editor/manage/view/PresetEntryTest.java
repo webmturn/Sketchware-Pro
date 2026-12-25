@@ -137,6 +137,33 @@ public class PresetEntryTest {
         assertImport(ViewPresetRequestCodes.DRAWER);
     }
 
+    @Test(timeout = 30000)
+    public void recreatedManagerAppliesPresetToTheOriginalLayout() throws Exception {
+        for (int code :
+                new int[] {ViewPresetRequestCodes.ACTIVITY, ViewPresetRequestCodes.DRAWER}) {
+            try (Fixture fixture = new Fixture();
+                    Entry entry = new Entry(fixture, code)) {
+                Map<String, List<String>> before = fixture.views();
+                // Keep the preset picker in front. ActivityScenario.recreate() resumes its host.
+                AtomicReference<ManageViewActivity> previous = new AtomicReference<>();
+                entry.scenario.onActivity(
+                        manager -> {
+                            previous.set(manager);
+                            manager.recreate();
+                        });
+                waitUntil(() -> previous.get().isDestroyed());
+                if (code == ViewPresetRequestCodes.ACTIVITY) {
+                    onMain(() -> entry.activity.findViewById(R.id.btn_left).performClick());
+                }
+                entry.importPreset();
+                String selected = code == ViewPresetRequestCodes.ACTIVITY ? LAYOUTS[0] : LAYOUTS[2];
+                Map<String, List<String>> after = fixture.views();
+                assertEquals(selected, 7, after.get(selected).size());
+                assertOtherLayoutsUnchanged(before, after, selected);
+            }
+        }
+    }
+
     private void assertImport(int code) throws Exception {
         try (Fixture fixture = new Fixture();
                 Entry entry = new Entry(fixture, code)) {

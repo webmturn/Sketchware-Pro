@@ -1,5 +1,6 @@
 package pro.sketchware.activities.editor.manage.view;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -22,6 +23,20 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
     private int index = 0;
     private ArrayList<ProjectFileBean> presets;
 
+    public static Intent editIntent(Context context, ProjectFileBean target) {
+        int code =
+                switch (target.fileType) {
+                    case ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW ->
+                            ViewPresetRequestCodes.LIST_ITEM;
+                    case ProjectFileBean.PROJECT_FILE_TYPE_DRAWER -> ViewPresetRequestCodes.DRAWER;
+                    default -> ViewPresetRequestCodes.ACTIVITY;
+                };
+        return new Intent(context, PresetSettingActivity.class)
+                .putExtra("request_code", code)
+                .putExtra("edit_mode", true)
+                .putExtra("file_name", target.fileName);
+    }
+
     private void applyPresetData(String presetName) {
         int resDrawable =
                 switch (requestCode) {
@@ -40,7 +55,9 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
 
     private void close() {
         Intent intent = new Intent();
-        intent.putExtra("preset_data", presets.get(index));
+        ProjectFileBean preset = presets.get(index);
+        preset.fileName = getIntent().getStringExtra("file_name");
+        intent.putExtra("preset_data", preset);
         setResult(RESULT_OK, intent);
         finish();
     }
