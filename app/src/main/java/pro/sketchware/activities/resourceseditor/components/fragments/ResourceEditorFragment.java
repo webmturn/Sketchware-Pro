@@ -1,9 +1,7 @@
 package pro.sketchware.activities.resourceseditor.components.fragments;
 
 import androidx.fragment.app.Fragment;
-
 import java.io.IOException;
-
 import pro.sketchware.activities.resourceseditor.ResourceEditorDraftState;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSaveResult;
 import pro.sketchware.activities.resourceseditor.ResourceXmlWriter;
@@ -11,7 +9,8 @@ import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.util.LogUtil;
 
 /** Tracks edits separately from whether the latest draft has already been protected. */
-public abstract class ResourceEditorFragment extends Fragment implements ResourceEditorDraftState.Owner {
+public abstract class ResourceEditorFragment extends Fragment
+        implements ResourceEditorDraftState.Owner {
     public boolean hasUnsavedChanges;
     private long revision;
 
@@ -26,7 +25,7 @@ public abstract class ResourceEditorFragment extends Fragment implements Resourc
         advanceDraftRevision();
     }
 
-    protected void invalidateDraftSnapshot(Object changedModel) { }
+    protected void invalidateDraftSnapshot(Object changedModel) {}
 
     private void advanceDraftRevision() {
         hasUnsavedChanges = true;
@@ -35,7 +34,7 @@ public abstract class ResourceEditorFragment extends Fragment implements Resourc
         notifyDraftChanged();
     }
 
-    protected void onDraftChanged(long revision) { }
+    protected void onDraftChanged(long revision) {}
 
     protected final void markDraftClean() {
         if (!hasUnsavedChanges) return;
@@ -45,13 +44,23 @@ public abstract class ResourceEditorFragment extends Fragment implements Resourc
     }
 
     private void notifyDraftChanged() {
-        if (getActivity() instanceof ResourcesEditorActivity activity) activity.onResourceDraftChanged();
+        if (getActivity() instanceof ResourcesEditorActivity activity)
+            activity.onResourceDraftChanged();
     }
 
-    @Override public final long draftRevision() { return revision; }
-    @Override public final boolean hasDraftChanges() { return hasUnsavedChanges; }
+    @Override
+    public final long draftRevision() {
+        return revision;
+    }
 
-    public final void restoreDraftRevision(long revision) { this.revision = revision; }
+    @Override
+    public final boolean hasDraftChanges() {
+        return hasUnsavedChanges;
+    }
+
+    public final void restoreDraftRevision(long revision) {
+        this.revision = revision;
+    }
 
     /** Exact XML bytes for this page; the XML-only path hashes these before writing. */
     public abstract String renderXml();
@@ -65,8 +74,10 @@ public abstract class ResourceEditorFragment extends Fragment implements Resourc
 
     protected final ResourceEditorSaveResult.XmlWrite writeResourceXml(String path, String xml) {
         try {
-            ResourcesEditorActivity activity = getActivity() instanceof ResourcesEditorActivity editor ? editor : null;
-            String legacyToken = activity == null ? null : activity.prepareResourceXmlWrite(this, xml);
+            ResourcesEditorActivity activity =
+                    getActivity() instanceof ResourcesEditorActivity editor ? editor : null;
+            String legacyToken =
+                    activity == null ? null : activity.prepareResourceXmlWrite(this, xml);
             ResourceXmlWriter.write(path, xml);
             if (activity != null) activity.confirmResourceXmlWrite(this, legacyToken);
             markDraftClean();

@@ -1,55 +1,50 @@
 package pro.sketchware.activities.editor.manage.view;
 
-import pro.sketchware.core.layout.ViewTypeNames;
-
-
-import pro.sketchware.util.Helper;
 import static pro.sketchware.util.SketchwareUtil.dpToPx;
 
 import android.content.Intent;
-import android.util.Log;
-import androidx.activity.OnBackPressedCallback;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup;
 import android.widget.Button;
-
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.viewpager.widget.ViewPager;
-
-import pro.sketchware.beans.EventBean;
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
-
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-
-import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.activities.editor.manage.view.fragments.ViewFilesFragment;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.activities.editor.manage.view.fragments.CustomViewFilesFragment;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.view.fragments.CustomViewFilesFragment;
+import pro.sketchware.activities.editor.manage.view.fragments.ViewFilesFragment;
+import pro.sketchware.beans.EventBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.layout.ViewTypeNames;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.UIHelper;
 
-public class ManageViewActivity extends BaseAppCompatActivity implements OnClickListener, ViewPager.OnPageChangeListener {
+public class ManageViewActivity extends BaseAppCompatActivity
+        implements OnClickListener, ViewPager.OnPageChangeListener {
     private static final int TAB_COUNT = 2;
     private static final int REQUEST_CODE_ADD_ACTIVITY = 264;
     private static final int REQUEST_CODE_ADD_CUSTOM_VIEW = 266;
@@ -73,7 +68,8 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         int nextNumber = counters[widgetType] + 1;
         counters[widgetType] = nextNumber;
         String candidateId = prefix + nextNumber;
-        ArrayList<ViewBean> existingViews = ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
+        ArrayList<ViewBean> existingViews =
+                ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
 
         while (true) {
             boolean isDuplicate = false;
@@ -96,8 +92,7 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     }
 
     @Override
-    public void onPageScrollStateChanged(int state) {
-    }
+    public void onPageScrollStateChanged(int state) {}
 
     @Override
     public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
@@ -108,9 +103,17 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         ProjectDataManager.getProjectDataManager(sc_id);
         for (ViewBean viewBean : ProjectDataStore.getSortedRootViews(presetViews)) {
             viewBean.id = generateUniqueWidgetId(viewBean.type, projectFile.getXmlName());
-            ProjectDataManager.getProjectDataManager(sc_id).addView(projectFile.getXmlName(), viewBean);
-            if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON && projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                ProjectDataManager.getProjectDataManager(sc_id).addEvent(projectFile.getJavaName(), EventBean.EVENT_TYPE_VIEW, viewBean.type, viewBean.id, "onClick");
+            ProjectDataManager.getProjectDataManager(sc_id)
+                    .addView(projectFile.getXmlName(), viewBean);
+            if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
+                    && projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .addEvent(
+                                projectFile.getJavaName(),
+                                EventBean.EVENT_TYPE_VIEW,
+                                viewBean.type,
+                                viewBean.id,
+                                "onClick");
             }
         }
     }
@@ -121,10 +124,11 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
 
         if (selecting) {
             actionButtonsContainer.setVisibility(View.VISIBLE);
-            actionButtonsContainer.post(() -> {
-                float offset = dpToPx(actionButtonsContainer.getHeight());
-                fab.animate().translationY(offset).setDuration(200L).start();
-            });
+            actionButtonsContainer.post(
+                    () -> {
+                        float offset = dpToPx(actionButtonsContainer.getHeight());
+                        fab.animate().translationY(offset).setDuration(200L).start();
+                    });
         } else {
             actionButtonsContainer.setVisibility(View.GONE);
             fab.animate().translationY(0.0F).setDuration(200L).start();
@@ -167,13 +171,15 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     }
 
     public final void saveAndSyncFiles() {
-        ProjectDataManager.getFileManager(sc_id).setActivities(activitiesFragment.getActivitiesFiles());
-        ProjectDataManager.getFileManager(sc_id).setCustomViews(customViewsFragment.getProjectFiles());
+        ProjectDataManager.getFileManager(sc_id)
+                .setActivities(activitiesFragment.getActivitiesFiles());
+        ProjectDataManager.getFileManager(sc_id)
+                .setCustomViews(customViewsFragment.getProjectFiles());
         ProjectDataManager.getFileManager(sc_id).saveToBackup();
         ProjectDataManager.getFileManager(sc_id).refreshNameLists();
-        ProjectDataManager.getProjectDataManager(sc_id).syncWithFileManager(ProjectDataManager.getFileManager(sc_id));
+        ProjectDataManager.getProjectDataManager(sc_id)
+                .syncWithFileManager(ProjectDataManager.getFileManager(sc_id));
     }
-
 
     @Override
     public void onClick(View v) {
@@ -190,14 +196,23 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
                     setSelectionMode(false);
                     activitiesFragment.updateGuideVisibility();
                     customViewsFragment.updateEmptyState();
-                    SketchToast.toast(getApplicationContext(), Helper.getResString(R.string.common_message_complete_delete), SketchToast.TOAST_WARNING).show();
+                    SketchToast.toast(
+                                    getApplicationContext(),
+                                    Helper.getResString(R.string.common_message_complete_delete),
+                                    SketchToast.TOAST_WARNING)
+                            .show();
                     fab.show();
                 }
             } else if (viewId == R.id.fab) {
                 setSelectionMode(false);
 
                 boolean isActivitiesTab = viewPager.getCurrentItem() == 0;
-                Intent intent = new Intent(this, isActivitiesTab ? AddViewActivity.class : AddCustomViewActivity.class);
+                Intent intent =
+                        new Intent(
+                                this,
+                                isActivitiesTab
+                                        ? AddViewActivity.class
+                                        : AddCustomViewActivity.class);
                 intent.putStringArrayListExtra("screen_names", getProjectLayoutFiles());
                 if (isActivitiesTab) {
                     intent.putExtra("request_code", REQUEST_CODE_ADD_ACTIVITY);
@@ -211,51 +226,74 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (selecting) {
-                    setSelectionMode(false);
-                } else {
-                    showLoadingDialog();
-                    try {
-                        new Handler(Looper.getMainLooper()).postDelayed(() -> new SaveViewAsyncTask(ManageViewActivity.this).execute(), 500L);
-                    } catch (Exception e) {
-                        Log.e("ManageViewActivity", e.getMessage(), e);
-                        dismissLoadingDialog();
-                    }
-                }
-            }
-        });
-        addViewLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                        Intent data = result.getData();
-                        ProjectFileBean projectFileBean;
-                        if (launchedForActivity) {
-                            projectFileBean = data.getParcelableExtra("project_file");
-                            if (projectFileBean == null) return;
-                            activitiesFragment.addProjectFile(projectFileBean);
-                            if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-                                addCustomView(projectFileBean.getDrawerName());
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+                            @Override
+                            public void handleOnBackPressed() {
+                                if (selecting) {
+                                    setSelectionMode(false);
+                                } else {
+                                    showLoadingDialog();
+                                    try {
+                                        new Handler(Looper.getMainLooper())
+                                                .postDelayed(
+                                                        () ->
+                                                                new SaveViewAsyncTask(
+                                                                                ManageViewActivity
+                                                                                        .this)
+                                                                        .execute(),
+                                                        500L);
+                                    } catch (Exception e) {
+                                        Log.e("ManageViewActivity", e.getMessage(), e);
+                                        dismissLoadingDialog();
+                                    }
+                                }
                             }
-                            if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER) || projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                                ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
+                        });
+        addViewLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                                Intent data = result.getData();
+                                ProjectFileBean projectFileBean;
+                                if (launchedForActivity) {
+                                    projectFileBean = data.getParcelableExtra("project_file");
+                                    if (projectFileBean == null) return;
+                                    activitiesFragment.addProjectFile(projectFileBean);
+                                    if (projectFileBean.hasActivityOption(
+                                            ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                                        addCustomView(projectFileBean.getDrawerName());
+                                    }
+                                    if (projectFileBean.hasActivityOption(
+                                                    ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                                            || projectFileBean.hasActivityOption(
+                                                    ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+                                        ProjectDataManager.getLibraryManager(sc_id)
+                                                        .getCompat()
+                                                        .useYn =
+                                                "Y";
+                                    }
+                                    if (data.hasExtra("preset_views")) {
+                                        addPresetViews(
+                                                projectFileBean,
+                                                data.getParcelableArrayListExtra("preset_views"));
+                                    }
+                                } else {
+                                    projectFileBean = data.getParcelableExtra("project_file");
+                                    if (projectFileBean == null) return;
+                                    customViewsFragment.addProjectFile(projectFileBean);
+                                    customViewsFragment.updateEmptyState();
+                                    if (data.hasExtra("preset_views")) {
+                                        addPresetViews(
+                                                projectFileBean,
+                                                data.getParcelableArrayListExtra("preset_views"));
+                                    }
+                                }
                             }
-                            if (data.hasExtra("preset_views")) {
-                                addPresetViews(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
-                            }
-                        } else {
-                            projectFileBean = data.getParcelableExtra("project_file");
-                            if (projectFileBean == null) return;
-                            customViewsFragment.addProjectFile(projectFileBean);
-                            customViewsFragment.updateEmptyState();
-                            if (data.hasExtra("preset_views")) {
-                                addPresetViews(projectFileBean, data.getParcelableArrayListExtra("preset_views"));
-                            }
-                        }
-                    }
-                });
+                        });
         if (!super.isStoragePermissionGranted()) {
             finish();
         }
@@ -330,8 +368,12 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         public void execute() {
             var activity = this.activity.get();
             if (activity == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(activity), "ManageViewActivity$SaveViewAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
+            BackgroundTasks.runSerial(
+                    TaskHost.of(activity),
+                    "ManageViewActivity$SaveViewAsyncTask",
+                    this::doWork,
+                    this::onSuccess,
+                    this::onError);
         }
 
         private void onSuccess() {
@@ -353,7 +395,12 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
             var activity = this.activity.get();
             if (activity == null) return;
             try {
-                TaskHost.of(activity).postToUi(() -> activity.setProgressMessage(Helper.getResString(R.string.common_message_progress)));
+                TaskHost.of(activity)
+                        .postToUi(
+                                () ->
+                                        activity.setProgressMessage(
+                                                Helper.getResString(
+                                                        R.string.common_message_progress)));
                 activity.saveAndSyncFiles();
             } catch (RuntimeException e) {
                 Log.e("ManageViewActivity", e.getMessage(), e);
@@ -375,7 +422,11 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
 
         public ViewPagerAdapter(FragmentManager fragmentManager) {
             super(fragmentManager);
-            tabTitles = new String[]{Helper.getResString(R.string.common_word_view), Helper.getResString(R.string.common_word_custom_view)};
+            tabTitles =
+                    new String[] {
+                        Helper.getResString(R.string.common_word_view),
+                        Helper.getResString(R.string.common_word_custom_view)
+                    };
         }
 
         @Override

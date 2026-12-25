@@ -6,41 +6,51 @@ import static pro.sketchware.util.FileUtil.readFile;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-
 import pro.sketchware.util.LogUtil;
 
 public class LocalLibrary {
     private final String name;
     private final String size;
     private boolean isSelected;
+
     /** True if this library was explicitly downloaded (has a dependency-tree.json). */
     private final boolean isRootLibrary;
+
     /** Folder names of locally-downloaded (non-built-in) transitive deps. */
     private final List<String> subDependencyNames;
+
     /** All transitive dep descriptions (including built-in), for UI display. */
     private final List<DepInfo> allDependencies;
+
     private final String coordinate;
 
     /** Lightweight descriptor for a transitive dependency entry. */
     public static class DepInfo {
-        public final String folderName;   // e.g. "okhttp-android-v5.1.0"
+        public final String folderName; // e.g. "okhttp-android-v5.1.0"
         public final String groupId;
         public final String artifactId;
         public final String version;
         public final boolean builtIn;
-        public final int depth;           // tree depth (1 = direct dep of root)
-        public final String parentCoord;  // Maven coordinate of parent, e.g. "com.squareup.okhttp3:okhttp:5.1.0"
+        public final int depth; // tree depth (1 = direct dep of root)
+        public final String
+                parentCoord; // Maven coordinate of parent, e.g. "com.squareup.okhttp3:okhttp:5.1.0"
         public final List<String> parentCoords;
         public final boolean hierarchyKnown;
 
-        DepInfo(String folderName, String groupId, String artifactId, String version,
-                boolean builtIn, int depth, List<String> parentCoords, boolean hierarchyKnown) {
+        DepInfo(
+                String folderName,
+                String groupId,
+                String artifactId,
+                String version,
+                boolean builtIn,
+                int depth,
+                List<String> parentCoords,
+                boolean hierarchyKnown) {
             this.folderName = folderName;
             this.groupId = groupId;
             this.artifactId = artifactId;
@@ -53,8 +63,13 @@ public class LocalLibrary {
         }
     }
 
-    private LocalLibrary(String name, String size, boolean isRootLibrary,
-                         List<String> subDependencyNames, List<DepInfo> allDependencies, String coordinate) {
+    private LocalLibrary(
+            String name,
+            String size,
+            boolean isRootLibrary,
+            List<String> subDependencyNames,
+            List<DepInfo> allDependencies,
+            String coordinate) {
         this.name = name;
         this.size = size;
         this.isRootLibrary = isRootLibrary;
@@ -71,14 +86,18 @@ public class LocalLibrary {
         if (isRoot) {
             try {
                 String json = readFile(depTreeFile.getAbsolutePath());
-                List<Map<String, Object>> entries = new Gson().fromJson(
-                        json, new TypeToken<List<Map<String, Object>>>() {}.getType());
+                List<Map<String, Object>> entries =
+                        new Gson()
+                                .fromJson(
+                                        json,
+                                        new TypeToken<List<Map<String, Object>>>() {}.getType());
                 if (entries != null) {
                     for (Map<String, Object> entry : entries) {
                         Object artifactIdValue = entry.get("artifactId");
                         Object versionValue = entry.get("version");
                         Object groupIdValue = entry.get("groupId");
-                        String artifactId = artifactIdValue != null ? artifactIdValue.toString() : null;
+                        String artifactId =
+                                artifactIdValue != null ? artifactIdValue.toString() : null;
                         String version = versionValue != null ? versionValue.toString() : null;
                         String groupId = groupIdValue != null ? groupIdValue.toString() : null;
                         boolean builtIn = Boolean.TRUE.equals(entry.get("builtIn"));
@@ -90,17 +109,30 @@ public class LocalLibrary {
                             List<String> parents = new ArrayList<>();
                             if (entry.get("parents") instanceof List<?> parentValues) {
                                 for (Object value : parentValues) {
-                                    if (value instanceof String parent && !parent.isEmpty() && !parents.contains(parent)) {
+                                    if (value instanceof String parent
+                                            && !parent.isEmpty()
+                                            && !parents.contains(parent)) {
                                         parents.add(parent);
                                     }
                                 }
                             }
-                            if (parents.isEmpty() && entry.get("parent") instanceof String parent && !parent.isEmpty()) {
+                            if (parents.isEmpty()
+                                    && entry.get("parent") instanceof String parent
+                                    && !parent.isEmpty()) {
                                 parents.add(parent);
                             }
-                            allDeps.add(new DepInfo(folderName, groupId != null ? groupId : "",
-                                    artifactId, version, builtIn, depth, parents,
-                                    !parents.isEmpty() && !Boolean.FALSE.equals(entry.get("hierarchyKnown"))));
+                            allDeps.add(
+                                    new DepInfo(
+                                            folderName,
+                                            groupId != null ? groupId : "",
+                                            artifactId,
+                                            version,
+                                            builtIn,
+                                            depth,
+                                            parents,
+                                            !parents.isEmpty()
+                                                    && !Boolean.FALSE.equals(
+                                                            entry.get("hierarchyKnown"))));
                             if (!builtIn) {
                                 subDeps.add(folderName);
                             }
@@ -108,7 +140,12 @@ public class LocalLibrary {
                     }
                 }
             } catch (Exception e) {
-                LogUtil.w("LocalLibrary", "Failed to parse dependency tree for " + file.getName() + ": " + e.getMessage());
+                LogUtil.w(
+                        "LocalLibrary",
+                        "Failed to parse dependency tree for "
+                                + file.getName()
+                                + ": "
+                                + e.getMessage());
             }
         }
         String coordinate = "";
@@ -129,14 +166,22 @@ public class LocalLibrary {
                 if (!coordinate.isEmpty()) break;
             }
         }
-        return new LocalLibrary(file.getName(), formatFileSize(getFileSize(file)), isRoot, subDeps, allDeps, coordinate);
+        return new LocalLibrary(
+                file.getName(),
+                formatFileSize(getFileSize(file)),
+                isRoot,
+                subDeps,
+                allDeps,
+                coordinate);
     }
 
     public String getName() {
         return name;
     }
 
-    public String getCoordinate() { return coordinate; }
+    public String getCoordinate() {
+        return coordinate;
+    }
 
     public String getSize() {
         return size;

@@ -1,11 +1,8 @@
 package pro.sketchware.core.build.compiler;
 
-import pro.sketchware.R;
-import pro.sketchware.util.Helper;
 import com.android.bundle.Config;
 import com.android.tools.build.bundletool.commands.BuildBundleCommand;
 import com.google.common.collect.ImmutableList;
-
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -21,13 +18,14 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
-
+import pro.sketchware.R;
 import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.exception.SimpleException;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.library.ManageLocalLibrary;
 import pro.sketchware.core.library.BuiltInLibraries;
+import pro.sketchware.core.library.ManageLocalLibrary;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
 
 public class AppBundleCompiler {
@@ -50,8 +48,12 @@ public class AppBundleCompiler {
 
     public AppBundleCompiler(ProjectBuilder builder) {
         this.builder = builder;
-        mainModuleArchive = new File(builder.projectFilePaths.binDirectoryPath, MODULE_ARCHIVE_FILE_NAME);
-        appBundle = new File(builder.projectFilePaths.binDirectoryPath, getBundleFilename(builder.projectFilePaths.projectName));
+        mainModuleArchive =
+                new File(builder.projectFilePaths.binDirectoryPath, MODULE_ARCHIVE_FILE_NAME);
+        appBundle =
+                new File(
+                        builder.projectFilePaths.binDirectoryPath,
+                        getBundleFilename(builder.projectFilePaths.projectName));
     }
 
     public static String getBundleFilename(String sc_id) {
@@ -71,19 +73,28 @@ public class AppBundleCompiler {
         Path appBundlePath = appBundle.toPath();
         LogUtil.d(TAG, "Converting main module " + mainModule + " to " + appBundlePath);
 
-        var bundleBuilder = BuildBundleCommand.builder()
-                .setModulesPaths(ImmutableList.of(mainModule))
-                .setOverwriteOutput(true)
-                .setOutputPath(appBundlePath)
-                .setBundleConfig(Config.BundleConfig.newBuilder()
-                        .setCompression(Config.Compression.newBuilder()
-                                .addAllUncompressedGlob(uncompressedModuleMainPaths).build()
-                        ).build()
-                );
+        var bundleBuilder =
+                BuildBundleCommand.builder()
+                        .setModulesPaths(ImmutableList.of(mainModule))
+                        .setOverwriteOutput(true)
+                        .setOutputPath(appBundlePath)
+                        .setBundleConfig(
+                                Config.BundleConfig.newBuilder()
+                                        .setCompression(
+                                                Config.Compression.newBuilder()
+                                                        .addAllUncompressedGlob(
+                                                                uncompressedModuleMainPaths)
+                                                        .build())
+                                        .build());
         Path mapping = Paths.get(builder.projectFilePaths.proguardMappingPath);
         if (builder.proguard.isShrinkingEnabled() && Files.isRegularFile(mapping)) {
-            LogUtil.d(TAG, "Adding metadata file " + mapping + " as com.android.tools.build.obfuscation/proguard.map");
-            bundleBuilder.addMetadataFile("com.android.tools.build.obfuscation", "proguard.map", mapping);
+            LogUtil.d(
+                    TAG,
+                    "Adding metadata file "
+                            + mapping
+                            + " as com.android.tools.build.obfuscation/proguard.map");
+            bundleBuilder.addMetadataFile(
+                    "com.android.tools.build.obfuscation", "proguard.map", mapping);
         }
 
         try {
@@ -91,9 +102,14 @@ public class AppBundleCompiler {
             LogUtil.d(TAG, "Now running " + command);
             command.execute();
         } catch (Exception e) {
-            throw new SimpleException(Helper.getResString(R.string.build_bundle_failed_prefix) + e.getMessage());
+            throw new SimpleException(
+                    Helper.getResString(R.string.build_bundle_failed_prefix) + e.getMessage());
         }
-        LogUtil.d(TAG, "Building app bundle took " + (System.currentTimeMillis() - savedTimeMillis) + " ms");
+        LogUtil.d(
+                TAG,
+                "Building app bundle took "
+                        + (System.currentTimeMillis() - savedTimeMillis)
+                        + " ms");
     }
 
     /**
@@ -104,14 +120,18 @@ public class AppBundleCompiler {
     public void createModuleMainArchive() throws IOException {
         var moduleMain = new BufferedOutputStream(new FileOutputStream(mainModuleArchive));
         try (var moduleMainZip = new ZipOutputStream(moduleMain)) {
-            try (var apkRes = new ZipInputStream(new FileInputStream(builder.projectFilePaths.resourcesApkPath))) {
+            try (var apkRes =
+                    new ZipInputStream(
+                            new FileInputStream(builder.projectFilePaths.resourcesApkPath))) {
                 /* First, compress DEX files into module-main.zip */
-                var binDirectoryContent = new File(builder.projectFilePaths.binDirectoryPath).listFiles();
+                var binDirectoryContent =
+                        new File(builder.projectFilePaths.binDirectoryPath).listFiles();
                 if (binDirectoryContent != null) {
                     for (var file : binDirectoryContent) {
                         if (file.isFile() && file.getName().endsWith(".dex")) {
                             /* Create a ZIP-entry of the DEX file */
-                            var dexZipEntry = new ZipEntry(MODULE_DEX + File.separator + file.getName());
+                            var dexZipEntry =
+                                    new ZipEntry(MODULE_DEX + File.separator + file.getName());
                             moduleMainZip.putNextEntry(dexZipEntry);
 
                             /* Read the DEX file and compress into module-main.zip */
@@ -138,7 +158,9 @@ public class AppBundleCompiler {
                         var entryName = entry.getName().substring(4);
                         toCompress = new ZipEntry(MODULE_RES + File.separator + entryName);
                     } else if (entry.getName().equals("AndroidManifest.xml")) {
-                        toCompress = new ZipEntry(MODULE_MANIFEST + File.separator + "AndroidManifest.xml");
+                        toCompress =
+                                new ZipEntry(
+                                        MODULE_MANIFEST + File.separator + "AndroidManifest.xml");
                     } else if (entry.getName().equals("resources.pb")) {
                         toCompress = new ZipEntry("resources.pb");
                     } else {
@@ -174,7 +196,10 @@ public class AppBundleCompiler {
                 moduleMain.flush();
             }
 
-            var nativeLibrariesDirectory = new File(SketchwarePaths.getProjectNativeLibsPath(builder.projectFilePaths.sc_id));
+            var nativeLibrariesDirectory =
+                    new File(
+                            SketchwarePaths.getProjectNativeLibsPath(
+                                    builder.projectFilePaths.sc_id));
             var architectures = nativeLibrariesDirectory.listFiles();
 
             if (architectures != null) {
@@ -183,8 +208,13 @@ public class AppBundleCompiler {
                     if (nativeLibraries != null) {
                         for (var nativeLibrary : nativeLibraries) {
                             /* Create a ZIP-entry of the native library */
-                            var dexZipEntry = new ZipEntry(MODULE_LIB + File.separator +
-                                    architecture.getName() + File.separator + nativeLibrary.getName());
+                            var dexZipEntry =
+                                    new ZipEntry(
+                                            MODULE_LIB
+                                                    + File.separator
+                                                    + architecture.getName()
+                                                    + File.separator
+                                                    + nativeLibrary.getName());
                             moduleMainZip.putNextEntry(dexZipEntry);
 
                             /* Read the native binary and compress into module-main.zip */
@@ -211,13 +241,16 @@ public class AppBundleCompiler {
 
             for (var jar : jars) {
                 try (var jarStream = new FileInputStream(jar);
-                     var jarArchiveStream = new ZipInputStream(jarStream)) {
+                        var jarArchiveStream = new ZipInputStream(jarStream)) {
                     var jarArchiveEntry = jarArchiveStream.getNextEntry();
 
                     while (jarArchiveEntry != null) {
                         var pathInJar = jarArchiveEntry.getName();
-                        if (!jarArchiveEntry.isDirectory() && !pathInJar.equals("META-INF/MANIFEST.MF") && !pathInJar.endsWith(".class")) {
-                            var nonClassFileToAddToModule = new ZipEntry(MODULE_ROOT + File.separator + pathInJar);
+                        if (!jarArchiveEntry.isDirectory()
+                                && !pathInJar.equals("META-INF/MANIFEST.MF")
+                                && !pathInJar.endsWith(".class")) {
+                            var nonClassFileToAddToModule =
+                                    new ZipEntry(MODULE_ROOT + File.separator + pathInJar);
 
                             // Check for duplicate entries here
                             if (!addedEntries.contains(nonClassFileToAddToModule.getName())) {

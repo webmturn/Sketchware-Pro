@@ -1,25 +1,24 @@
 package pro.sketchware.activities.editor.makeblock;
 
 import android.util.Pair;
-
-import pro.sketchware.activities.editor.LogicEditorActivity;
 import com.google.android.material.chip.ChipGroup;
-
 import java.util.Iterator;
-
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.LogicEditorActivity;
 
 /**
  * Utility class for managing MoreBlocks with return values.
- * <p>
- * MoreBlock specs can include a return type annotation in square brackets
- * (e.g. {@code "getData[String] %s.key"}). This class provides methods to:
+ *
+ * <p>MoreBlock specs can include a return type annotation in square brackets (e.g. {@code
+ * "getData[String] %s.key"}). This class provides methods to:
+ *
  * <ul>
- *   <li>Extract the return type from a spec ({@link #getMbType(String)}, {@link #getMbTypeCode(String)})</li>
- *   <li>Extract the function name ({@link #getMbName(String)})</li>
- *   <li>Determine the block shape character ({@link #getMoreblockChar(String)})</li>
- *   <li>Inject/remove type annotations ({@link #injectMbType(String, String, String)})</li>
- *   <li>List MoreBlocks in the palette ({@link #listMoreblocks(Iterator, LogicEditorActivity)})</li>
+ *   <li>Extract the return type from a spec ({@link #getMbType(String)}, {@link
+ *       #getMbTypeCode(String)})
+ *   <li>Extract the function name ({@link #getMbName(String)})
+ *   <li>Determine the block shape character ({@link #getMoreblockChar(String)})
+ *   <li>Inject/remove type annotations ({@link #injectMbType(String, String, String)})
+ *   <li>List MoreBlocks in the palette ({@link #listMoreblocks(Iterator, LogicEditorActivity)})
  * </ul>
  *
  * @see pro.sketchware.activities.editor.makeblock.MoreblockValidator
@@ -27,8 +26,8 @@ import pro.sketchware.R;
 public class ReturnMoreblockManager {
 
     /**
-     * Returns a display title for the logic editor, replacing the type annotation
-     * with a human-readable "(returns TYPE)" suffix.
+     * Returns a display title for the logic editor, replacing the type annotation with a
+     * human-readable "(returns TYPE)" suffix.
      *
      * @param spec the MoreBlock spec string
      * @return the formatted title string
@@ -52,8 +51,8 @@ public class ReturnMoreblockManager {
     }
 
     /**
-     * Extracts the function name from a MoreBlock spec, stripping the
-     * return type annotation {@code [type]} if present.
+     * Extracts the function name from a MoreBlock spec, stripping the return type annotation {@code
+     * [type]} if present.
      *
      * @param spec the full MoreBlock spec
      * @return the function name portion
@@ -69,8 +68,8 @@ public class ReturnMoreblockManager {
     }
 
     /**
-     * Extracts the raw return type annotation from a MoreBlock spec.
-     * Returns {@code "void"} if no type annotation is present.
+     * Extracts the raw return type annotation from a MoreBlock spec. Returns {@code "void"} if no
+     * type annotation is present.
      *
      * @param spec the full MoreBlock spec
      * @return the type string (e.g. {@code "String"}, {@code "a|Map"}, {@code "void"})
@@ -86,16 +85,15 @@ public class ReturnMoreblockManager {
     }
 
     /**
-     * Extracts the display-friendly return type name from a MoreBlock spec.
-     * For compound types like {@code "a|Map"}, returns just {@code "Map"}.
+     * Extracts the display-friendly return type name from a MoreBlock spec. For compound types like
+     * {@code "a|Map"}, returns just {@code "Map"}.
      *
      * @param spec the full MoreBlock spec
      * @return the display type name, or {@code "void"} if none
      */
     public static String getMbTypeList(String spec) {
         try {
-            if (!spec.contains("]") || !spec.contains("["))
-                return "void";
+            if (!spec.contains("]") || !spec.contains("[")) return "void";
 
             String substring = spec.substring(spec.indexOf("[") + 1, spec.lastIndexOf("]"));
             if (substring.contains("|")) {
@@ -110,11 +108,12 @@ public class ReturnMoreblockManager {
 
     /**
      * Converts the MoreBlock return type annotation to its Java code equivalent.
+     *
      * <ul>
-     *   <li>{@code "a|Map"} → {@code "HashMap<String, Object>"}</li>
-     *   <li>{@code "l|List String"} → {@code "ArrayList<String>"}</li>
-     *   <li>{@code "l|List Map"} → {@code "ArrayList<HashMap<String, Object>>"}</li>
-     *   <li>Other compound types use the last segment after {@code "|"}</li>
+     *   <li>{@code "a|Map"} → {@code "HashMap<String, Object>"}
+     *   <li>{@code "l|List String"} → {@code "ArrayList<String>"}
+     *   <li>{@code "l|List Map"} → {@code "ArrayList<HashMap<String, Object>>"}
+     *   <li>Other compound types use the last segment after {@code "|"}
      * </ul>
      *
      * @param spec the full MoreBlock spec
@@ -174,15 +173,15 @@ public class ReturnMoreblockManager {
         return type;
     }
 
-
     /**
-     * Iterates over all MoreBlock definitions and adds them to the logic editor's
-     * palette as draggable block templates.
+     * Iterates over all MoreBlock definitions and adds them to the logic editor's palette as
+     * draggable block templates.
      *
-     * @param it                  iterator over (name, spec) pairs of MoreBlock definitions
+     * @param it iterator over (name, spec) pairs of MoreBlock definitions
      * @param logicEditorActivity the logic editor to add palette blocks to
      */
-    public static void listMoreblocks(Iterator<Pair<String, String>> it, LogicEditorActivity logicEditorActivity) {
+    public static void listMoreblocks(
+            Iterator<Pair<String, String>> it, LogicEditorActivity logicEditorActivity) {
         while (it.hasNext()) {
             String spec = it.next().second;
             String moreblockChar = getMoreblockChar(spec);
@@ -190,24 +189,33 @@ public class ReturnMoreblockManager {
             if (moreblockChar.contains("|")) {
                 String[] split = moreblockChar.split("\\|");
                 if (split.length > 1) {
-                    logicEditorActivity.createPaletteBlockWithComponent(getMbName(spec), split[0], split[1], "definedFunc").setTag(getMbName(spec));
+                    logicEditorActivity
+                            .createPaletteBlockWithComponent(
+                                    getMbName(spec), split[0], split[1], "definedFunc")
+                            .setTag(getMbName(spec));
                 } else {
-                    logicEditorActivity.createPaletteBlockWithSpec(getMbName(spec), moreblockChar, "definedFunc").setTag(getMbName(spec));
+                    logicEditorActivity
+                            .createPaletteBlockWithSpec(
+                                    getMbName(spec), moreblockChar, "definedFunc")
+                            .setTag(getMbName(spec));
                 }
             } else {
-                logicEditorActivity.createPaletteBlockWithSpec(getMbName(spec), moreblockChar, "definedFunc").setTag(getMbName(spec));
+                logicEditorActivity
+                        .createPaletteBlockWithSpec(getMbName(spec), moreblockChar, "definedFunc")
+                        .setTag(getMbName(spec));
             }
         }
     }
 
     /**
      * Returns the block shape type character based on the MoreBlock's return type.
+     *
      * <ul>
-     *   <li>{@code " "} (space) → void (statement block)</li>
-     *   <li>{@code "s"} → String expression</li>
-     *   <li>{@code "d"} → double expression</li>
-     *   <li>{@code "b"} → boolean expression</li>
-     *   <li>Compound type (e.g. {@code "a|Map"}) → returned as-is</li>
+     *   <li>{@code " "} (space) → void (statement block)
+     *   <li>{@code "s"} → String expression
+     *   <li>{@code "d"} → double expression
+     *   <li>{@code "b"} → boolean expression
+     *   <li>Compound type (e.g. {@code "a|Map"}) → returned as-is
      * </ul>
      *
      * @param spec the full MoreBlock spec
@@ -242,12 +250,11 @@ public class ReturnMoreblockManager {
     }
 
     /**
-     * Injects the return type annotation back into a MoreBlock name.
-     * Converts type characters to their full type names
-     * (e.g. {@code "s"} → {@code "String"}).
+     * Injects the return type annotation back into a MoreBlock name. Converts type characters to
+     * their full type names (e.g. {@code "s"} → {@code "String"}).
      *
-     * @param name     the current spec string
-     * @param mbName   the function name to locate in the spec
+     * @param name the current spec string
+     * @param mbName the function name to locate in the spec
      * @param typeChar the type character ({@code "s"}, {@code "d"}, {@code "b"}, or compound)
      * @return the spec with {@code [type]} annotation injected after the function name
      */
@@ -270,7 +277,6 @@ public class ReturnMoreblockManager {
         }
 
         return result;
-
     }
 
     public static String injectToMbName(String name, String mbName, String typeName) {
