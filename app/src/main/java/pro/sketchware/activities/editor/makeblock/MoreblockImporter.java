@@ -21,7 +21,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +33,7 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.FontCollectionManager;
@@ -80,22 +80,17 @@ public class MoreblockImporter {
         MoreBlockCollectionBean imported =
                 new MoreBlockCollectionBean(moreblock.name, moreblock.spec, blocks);
         String blockName =
-                ReturnMoreblockManager.getMbName(
-                        ReturnMoreblockManager.getMbNameWithTypeFromSpec(imported.spec));
+                MoreblockSpecUtils.getMbName(
+                        MoreblockSpecUtils.getMbNameWithTypeFromSpec(imported.spec));
 
-        boolean duplicateNameFound = false;
         for (Pair<String, String> projectMoreBlock :
                 ProjectDataManager.getProjectDataManager(sc_id).getMoreBlocks(activityJavaName)) {
-            if (ReturnMoreblockManager.getMbName(projectMoreBlock.first).equals(blockName)) {
-                duplicateNameFound = true;
-                break;
+            if (MoreblockSpecUtils.getMbName(projectMoreBlock.first).equals(blockName)) {
+                showEditMoreBlockNameDialog(imported, blockName);
+                return;
             }
         }
-        if (!duplicateNameFound) {
-            handleVariables(imported);
-        } else {
-            showEditMoreBlockNameDialog(imported);
-        }
+        handleVariables(imported);
     }
 
     private void handleVariables(MoreBlockCollectionBean moreBlock) {
@@ -187,7 +182,7 @@ public class MoreblockImporter {
     }
 
     private void addMoreBlock(MoreBlockCollectionBean moreBlock, ProjectDataStore data) {
-        String moreBlockName = ReturnMoreblockManager.getMbNameWithTypeFromSpec(moreBlock.spec);
+        String moreBlockName = MoreblockSpecUtils.getMbNameWithTypeFromSpec(moreBlock.spec);
         String blockKey = moreBlockName + "_moreBlock";
         var blockMap = data.blockMap.get(activityJavaName);
         Runnable restoreDefinition = undoAppend(data.moreBlockMap);
@@ -397,7 +392,7 @@ public class MoreblockImporter {
                         : R.string.common_error_an_error_occurred);
     }
 
-    private void showEditMoreBlockNameDialog(MoreBlockCollectionBean moreBlock) {
+    private void showEditMoreBlockNameDialog(MoreBlockCollectionBean moreBlock, String blockName) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
         dialog.setTitle(R.string.logic_more_block_title_change_block_name);
         dialog.setIcon(R.drawable.more_block_96dp);
@@ -412,11 +407,11 @@ public class MoreblockImporter {
         newName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         newName.setImeOptions(EditorInfo.IME_ACTION_DONE);
 
-        List<String> moreBlockNamesWithoutReturnTypes = new LinkedList<>();
+        ArrayList<String> reservedNames = new ArrayList<>();
         for (String moreBlockName :
                 ProjectDataManager.getProjectDataManager(sc_id)
                         .getAllIdentifiers(projectActivity)) {
-            moreBlockNamesWithoutReturnTypes.add(ReturnMoreblockManager.getMbName(moreBlockName));
+            reservedNames.add(MoreblockSpecUtils.getMbName(moreBlockName));
         }
 
         IdentifierValidator validator =
@@ -425,19 +420,15 @@ public class MoreblockImporter {
                         customView.findViewById(R.id.ti_input),
                         BlockConstants.RESERVED_KEYWORDS,
                         BlockConstants.COMPONENT_TYPES,
-                        new ArrayList<>(moreBlockNamesWithoutReturnTypes));
+                        reservedNames);
         dialog.setView(customView);
         dialog.setPositiveButton(
                 R.string.common_word_save,
                 (v, which) -> {
                     if (validator.isValid()) {
-                        String moreBlockName =
-                                ReturnMoreblockManager.getMbName(
-                                        ReturnMoreblockManager.getMbNameWithTypeFromSpec(
-                                                moreBlock.spec));
                         moreBlock.spec =
                                 Helper.getText(newName)
-                                        + moreBlock.spec.substring(moreBlockName.length());
+                                        + moreBlock.spec.substring(blockName.length());
 
                         handleVariables(moreBlock);
                         UIHelper.hideKeyboard(activity, newName);

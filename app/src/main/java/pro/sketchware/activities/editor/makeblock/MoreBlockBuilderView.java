@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 import pro.sketchware.R;
+import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.block.view.BlockUtil;
 import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.project.BlockConstants;
@@ -321,9 +322,10 @@ public class MoreBlockBuilderView extends LinearLayout {
 
     public Pair<String, String> getBlockInformation() {
         String funcName = Helper.getText(binding.edName).trim();
+        String type = getType();
         return new Pair<>(
-                ReturnMoreblockManager.injectMbType(funcName, funcName, getType()),
-                ReturnMoreblockManager.injectMbType(block.spec, funcName, getType()));
+                MoreblockSpecUtils.injectMbType(funcName, funcName, type),
+                MoreblockSpecUtils.injectMbType(block.spec, funcName, type));
     }
 
     private String getType() {
@@ -335,7 +337,7 @@ public class MoreBlockBuilderView extends LinearLayout {
     }
 
     private void refresh(String type) {
-        type = ReturnMoreblockManager.getPreviewType(type);
+        type = MoreblockSpecUtils.getPreviewType(type);
         BlockView blockView = new BlockView(activity, 0, "", type, "definedFunc");
         block = blockView;
         updateBlockPreview(

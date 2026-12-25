@@ -38,9 +38,9 @@ import java.util.List;
 import java.util.Locale;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
-import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.core.block.BlockSpecParser;
+import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.block.view.BlockColorMapper;
 import pro.sketchware.core.codegen.BuiltinBlockLocalization;
 import pro.sketchware.core.codegen.EventRegistry;
@@ -369,7 +369,7 @@ final class VariableReferencesSheet {
 
     private static String eventTitle(EventBean event) {
         if ("moreBlock".equals(event.eventName)) {
-            return ReturnMoreblockManager.getMbName(event.targetId);
+            return MoreblockSpecUtils.getMbName(event.targetId);
         }
         String name = EventRegistry.getEventName(event.eventName);
         return event.eventType == EventBean.EVENT_TYPE_ACTIVITY

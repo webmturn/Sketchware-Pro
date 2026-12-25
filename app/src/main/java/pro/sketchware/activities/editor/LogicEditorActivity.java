@@ -100,6 +100,7 @@ import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.block.view.BaseBlockView;
 import pro.sketchware.core.block.view.BlockUtil;
 import pro.sketchware.core.block.view.BlockView;
@@ -1700,7 +1701,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                             .iterator();
             boolean found = false;
             while (it.hasNext()) {
-                if (blockBean.spec.equals(ReturnMoreblockManager.getMbName(it.next().second))) {
+                if (blockBean.spec.equals(MoreblockSpecUtils.getMbName(it.next().second))) {
                     found = true;
                 }
             }
@@ -2649,10 +2650,10 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         isVibrationEnabled = new SharedPrefsHelper(getContext(), "P12").getBoolean("P12I0", true);
         minDist = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        toolbar.setTitle(id.equals("_fab") ? "fab" : ReturnMoreblockManager.getMbName(id));
+        toolbar.setTitle(id.equals("_fab") ? "fab" : MoreblockSpecUtils.getMbName(id));
         toolbar.setSubtitle(
                 eventName.equals("moreBlock")
-                        ? ReturnMoreblockManager.getMbTypeList(id)
+                        ? MoreblockSpecUtils.getMbTypeList(id)
                         : EventRegistry.getEventName(eventName));
         paletteSelector = findViewById(R.id.palette_selector);
         paletteSelector.setOnBlockCategorySelectListener(this);

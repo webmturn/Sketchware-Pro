@@ -40,13 +40,13 @@ import pro.sketchware.activities.editor.event.AddEventActivity;
 import pro.sketchware.activities.editor.event.CollapsibleEventLayout;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
-import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.MoreBlockCollectionBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.ClassInfo;
@@ -630,14 +630,14 @@ public class EventListFragment extends DesignProjectFragment
                 if (eventBean.targetId.equals("_fab")) {
                     holder.targetId.setText("fab");
                 } else {
-                    holder.targetId.setText(ReturnMoreblockManager.getMbName(eventBean.targetId));
+                    holder.targetId.setText(MoreblockSpecUtils.getMbName(eventBean.targetId));
                 }
                 holder.type.setText(EventBean.getEventTypeName(eventBean.eventType));
                 holder.type.setBackgroundResource(EventBean.getEventTypeBgRes(eventBean.eventType));
                 holder.name.setText(EventRegistry.getEventName(eventBean.eventName));
                 if (eventBean.eventType == EventBean.EVENT_TYPE_ETC) {
                     holder.description.setText(
-                            ReturnMoreblockManager.getMbTypeList(eventBean.targetId));
+                            MoreblockSpecUtils.getMbTypeList(eventBean.targetId));
                 }
             }
             if (eventBean.isCollapsed) {
