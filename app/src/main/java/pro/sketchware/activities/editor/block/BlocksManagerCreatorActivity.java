@@ -5,7 +5,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.view.Gravity;
@@ -283,15 +282,7 @@ public class BlocksManagerCreatorActivity extends BaseAppCompatActivity {
                                 Helper.getResString(R.string.error_invalid_block_params));
                         return;
                     }
-                    if (mode.equals("add")) {
-                        addBlock();
-                    }
-                    if (mode.equals("insert")) {
-                        insertBlockAt(blockPosition);
-                    }
-                    if (mode.equals("edit")) {
-                        editBlock(blockPosition);
-                    }
+                    saveBlock();
                 });
 
         binding.reset.setOnClickListener(v -> binding.colour.setText(palletColour));
@@ -858,14 +849,35 @@ public class BlocksManagerCreatorActivity extends BaseAppCompatActivity {
         } else if (!loaded) getBlockList();
     }
 
-    private void saveMutation(String mutationMode, int position, HashMap<String, Object> values) {
-        if (waitForSave() || !loaded || conflicted) return;
-        var original = "add".equals(mutationMode) ? null : blocksList.get(position);
+    private void saveBlock() {
+        var values = new HashMap<String, Object>();
+        values.put("name", Helper.getText(binding.name));
+        values.put("type", selectedBlockType);
+        values.put("typeName", Helper.getText(binding.typename));
+        values.put("spec", Helper.getText(binding.spec));
+        values.put("color", Helper.getText(binding.colour));
+        if ("e".equals(selectedBlockType)) {
+            values.put("spec2", Helper.getText(binding.spec2));
+        }
+        String imports = Helper.getText(binding.customImport);
+        if (!imports.isEmpty() || "edit".equals(mode)) {
+            values.put("imports", imports);
+        }
+        values.put("code", Helper.getText(binding.code));
+
+        var original = "add".equals(mode) ? null : blocksList.get(blockPosition);
+        if ("add".equals(mode)) {
+            values.put("palette", String.valueOf(blockPosition));
+        } else if ("insert".equals(mode)) {
+            values.put("palette", original.get("palette"));
+        } else if (!"edit".equals(mode)) {
+            return;
+        }
         var mutation =
                 new BlockEditorMutation(
                         ownerToken,
-                        mutationMode,
-                        position,
+                        mode,
+                        blockPosition,
                         original,
                         values,
                         blocksList,
@@ -923,56 +935,5 @@ public class BlocksManagerCreatorActivity extends BaseAppCompatActivity {
             }
             binding.blockArea.addView(block);
         }
-    }
-
-    private void addBlock() {
-        HashMap<String, Object> tempMap = new HashMap<>();
-        tempMap.put("name", Helper.getText(binding.name));
-        tempMap.put("type", selectedBlockType);
-        tempMap.put("typeName", Helper.getText(binding.typename));
-        tempMap.put("spec", Helper.getText(binding.spec));
-        tempMap.put("color", Helper.getText(binding.colour));
-        if ("e".equals(selectedBlockType)) {
-            tempMap.put("spec2", Helper.getText(binding.spec2));
-        }
-        if (!TextUtils.isEmpty(Helper.getText(binding.customImport))) {
-            tempMap.put("imports", Helper.getText(binding.customImport));
-        }
-        tempMap.put("code", Helper.getText(binding.code));
-        tempMap.put("palette", String.valueOf(blockPosition));
-        saveMutation("add", blockPosition, tempMap);
-    }
-
-    private void insertBlockAt(int position) {
-        HashMap<String, Object> tempMap = new HashMap<>();
-        tempMap.put("name", Helper.getText(binding.name));
-        tempMap.put("type", selectedBlockType);
-        tempMap.put("typeName", Helper.getText(binding.typename));
-        tempMap.put("spec", Helper.getText(binding.spec));
-        tempMap.put("color", Helper.getText(binding.colour));
-        if ("e".equals(selectedBlockType)) {
-            tempMap.put("spec2", Helper.getText(binding.spec2));
-        }
-        if (!TextUtils.isEmpty(Helper.getText(binding.customImport))) {
-            tempMap.put("imports", Helper.getText(binding.customImport));
-        }
-        tempMap.put("code", Helper.getText(binding.code));
-        tempMap.put("palette", blocksList.get(position).get("palette"));
-        saveMutation("insert", position, tempMap);
-    }
-
-    private void editBlock(int position) {
-        HashMap<String, Object> tempMap = new HashMap<>(blocksList.get(position));
-        tempMap.put("name", Helper.getText(binding.name));
-        tempMap.put("type", selectedBlockType);
-        tempMap.put("typeName", Helper.getText(binding.typename));
-        tempMap.put("spec", Helper.getText(binding.spec));
-        tempMap.put("color", Helper.getText(binding.colour));
-        if ("e".equals(selectedBlockType)) {
-            tempMap.put("spec2", Helper.getText(binding.spec2));
-        }
-        tempMap.put("imports", Helper.getText(binding.customImport));
-        tempMap.put("code", Helper.getText(binding.code));
-        saveMutation("edit", position, tempMap);
     }
 }
