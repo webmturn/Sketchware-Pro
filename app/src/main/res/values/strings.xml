@@ -2422,8 +2422,8 @@ Please try again after removing the blocks with this variable"</string>
     <string name="logic_editor_message_no_refs_found">No references found</string>
     <string name="logic_editor_reference_unavailable">This reference is unavailable</string>
     <string name="logic_editor_find_refs_count">%d references found</string>
-    <string name="logic_editor_find_refs_select_variable">Select variable</string>
-    <string name="logic_editor_find_refs_select_list">Select list</string>
+    <string name="logic_editor_find_refs_select_variable">Variable references</string>
+    <string name="logic_editor_find_refs_select_list">List references</string>
     <string name="logic_editor_filter_reference_name">Filter by name</string>
     <string name="logic_editor_clear_reference_filter">Clear filter</string>
     <string name="logic_editor_reference_current_event">%1$s · Current event</string>

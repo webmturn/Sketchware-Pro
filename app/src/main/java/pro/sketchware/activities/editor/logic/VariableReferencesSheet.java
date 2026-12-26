@@ -24,6 +24,8 @@ import android.view.inputmethod.InputMethodManager;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.view.ViewCompat;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
@@ -55,7 +57,7 @@ import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.format.FormatUtil;
 
-final class VariableReferencesSheet {
+final class VariableReferencesSheet implements DefaultLifecycleObserver {
     private static final List<Group> VARIABLE_GROUPS =
             List.of(
                     new Group(R.string.logic_group_boolean, VARIABLE_TYPE_BOOLEAN),
@@ -91,6 +93,8 @@ final class VariableReferencesSheet {
                 }
             };
     private Parcelable choiceScroll;
+    private BlockVariable variable;
+    private VariableReference lastOpened;
 
     VariableReferencesSheet(LogicEditorActivity editor, ProjectDataStore project, boolean isList) {
         this.editor = editor;
@@ -142,21 +146,31 @@ final class VariableReferencesSheet {
         showChoices();
         dialog.show();
         dialog.getOnBackPressedDispatcher().addCallback(back);
-        dialog.setOnDismissListener(ignored -> back.remove());
+        editor.getLifecycle().addObserver(this);
+        dialog.setOnDismissListener(
+                ignored -> {
+                    back.remove();
+                    editor.getLifecycle().removeObserver(this);
+                });
+    }
+
+    @Override
+    public void onResume(@NonNull LifecycleOwner owner) {
+        if (page == Page.RESULTS) updateReferences();
     }
 
     private void showChoices() {
+        lastOpened = null;
         String query = binding.referenceQuery.getText().toString();
+        updateChoices(query);
         showHeader(query.isEmpty() ? Page.CHOICES : Page.FILTER);
-        binding.referenceCount.setText(R.string.logic_editor_panel_button_find_refs_variable);
-        binding.referenceCount.setVisibility(View.VISIBLE);
+        binding.referenceCount.setVisibility(View.GONE);
         binding.referenceTitle.setText(
                 isList
                         ? R.string.logic_editor_find_refs_select_list
                         : R.string.logic_editor_find_refs_select_variable);
         ViewCompat.setAccessibilityPaneTitle(binding.getRoot(), binding.referenceTitle.getText());
         binding.getRoot().requestFocus();
-        updateChoices(query);
         if (choiceScroll != null) layoutManager.onRestoreInstanceState(choiceScroll);
     }
 
@@ -167,7 +181,9 @@ final class VariableReferencesSheet {
         binding.referenceHeading.setVisibility(filtering ? View.GONE : View.VISIBLE);
         binding.referenceQuery.setVisibility(filtering ? View.VISIBLE : View.GONE);
         binding.referenceBack.setVisibility(atStart ? View.GONE : View.VISIBLE);
-        binding.referenceSearch.setVisibility(atStart ? View.VISIBLE : View.GONE);
+        binding.referenceClose.setVisibility(filtering ? View.GONE : View.VISIBLE);
+        binding.referenceSearch.setVisibility(
+                atStart && adapter.getItemCount() > 0 ? View.VISIBLE : View.GONE);
         updateClearButton();
         // Let this sheet handle back on its subpages before Material can dismiss it.
         dialog.setCancelable(atStart);
@@ -199,8 +215,8 @@ final class VariableReferencesSheet {
         } else if (page == Page.FILTER) {
             UIHelper.hideKeyboard(editor, binding.referenceQuery);
             binding.getRoot().requestFocus();
-            showHeader(Page.CHOICES);
             binding.referenceQuery.setText("");
+            showHeader(Page.CHOICES);
         }
     }
 
@@ -252,12 +268,18 @@ final class VariableReferencesSheet {
         binding.referenceTitle.setText(name);
         ViewCompat.setAccessibilityPaneTitle(
                 binding.getRoot(), editor.getString(R.string.logic_editor_title_find_refs, name));
-        var references = editor.findVariableReferences(new BlockVariable(name, isList, customType));
-        binding.referenceCount.setText(
-                references.isEmpty()
-                        ? editor.getString(R.string.logic_editor_panel_button_find_refs_variable)
-                        : editor.getString(
-                                R.string.logic_editor_find_refs_count, references.size()));
+        variable = new BlockVariable(name, isList, customType);
+        updateReferences();
+        layoutManager.scrollToPosition(0);
+    }
+
+    private void updateReferences() {
+        var references = editor.findVariableReferences(variable);
+        binding.referenceCount.setVisibility(references.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!references.isEmpty()) {
+            binding.referenceCount.setText(
+                    editor.getString(R.string.logic_editor_find_refs_count, references.size()));
+        }
         int highlight = MaterialColors.getColor(binding.referenceTitle, R.attr.colorPrimary);
         var groups = new LinkedHashMap<String, List<VariableReference>>();
         for (VariableReference reference : references) {
@@ -268,9 +290,7 @@ final class VariableReferencesSheet {
         for (var entry : groups.entrySet()) {
             String key = entry.getKey();
             EventBean event = findEvent(key);
-            sections.add(
-                    new EventReferences(
-                            key, event == null ? key : eventTitle(event), event, entry.getValue()));
+            sections.add(new EventReferences(key, eventTitle(key, event), event, entry.getValue()));
         }
         sections.sort(
                 Comparator.comparing(
@@ -295,7 +315,8 @@ final class VariableReferencesSheet {
                                 section.event(),
                                 reference.sourceLine == null
                                         ? null
-                                        : highlightName(reference.sourceLine, name, highlight)));
+                                        : highlightName(
+                                                reference.sourceLine, variable.name(), highlight)));
             }
         }
         showRows(rows, R.string.logic_editor_message_no_refs_found);
@@ -326,7 +347,7 @@ final class VariableReferencesSheet {
 
     private void showRows(List<Row> rows, int emptyText) {
         adapter.setRows(rows);
-        layoutManager.scrollToPosition(0);
+        if (page != Page.RESULTS) layoutManager.scrollToPosition(0);
         binding.referenceList.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         binding.referenceEmpty.setText(emptyText);
         binding.referenceEmpty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
@@ -342,6 +363,7 @@ final class VariableReferencesSheet {
             dialog.dismiss();
             editor.focusBlockReference(block);
         } else if (event != null) {
+            lastOpened = reference;
             editor.navigateToEvent(event, reference.blockId);
         } else {
             showReferenceUnavailable();
@@ -367,7 +389,13 @@ final class VariableReferencesSheet {
         return null;
     }
 
-    private String eventTitle(EventBean event) {
+    private String eventTitle(String key, EventBean event) {
+        if (event == null) {
+            if (!currentEvent.equals(key)) return key;
+            return "moreBlock".equals(editor.eventName)
+                    ? MoreblockSpecUtils.getMbName(editor.id)
+                    : EventRegistry.getEventName(editor.eventName);
+        }
         if ("moreBlock".equals(event.eventName)) {
             return MoreblockSpecUtils.getMbName(event.targetId);
         }
@@ -399,9 +427,7 @@ final class VariableReferencesSheet {
         int parameter = 0;
         for (int i = 0; i < parts.size(); i++) {
             String part = parts.get(i);
-            if (part.length() >= 2
-                    && part.charAt(0) == '%'
-                    && "bdsm".indexOf(part.charAt(1)) >= 0) {
+            if (BlockSpecParser.isParameter(part)) {
                 String value =
                         parameter < reference.parameters.size()
                                 ? reference.parameters.get(parameter)
@@ -438,11 +464,9 @@ final class VariableReferencesSheet {
 
     private final class RowsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private List<Row> rows = List.of();
-        private int selected = RecyclerView.NO_POSITION;
 
         void setRows(List<Row> rows) {
             this.rows = rows;
-            selected = RecyclerView.NO_POSITION;
             notifyDataSetChanged();
         }
 
@@ -452,12 +476,6 @@ final class VariableReferencesSheet {
             if (row instanceof Choice choice) {
                 showReferences(choice.name(), choice.type());
             } else if (row instanceof Result result) {
-                if (position != selected) {
-                    int previous = selected;
-                    selected = position;
-                    if (previous != RecyclerView.NO_POSITION) notifyItemChanged(previous);
-                    notifyItemChanged(position);
-                }
                 openReference(result.reference(), result.event());
             }
         }
@@ -501,11 +519,7 @@ final class VariableReferencesSheet {
             }
             var entry = (EntryHolder) holder;
             if (row instanceof Choice choice) {
-                entry.bind(
-                        choice.name(),
-                        choice.declaration(),
-                        isList ? R.drawable.ic_mtrl_list : R.drawable.ic_mtrl_code,
-                        false);
+                entry.bind(choice.name(), choice.declaration(), 0, false);
             } else {
                 var result = (Result) row;
                 boolean source = result.preview() != null;
@@ -517,7 +531,11 @@ final class VariableReferencesSheet {
                         source ? R.drawable.ic_mtrl_code : R.drawable.ic_mtrl_block,
                         source);
             }
-            holder.itemView.setSelected(position == selected);
+            holder.itemView.setSelected(
+                    row instanceof Result result
+                            && lastOpened != null
+                            && lastOpened.blockEntryKey.equals(result.reference().blockEntryKey)
+                            && lastOpened.blockId.equals(result.reference().blockId));
         }
     }
 
@@ -540,7 +558,8 @@ final class VariableReferencesSheet {
 
         void bind(String title, CharSequence detail, int icon, boolean source) {
             binding.referenceRowTitle.setText(title);
-            binding.referenceRowIcon.setImageResource(icon);
+            binding.referenceRowIcon.setVisibility(icon == 0 ? View.GONE : View.VISIBLE);
+            if (icon != 0) binding.referenceRowIcon.setImageResource(icon);
             var text = binding.referenceRowDetail;
             text.setText(detail);
             text.setVisibility(detail == null ? View.GONE : View.VISIBLE);

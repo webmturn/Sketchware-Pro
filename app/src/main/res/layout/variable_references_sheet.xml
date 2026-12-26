@@ -4,16 +4,14 @@
     android:layout_height="wrap_content"
     android:focusableInTouchMode="true"
     android:orientation="vertical"
-    android:paddingTop="16dp"
-    android:paddingBottom="12dp">
+    android:paddingVertical="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:minHeight="56dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:minHeight="48dp"
+        android:paddingHorizontal="12dp">
 
         <ImageButton
             android:id="@+id/reference_back"
@@ -35,23 +33,23 @@
             android:paddingEnd="4dp">
 
             <TextView
-                android:id="@+id/reference_count"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="2dp"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:visibility="gone" />
-
-            <TextView
                 android:id="@+id/reference_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:accessibilityHeading="true"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textSize="19sp"
                 android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/reference_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone" />
         </LinearLayout>
 
         <androidx.appcompat.widget.AppCompatEditText
@@ -103,6 +101,7 @@
     <com.google.android.material.divider.MaterialDivider
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
         android:layout_marginTop="4dp"
         app:dividerColor="?attr/colorOutlineVariant" />
 
@@ -112,8 +111,8 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingHorizontal="24dp"
-        android:paddingBottom="8dp" />
+        android:paddingHorizontal="12dp"
+        android:paddingBottom="4dp" />
 
     <TextView
         android:id="@+id/reference_empty"
@@ -121,9 +120,9 @@
         android:layout_height="wrap_content"
         android:accessibilityLiveRegion="polite"
         android:gravity="center"
-        android:minHeight="112dp"
-        android:paddingHorizontal="24dp"
-        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:minHeight="72dp"
+        android:paddingHorizontal="20dp"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:visibility="gone" />
 </LinearLayout>

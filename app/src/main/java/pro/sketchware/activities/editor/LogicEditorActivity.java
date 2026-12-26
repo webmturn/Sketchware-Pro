@@ -206,6 +206,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             Collections.newSetFromMap(new WeakHashMap<>());
     private final ArrayList<VariableRename> renamesWhileLoading = new ArrayList<>();
     private boolean blocksLoaded;
+    private boolean reloadEventOnReturn;
 
     private record VariableRename(BlockVariable variable, String newName) {}
 
@@ -396,7 +397,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     public void saveBlocks() {
         cancelBlockTouch();
-        if (!blocksLoaded) return;
+        if (!blocksLoaded || reloadEventOnReturn) return;
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         String javaName = projectFile.getJavaName();
         projectDataStore.putBlocks(javaName, getEventKey(), blockPane.getBlocks());
@@ -1613,8 +1614,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 projectFile.getJavaName(),
                 variable,
                 packageName,
-                getEventKey(),
-                blockPane.getCanvasBlocks());
+                blocksLoaded ? getEventKey() : null,
+                blocksLoaded ? blockPane.getCanvasBlocks() : List.of());
     }
 
     public void renameVariable(BlockVariable variable, String newName) {
@@ -1624,11 +1625,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         blockPane.renameVariable(variable, newName);
         var rename = new VariableRename(variable, newName);
         for (LogicEditorActivity editor : OPEN_EDITORS) {
-            if (editor != this
-                    && scId.equals(editor.scId)
-                    && fileName.equals(editor.projectFile.getJavaName())) {
-                editor.applyVariableRename(rename);
-            }
+            if (isOtherEditorForFile(editor)) editor.applyVariableRename(rename);
         }
         saveBlocks();
         if (variable.isList()) {
@@ -1639,15 +1636,21 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     private void applyVariableRename(VariableRename rename) {
-        if (!blocksLoaded) {
+        if (blocksLoaded) {
+            blockPane.renameVariable(rename.variable(), rename.newName());
+            onCanvasChanged();
+            if (lastSelectedPaletteId == (rename.variable().isList() ? 1 : 0)) {
+                extraPaletteBlock.setBlock(lastSelectedPaletteId, lastSelectedPaletteColor);
+            }
+        } else {
             renamesWhileLoading.add(rename);
-            return;
         }
-        blockPane.renameVariable(rename.variable(), rename.newName());
-        onCanvasChanged();
-        if (lastSelectedPaletteId == (rename.variable().isList() ? 1 : 0)) {
-            extraPaletteBlock.setBlock(lastSelectedPaletteId, lastSelectedPaletteColor);
-        }
+    }
+
+    private boolean isOtherEditorForFile(LogicEditorActivity editor) {
+        return editor != this
+                && scId.equals(editor.scId)
+                && projectFile.getJavaName().equals(editor.projectFile.getJavaName());
     }
 
     public void cancelPaletteAnimations() {
@@ -1985,6 +1988,15 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
         handleOrientationChange(getResources().getConfiguration().orientation);
 
+        // A reference can open the same event again. Keep the older editor's loose
+        // blocks, but let only the new canvas write the event until we return.
+        for (var editor : OPEN_EDITORS) {
+            if (isOtherEditorForFile(editor) && getEventKey().equals(editor.getEventKey())) {
+                editor.reloadEventOnReturn = true;
+                blockPane.nextBlockId =
+                        Math.max(blockPane.nextBlockId, editor.blockPane.nextBlockId);
+            }
+        }
         OPEN_EDITORS.add(this);
         loadCurrentEvent();
     }
@@ -2038,6 +2050,13 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         super.onResume();
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
+        }
+        if (reloadEventOnReturn) {
+            reloadEventOnReturn = false;
+            BlockView first = blockPane.findBlockById(blockPane.getRoot().nextBlock);
+            if (first != null) blockPane.removeBlockTree(first);
+            loadCurrentEvent();
         }
     }
 
@@ -2063,7 +2082,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         bundle.putString("scroll_to_block_id", pendingScrollBlockId);
         bundle.putParcelable("project_file", projectFile);
         super.onSaveInstanceState(bundle);
-        if (!blocksLoaded) return;
+        if (!blocksLoaded || reloadEventOnReturn) return;
         saveBlocks();
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         CompletableFuture.runAsync(

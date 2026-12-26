@@ -7,18 +7,18 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="52dp"
+    android:minHeight="48dp"
     android:orientation="horizontal"
-    android:paddingHorizontal="4dp"
-    android:paddingVertical="8dp">
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="6dp">
 
     <ImageView
         android:id="@+id/reference_row_icon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="12dp"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginEnd="10dp"
         android:importantForAccessibility="no"
-        app:tint="?attr/colorPrimary" />
+        app:tint="?attr/colorOnSurfaceVariant" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -33,17 +33,19 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textSize="15sp"
             android:textColor="?attr/colorOnSurface" />
 
         <TextView
             android:id="@+id/reference_row_detail"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:fontFamily="monospace"
             android:maxLines="2"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textSize="13sp"
             android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 

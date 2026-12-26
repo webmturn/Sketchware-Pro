@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.waitUntil;
 
+import android.app.Instrumentation.ActivityMonitor;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -133,11 +134,7 @@ public class VariableReferenceNavigationTest {
                     var resume =
                             new EventBean(EventBean.EVENT_TYPE_ACTIVITY, 0, "onResume", "onResume");
                     editor.onActivity(activity -> activity.navigateToEvent(resume, "21"));
-                    destination =
-                            (LogicEditorActivity)
-                                    instrumentation.waitForMonitorWithTimeout(monitor, 8000);
-                    assertNotNull(destination);
-                    waitForBlocks(destination);
+                    destination = nextEditor(monitor);
                     LogicEditorActivity opened = destination;
                     instrumentation.runOnMainSync(
                             () ->
@@ -165,6 +162,102 @@ public class VariableReferenceNavigationTest {
                         });
             }
         }
+    }
+
+    @Test
+    public void returningThroughTwoEventsKeepsTheLatestBlocksAndRefreshesReferences()
+            throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = ProjectDataManager.getFileManager(fixture.id).getFileByXmlName("main.xml");
+            String file = page.getJavaName();
+            var create =
+                    new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
+            var resume = new EventBean(EventBean.EVENT_TYPE_ACTIVITY, 0, "onResume", "onResume");
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_NUMBER, "counter");
+            data.addEventBean(file, resume);
+            data.putBlocks(
+                    file,
+                    create.getEventKey(),
+                    stack("11", "addSourceDirectly", "add source %s.inputOnly", "counter++;"));
+            data.putBlocks(
+                    file,
+                    resume.getEventKey(),
+                    stack("21", "addSourceDirectly", "add source %s.inputOnly", "counter--;"));
+
+            var intent =
+                    LogicEditorActivity.eventIntent(
+                            instrumentation.getTargetContext(), fixture.id, page, create);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitForBlocks(editor);
+                editor.onActivity(a -> addDetachedMapBlock(a, 110));
+                openSearch(editor, false);
+                clickRow("counter");
+                var middle = openReference("counter--;");
+                try {
+                    instrumentation.runOnMainSync(() -> openSearch(middle, false));
+                    clickRow("counter");
+                    var latest = openReference("counter++;");
+                    try {
+                        editSource(latest, 11, "counter += 20;");
+                    } finally {
+                        instrumentation.runOnMainSync(latest::finish);
+                    }
+                    waitForText("counter += 20;");
+                    clickView(R.id.reference_close);
+                    waitUntil(middle::hasWindowFocus);
+                    editSource(middle, 21, "int other = 7;");
+                } finally {
+                    instrumentation.runOnMainSync(middle::finish);
+                }
+
+                waitForText("counter += 20;");
+                assertEquals(1, activeNodes(R.id.reference_result_row).size());
+                clickView(R.id.reference_close);
+                waitForBlocks(editor);
+                editor.onActivity(
+                        a -> {
+                            assertNotNull(a.blockPane.findBlockById(110));
+                            a.saveBlocks();
+                            assertEquals(
+                                    List.of("counter += 20;"),
+                                    data.getBlocks(file, create.getEventKey()).get(0).parameters);
+                        });
+            }
+        }
+    }
+
+    private static LogicEditorActivity openReference(String label) throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var monitor = instrumentation.addMonitor(LogicEditorActivity.class.getName(), null, false);
+        try {
+            clickRow(label);
+            return nextEditor(monitor);
+        } finally {
+            instrumentation.removeMonitor(monitor);
+        }
+    }
+
+    private static LogicEditorActivity nextEditor(ActivityMonitor monitor) throws Exception {
+        var editor = (LogicEditorActivity) monitor.waitForActivityWithTimeout(8000);
+        assertNotNull(editor);
+        waitForBlocks(editor);
+        waitUntil(editor::hasWindowFocus);
+        return editor;
+    }
+
+    private static void editSource(LogicEditorActivity editor, int id, String source) {
+        InstrumentationRegistry.getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            var block = editor.blockPane.findBlockById(id);
+                            assertNotNull(editor.getEventKey() + " #" + id, block);
+                            editor.setFieldValue((FieldBlockView) block.childViews.get(0), source);
+                            editor.saveBlocks();
+                        });
     }
 
     private static void waitForBlocks(ActivityScenario<LogicEditorActivity> editor)
@@ -427,6 +520,10 @@ public class VariableReferenceNavigationTest {
                 waitForText("unused_39");
                 setFilter("dead");
                 clickRow("deadline");
+                waitForText(
+                        String.format(
+                                editorString(editor, R.string.logic_editor_reference_current_event),
+                                editorString(editor, R.string.event_onresume)));
                 followReference(
                         "…ainActivity.deadline = 1000;", "start_countdown", "moreBlock", "31");
                 editor.onActivity(
@@ -469,14 +566,8 @@ public class VariableReferenceNavigationTest {
             Consumer<LogicEditorActivity> edit)
             throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
-        var monitor = instrumentation.addMonitor(LogicEditorActivity.class.getName(), null, false);
-        LogicEditorActivity destination = null;
+        LogicEditorActivity opened = openReference(label);
         try {
-            clickRow(label);
-            destination =
-                    (LogicEditorActivity) instrumentation.waitForMonitorWithTimeout(monitor, 8000);
-            assertNotNull(destination);
-            LogicEditorActivity opened = destination;
             assertEquals(target, opened.getIntent().getStringExtra("id"));
             assertEquals(event, opened.getIntent().getStringExtra("event"));
             assertEquals(blockId, opened.getIntent().getStringExtra("scroll_to_block_id"));
@@ -498,8 +589,7 @@ public class VariableReferenceNavigationTest {
                     });
             if (edit != null) instrumentation.runOnMainSync(() -> edit.accept(opened));
         } finally {
-            if (destination != null) instrumentation.runOnMainSync(destination::finish);
-            instrumentation.removeMonitor(monitor);
+            instrumentation.runOnMainSync(opened::finish);
             instrumentation.waitForIdleSync();
         }
         waitUntil(
@@ -531,18 +621,17 @@ public class VariableReferenceNavigationTest {
     }
 
     private static void openSearch(ActivityScenario<LogicEditorActivity> editor, boolean isList) {
-        editor.onActivity(
-                activity -> {
-                    activity.onBlockSizeChanged(
-                            isList ? 1 : 0,
-                            activity.getColor(
-                                    isList ? R.color.palette_list : R.color.palette_variable));
-                    View search =
-                            activity.paletteBlock.findViewWithTag(
-                                    isList ? "listFindRefs" : "variableFindRefs");
-                    assertNotNull(search);
-                    search.performClick();
-                });
+        editor.onActivity(activity -> openSearch(activity, isList));
+    }
+
+    private static void openSearch(LogicEditorActivity activity, boolean isList) {
+        activity.onBlockSizeChanged(
+                isList ? 1 : 0,
+                activity.getColor(isList ? R.color.palette_list : R.color.palette_variable));
+        View search =
+                activity.paletteBlock.findViewWithTag(isList ? "listFindRefs" : "variableFindRefs");
+        assertNotNull(search);
+        search.performClick();
     }
 
     private static void clickRow(String text) throws Exception {
