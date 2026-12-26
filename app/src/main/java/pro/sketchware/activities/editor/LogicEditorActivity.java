@@ -85,6 +85,7 @@ import pro.sketchware.activities.editor.makeblock.MakeBlockActivity;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
 import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
 import pro.sketchware.activities.editor.manage.ShowBlockCollectionActivity;
 import pro.sketchware.activities.editor.view.CodeViewerActivity;
 import pro.sketchware.activities.editor.view.ViewDummy;
@@ -113,6 +114,7 @@ import pro.sketchware.core.codegen.BlockInterpreter;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.codegen.LayoutGenerator;
 import pro.sketchware.core.codegen.StringResource;
+import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BlockCollectionManager;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.BlockHistoryManager;
@@ -127,7 +129,6 @@ import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwareConstants;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.validation.IdentifierValidator;
-import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.databinding.ImagePickerItemBinding;
 import pro.sketchware.databinding.SearchWithRecyclerViewBinding;
 import pro.sketchware.graphics.SvgUtils;
@@ -185,6 +186,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public PaletteSelector paletteSelector;
     private ActivityResultLauncher<Intent> openResourcesEditor;
     private ActivityResultLauncher<Intent> makeBlockLauncher;
+    private ActivityResultLauncher<Intent> blockDetailsLauncher;
     private BlockView dragSourceParent;
     private float posInitY, posInitX, touchOriginX, touchOriginY;
     private int minDist, dummyOffsetX, dragConnectionType, dragParameterIndex;
@@ -1638,7 +1640,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         paletteBlock.addCategoryHeader(categoryName, i);
     }
 
-    public void saveBlockToCollection(String collectionName, BlockView rs) {
+    private void saveBlockToCollection(String collectionName, BlockView rs)
+            throws CompileException {
         ArrayList<String> paramsList;
         ArrayList<BlockView> allChildren = rs.getAllChildren();
         ArrayList<BlockBean> collectionBlocks = new ArrayList<>();
@@ -1672,14 +1675,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             }
             collectionBlocks.add(blockBean);
         }
-        try {
-            BlockCollectionManager.getInstance().addBlock(collectionName, collectionBlocks, true);
-            editorDrawer
-                    .addBlockCollection(collectionName, collectionBlocks)
-                    .setOnTouchListener(this);
-        } catch (Exception e) {
-            if (crashlytics != null) crashlytics.recordException(e);
-        }
+        BlockCollectionManager.getInstance().addBlock(collectionName, collectionBlocks, true);
+        var block = editorDrawer.addBlockCollection(collectionName, collectionBlocks);
+        if (block != null) block.setOnTouchListener(this);
     }
 
     public void setCopyActive(boolean active) {
@@ -1816,32 +1814,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public void showSaveToFavorites(BlockView rs) {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
-        dialog.setTitle(R.string.logic_block_favorites_save_title);
-        View dialogView = ViewUtil.inflateLayout(this, R.layout.property_popup_save_to_favorite);
-        ((TextView) dialogView.findViewById(R.id.tv_favorites_guide))
-                .setText(R.string.logic_block_favorites_save_guide);
-        EditText editText = dialogView.findViewById(R.id.ed_input);
-        editText.setPrivateImeOptions("defaultInputmode=english;");
-        editText.setLines(1);
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        UniqueNameValidator blockNameValidator =
-                new UniqueNameValidator(
-                        this,
-                        dialogView.findViewById(R.id.ti_input),
-                        BlockCollectionManager.getInstance().getBlockNames());
-        dialog.setView(dialogView);
-        dialog.setPositiveButton(
-                R.string.common_word_save,
-                (v, which) -> {
-                    if (blockNameValidator.isValid()) {
-                        saveBlockToCollection(Helper.getText(editText), rs);
-                        v.dismiss();
-                    }
-                });
-        dialog.setNegativeButton(R.string.common_word_cancel, null);
-        dialog.show();
+        CollectionDialogs.showSave(
+                this,
+                R.string.logic_block_favorites_save_title,
+                R.string.logic_block_favorites_save_guide,
+                BlockCollectionManager.getInstance().getBlockNames(),
+                name -> saveBlockToCollection(name, rs));
     }
 
     public void showStringInput(FieldBlockView fieldBlock) {
@@ -2494,7 +2472,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         dialog.setPositiveButton(
                 R.string.common_word_delete,
                 (v, which) -> {
-                    BlockCollectionManager.getInstance().removeBlock(blockName, true);
+                    if (!BlockCollectionManager.getInstance().removeBlock(blockName, true)) {
+                        SketchToast.warning(
+                                        this,
+                                        R.string.common_message_save_failed,
+                                        Toast.LENGTH_LONG)
+                                .show();
+                        return;
+                    }
                     editorDrawer.removeBlockCollection(blockName);
                     v.dismiss();
                 });
@@ -2505,7 +2490,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void showBlockCollection(String blockName) {
         Intent intent = new Intent(getContext(), ShowBlockCollectionActivity.class);
         intent.putExtra("block_name", blockName);
-        startActivity(intent);
+        blockDetailsLauncher.launch(intent);
     }
 
     public boolean isDrawerEnabled() {
@@ -2610,6 +2595,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                                         result.getData().getStringExtra("block_name"),
                                         result.getData().getStringExtra("block_spec"));
                             }
+                        });
+        blockDetailsLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK) loadBlockCollections();
                         });
         setContentView(R.layout.logic_editor);
         if (!super.isStoragePermissionGranted()) {

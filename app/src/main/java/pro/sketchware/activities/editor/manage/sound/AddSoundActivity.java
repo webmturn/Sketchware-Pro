@@ -16,6 +16,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import com.bumptech.glide.Glide;
@@ -248,16 +249,10 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
                         try {
                             SoundCollectionManager.getInstance().addResource(sc_id, sound);
                         } catch (CompileException e) {
-                            int message =
-                                    switch (e.getMessage()) {
-                                        case "duplicate_name" ->
-                                                R.string.collection_duplicated_name;
-                                        case "file_no_exist" -> R.string.collection_no_exist_file;
-                                        default -> R.string.collection_failed_to_copy;
-                                    };
                             tempFile.delete();
                             dialogOkButton.setEnabled(true);
-                            SketchToast.warning(this, getString(message), 1).show();
+                            SketchToast.warning(this, e.getDisplayMessage(this), Toast.LENGTH_LONG)
+                                    .show();
                             return;
                         }
                     }

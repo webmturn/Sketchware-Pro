@@ -1,4 +1,4 @@
-package pro.sketchware.activities.editor.makeblock;
+package pro.sketchware.core.project;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,16 +11,17 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
-final class MoreblockResourceFiles {
-    record Copy(Path source, Path target) {}
+public final class CollectionResourceFiles {
+    public record Copy(Path source, Path target) {}
 
-    private MoreblockResourceFiles() {}
+    private CollectionResourceFiles() {}
 
     static List<Path> copyAll(List<Copy> copies) throws IOException {
         return copyAll(copies, () -> false);
     }
 
-    static List<Path> copyAll(List<Copy> copies, BooleanSupplier cancelled) throws IOException {
+    public static List<Path> copyAll(List<Copy> copies, BooleanSupplier cancelled)
+            throws IOException {
         ArrayList<Path> created = new ArrayList<>();
         byte[] buffer = new byte[8192];
         try {
@@ -55,7 +56,7 @@ final class MoreblockResourceFiles {
         }
     }
 
-    static void rollback(List<Path> created) throws IOException {
+    public static void rollback(List<Path> created) throws IOException {
         IOException failure = null;
         for (int i = created.size() - 1; i >= 0; i--) {
             try {

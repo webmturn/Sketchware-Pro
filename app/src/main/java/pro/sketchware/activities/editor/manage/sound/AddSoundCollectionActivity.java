@@ -1,41 +1,38 @@
 package pro.sketchware.activities.editor.manage.sound;
 
-
-import android.util.Log;
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.media.MediaMetadataRetriever;
-import pro.sketchware.util.AudioMetadata;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.animation.AnimationUtils;
 import android.widget.ImageView;
 import android.widget.SeekBar;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseDialogActivity;
+import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.bumptech.glide.Glide;
 import com.google.android.material.card.MaterialCardView;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Timer;
 import java.util.TimerTask;
-
-import pro.sketchware.util.io.UriPathResolver;
-import pro.sketchware.core.project.SoundCollectionManager;
-import pro.sketchware.core.validation.ResourceNameValidator;
-import pro.sketchware.util.SketchToast;
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.exception.CompileException;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.core.project.SoundCollectionManager;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.databinding.ManageSoundAddBinding;
+import pro.sketchware.util.AudioMetadata;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.io.UriPathResolver;
 
 public class AddSoundCollectionActivity extends BaseDialogActivity implements View.OnClickListener {
 
@@ -110,23 +107,26 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
     @Override
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
-        soundPickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    MaterialCardView relativeLayout;
-                    Uri data;
-                    if ((relativeLayout = binding.selectFile) != null) {
-                        relativeLayout.setEnabled(true);
-                        if (result.getResultCode() != -1 || result.getData() == null
-                                || (data = result.getData().getData()) == null) {
-                            return;
-                        }
-                        pickedSoundUri = data;
-                        if (UriPathResolver.resolve(this, pickedSoundUri) == null) {
-                            return;
-                        }
-                        loadSoundFromUri(data);
-                    }
-                });
+        soundPickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            MaterialCardView relativeLayout;
+                            Uri data;
+                            if ((relativeLayout = binding.selectFile) != null) {
+                                relativeLayout.setEnabled(true);
+                                if (result.getResultCode() != -1
+                                        || result.getData() == null
+                                        || (data = result.getData().getData()) == null) {
+                                    return;
+                                }
+                                pickedSoundUri = data;
+                                if (UriPathResolver.resolve(this, pickedSoundUri) == null) {
+                                    return;
+                                }
+                                loadSoundFromUri(data);
+                            }
+                        });
         setDialogTitle(Helper.getResString(R.string.design_manager_sound_title_add_sound));
         binding = ManageSoundAddBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -141,39 +141,54 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
         }
         binding.layoutControl.setVisibility(View.GONE);
         binding.tiInput.setHint(R.string.design_manager_sound_hint_enter_sound_name);
-        nameValidator = new ResourceNameValidator(this, binding.tiInput, BlockConstants.RESERVED_KEYWORDS, getResourceNames());
+        nameValidator =
+                new ResourceNameValidator(
+                        this,
+                        binding.tiInput,
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getResourceNames());
         binding.play.setEnabled(false);
         binding.play.setOnClickListener(this);
-        binding.seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-            }
+        binding.seek.setOnSeekBarChangeListener(
+                new SeekBar.OnSeekBarChangeListener() {
+                    @Override
+                    public void onProgressChanged(
+                            SeekBar seekBar, int progress, boolean fromUser) {}
 
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-                if (mediaPlayer == null || !mediaPlayer.isPlaying() || progressTimer == null) return;
-                progressTimer.cancel();
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                if (mediaPlayer != null) {
-                    mediaPlayer.seekTo(seekBar.getProgress() * 100);
-                    if (mediaPlayer.isPlaying()) {
-                        startProgressTimer();
-                        return;
+                    @Override
+                    public void onStartTrackingTouch(SeekBar seekBar) {
+                        if (mediaPlayer == null
+                                || !mediaPlayer.isPlaying()
+                                || progressTimer == null) return;
+                        progressTimer.cancel();
                     }
-                    return;
-                }
-                seekBar.setProgress(0);
-            }
-        });
+
+                    @Override
+                    public void onStopTrackingTouch(SeekBar seekBar) {
+                        if (mediaPlayer != null) {
+                            mediaPlayer.seekTo(seekBar.getProgress() * 100);
+                            if (mediaPlayer.isPlaying()) {
+                                startProgressTimer();
+                                return;
+                            }
+                            return;
+                        }
+                        seekBar.setProgress(0);
+                    }
+                });
         binding.selectFile.setOnClickListener(this);
         dialogOkButton.setOnClickListener(this);
         dialogCancelButton.setOnClickListener(this);
         if (isEditing) {
-            setDialogTitle(Helper.getResString(R.string.design_manager_sound_title_edit_sound_name));
-            nameValidator = new ResourceNameValidator(this, binding.tiInput, BlockConstants.RESERVED_KEYWORDS, getResourceNames(), editTarget.resName);
+            setDialogTitle(
+                    Helper.getResString(R.string.design_manager_sound_title_edit_sound_name));
+            nameValidator =
+                    new ResourceNameValidator(
+                            this,
+                            binding.tiInput,
+                            BlockConstants.RESERVED_KEYWORDS,
+                            getResourceNames(),
+                            editTarget.resName);
             binding.edInput.setText(editTarget.resName);
             loadSoundFromPath(getResourceFilePath(editTarget));
         }
@@ -186,9 +201,13 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
     }
 
     private void pickSoundFile() {
-        Intent intent = new Intent("android.intent.action.GET_CONTENT", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        Intent intent =
+                new Intent(
+                        "android.intent.action.GET_CONTENT",
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
         intent.setType("audio/*");
-        soundPickerLauncher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
+        soundPickerLauncher.launch(
+                Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
     }
 
     private void togglePlayback() {
@@ -210,32 +229,34 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
                 if (soundFilePath == null) {
                     return;
                 }
-                ProjectResourceBean projectResourceBean = new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, obj, soundFilePath);
+                ProjectResourceBean projectResourceBean =
+                        new ProjectResourceBean(
+                                ProjectResourceBean.PROJECT_RES_TYPE_FILE, obj, soundFilePath);
                 projectResourceBean.savedPos = 1;
                 projectResourceBean.isNew = true;
                 try {
                     SoundCollectionManager.getInstance().addResource(scId, projectResourceBean);
-                    SketchToast.toast(this, Helper.getResString(R.string.design_manager_message_add_complete), 1).show();
-                } catch (Exception e) {
-                    // the bytecode's lying
-                    // noinspection ConstantValue
-                    if (e instanceof CompileException) {
-                        var messageId = switch (e.getMessage()) {
-                            case "duplicate_name" -> R.string.collection_duplicated_name;
-                            case "file_no_exist" -> R.string.collection_no_exist_file;
-                            case "fail_to_copy" -> R.string.collection_failed_to_copy;
-                            default -> 0;
-                        };
-                        if (messageId != 0) {
-                            SketchToast.toast(this, getApplicationContext().getString(messageId), SketchToast.TOAST_WARNING).show();
-                        }
-                    } else {
-                        throw new RuntimeException(e);
-                    }
+                    SketchToast.toast(
+                                    this,
+                                    Helper.getResString(
+                                            R.string.design_manager_message_add_complete),
+                                    1)
+                            .show();
+                } catch (CompileException e) {
+                    SketchToast.warning(this, e.getDisplayMessage(this), Toast.LENGTH_LONG).show();
+                    return;
                 }
             } else {
-                SoundCollectionManager.getInstance().renameResource(editTarget, Helper.getText(binding.edInput), true);
-                SketchToast.toast(this, Helper.getResString(R.string.design_manager_message_edit_complete), 1).show();
+                if (!SoundCollectionManager.getInstance()
+                        .renameResource(editTarget, Helper.getText(binding.edInput), true)) {
+                    SketchToast.warning(this, R.string.common_message_save_failed, 1).show();
+                    return;
+                }
+                SketchToast.toast(
+                                this,
+                                Helper.getResString(R.string.design_manager_message_edit_complete),
+                                1)
+                        .show();
             }
             finish();
         }
@@ -243,27 +264,38 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
 
     private void startProgressTimer() {
         progressTimer = new Timer();
-        progressTask = new TimerTask() {
-            @Override
-            public void run() {
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (mediaPlayer == null) {
-                        progressTimer.cancel();
-                        return;
+        progressTask =
+                new TimerTask() {
+                    @Override
+                    public void run() {
+                        runOnUiThread(
+                                () -> {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    if (mediaPlayer == null) {
+                                        progressTimer.cancel();
+                                        return;
+                                    }
+                                    int currentPosition = mediaPlayer.getCurrentPosition() / 100;
+                                    int totalSeconds = currentPosition / 10;
+                                    binding.currentTime.setText(
+                                            String.format(
+                                                    "%02d : %02d",
+                                                    totalSeconds / 60, totalSeconds % 60));
+                                    binding.seek.setProgress(currentPosition);
+                                });
                     }
-                    int currentPosition = mediaPlayer.getCurrentPosition() / 100;
-                    int totalSeconds = currentPosition / 10;
-                    binding.currentTime.setText(String.format("%02d : %02d", totalSeconds / 60, totalSeconds % 60));
-                    binding.seek.setProgress(currentPosition);
-                });
-            }
-        };
+                };
         progressTimer.schedule(progressTask, 100L, 100L);
     }
 
     private String getResourceFilePath(ProjectResourceBean projectResourceBean) {
-        return SketchwarePaths.getCollectionPath() + File.separator + "sound" + File.separator + "data" + File.separator + editTarget.resFullName;
+        return SketchwarePaths.getCollectionPath()
+                + File.separator
+                + "sound"
+                + File.separator
+                + "data"
+                + File.separator
+                + editTarget.resFullName;
     }
 
     private void loadSoundFromPath(String soundPath) {
@@ -279,22 +311,27 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
             }
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setAudioAttributes(AudioMetadata.MEDIA_PLAYER_AUDIO_ATTRIBUTES);
-            mediaPlayer.setOnPreparedListener(mp -> {
-                binding.play.setImageResource(R.drawable.ic_pause_circle_outline_black_36dp);
-                binding.play.setEnabled(true);
-                binding.seek.setMax(mp.getDuration() / 100);
-                binding.seek.setProgress(0);
-                int durationSeconds = mp.getDuration() / 1000;
-                binding.fileLength.setText(String.format("%02d : %02d", durationSeconds / 60, durationSeconds % 60));
-                mediaPlayer.start();
-                startProgressTimer();
-            });
-            mediaPlayer.setOnCompletionListener(mp -> {
-                progressTimer.cancel();
-                binding.play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
-                binding.seek.setProgress(0);
-                binding.currentTime.setText("00 : 00");
-            });
+            mediaPlayer.setOnPreparedListener(
+                    mp -> {
+                        binding.play.setImageResource(
+                                R.drawable.ic_pause_circle_outline_black_36dp);
+                        binding.play.setEnabled(true);
+                        binding.seek.setMax(mp.getDuration() / 100);
+                        binding.seek.setProgress(0);
+                        int durationSeconds = mp.getDuration() / 1000;
+                        binding.fileLength.setText(
+                                String.format(
+                                        "%02d : %02d", durationSeconds / 60, durationSeconds % 60));
+                        mediaPlayer.start();
+                        startProgressTimer();
+                    });
+            mediaPlayer.setOnCompletionListener(
+                    mp -> {
+                        progressTimer.cancel();
+                        binding.play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
+                        binding.seek.setProgress(0);
+                        binding.currentTime.setText("00 : 00");
+                    });
             mediaPlayer.setDataSource(this, Uri.parse(soundPath));
             mediaPlayer.prepare();
             soundLoaded = true;
@@ -321,24 +358,30 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
             }
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setAudioAttributes(AudioMetadata.MEDIA_PLAYER_AUDIO_ATTRIBUTES);
-            mediaPlayer.setOnPreparedListener(mp -> {
-                if (resolvedPath == null) return;
-                binding.play.setImageResource(R.drawable.ic_pause_circle_outline_black_36dp);
-                binding.play.setEnabled(true);
-                binding.seek.setMax(mp.getDuration() / 100);
-                binding.seek.setProgress(0);
-                int durationSeconds = mp.getDuration() / 1000;
-                binding.fileLength.setText(String.format("%02d : %02d", durationSeconds / 60, durationSeconds % 60));
-                binding.fileName.setText(resolvedPath.substring(resolvedPath.lastIndexOf("/") + 1));
-                mp.start();
-                startProgressTimer();
-            });
-            mediaPlayer.setOnCompletionListener(mp -> {
-                progressTimer.cancel();
-                binding.play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
-                binding.seek.setProgress(0);
-                binding.currentTime.setText("00 : 00");
-            });
+            mediaPlayer.setOnPreparedListener(
+                    mp -> {
+                        if (resolvedPath == null) return;
+                        binding.play.setImageResource(
+                                R.drawable.ic_pause_circle_outline_black_36dp);
+                        binding.play.setEnabled(true);
+                        binding.seek.setMax(mp.getDuration() / 100);
+                        binding.seek.setProgress(0);
+                        int durationSeconds = mp.getDuration() / 1000;
+                        binding.fileLength.setText(
+                                String.format(
+                                        "%02d : %02d", durationSeconds / 60, durationSeconds % 60));
+                        binding.fileName.setText(
+                                resolvedPath.substring(resolvedPath.lastIndexOf("/") + 1));
+                        mp.start();
+                        startProgressTimer();
+                    });
+            mediaPlayer.setOnCompletionListener(
+                    mp -> {
+                        progressTimer.cancel();
+                        binding.play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
+                        binding.seek.setProgress(0);
+                        binding.currentTime.setText("00 : 00");
+                    });
             mediaPlayer.setDataSource(this, uri);
             mediaPlayer.prepare();
             soundLoaded = true;
@@ -355,7 +398,10 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
                     binding.edInput.setText(resolvedPath.substring(lastIndexOf + 1, dotIndex));
                 }
             } catch (Exception e) {
-                Log.w("AddSoundCollectionActivity", "Failed to extract filename for input field", e);
+                Log.w(
+                        "AddSoundCollectionActivity",
+                        "Failed to extract filename for input field",
+                        e);
             }
         } catch (Exception e) {
             soundLoaded = false;
@@ -370,18 +416,27 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
         try {
             mediaMetadataRetriever.setDataSource(audioPath);
             if (mediaMetadataRetriever.getEmbeddedPicture() != null) {
-                Glide.with(this).load(mediaMetadataRetriever.getEmbeddedPicture()).centerCrop().into(imageView);
+                Glide.with(this)
+                        .load(mediaMetadataRetriever.getEmbeddedPicture())
+                        .centerCrop()
+                        .into(imageView);
             } else {
                 imageView.setImageResource(R.drawable.default_album_art_200dp);
             }
         } catch (Exception e) {
-            Log.w("AddSoundCollectionActivity", "Failed to extract album art from audio file: " + audioPath, e);
+            Log.w(
+                    "AddSoundCollectionActivity",
+                    "Failed to extract album art from audio file: " + audioPath,
+                    e);
             imageView.setImageResource(R.drawable.default_album_art_200dp);
         } finally {
             try {
                 mediaMetadataRetriever.release();
             } catch (Exception ignored) {
-                Log.w("AddSoundCollectionActivity", "Failed to release MediaMetadataRetriever", ignored);
+                Log.w(
+                        "AddSoundCollectionActivity",
+                        "Failed to release MediaMetadataRetriever",
+                        ignored);
             }
         }
     }
@@ -397,4 +452,3 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
         return false;
     }
 }
-

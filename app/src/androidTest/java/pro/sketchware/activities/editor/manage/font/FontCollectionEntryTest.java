@@ -10,6 +10,10 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.TextView;
+import androidx.appcompat.widget.Toolbar;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -38,6 +42,57 @@ import pro.sketchware.util.UIHelper;
 
 @RunWith(AndroidJUnit4.class)
 public class FontCollectionEntryTest {
+    @Test(timeout = 30000)
+    public void cancellingInAnotherCategoryClearsPreviousFontSelection() throws Exception {
+        Intent intent = new Intent(context(), ManageCollectionActivity.class);
+        intent.putExtra("sc_id", "f10_isolated");
+        try (Fixture fixture = new Fixture("keep", "remove");
+                ActivityScenario<ManageCollectionActivity> scenario =
+                        ActivityScenario.launch(intent)) {
+            scenario.onActivity(
+                    activity -> {
+                        NavigationRailView categories = activity.findViewById(R.id.category_list);
+                        categories.setSelectedItemId(R.id.font);
+                    });
+            instrumentation().waitForIdleSync();
+            scenario.onActivity(
+                    activity -> {
+                        RecyclerView list = activity.findViewById(R.id.collection_list);
+                        var row = list.findViewHolderForAdapterPosition(0).itemView;
+                        TextView name = row.findViewById(R.id.tv_font_name);
+                        assertEquals("keep.ttf", name.getText().toString());
+                        assertTrue(row.performLongClick());
+                        NavigationRailView categories = activity.findViewById(R.id.category_list);
+                        UIHelper.lastClickTime = SystemClock.elapsedRealtime();
+                        categories.setSelectedItemId(R.id.image);
+                        assertTrue(list.getLayoutManager() instanceof GridLayoutManager);
+                        activity.findViewById(R.id.btn_cancel).performClick();
+                    });
+            instrumentation().waitForIdleSync();
+            scenario.onActivity(
+                    activity -> {
+                        Toolbar toolbar = activity.findViewById(R.id.toolbar);
+                        toolbar.getMenu().performIdentifierAction(R.id.menu_collection_delete, 0);
+                        assertTrue(activity.findViewById(R.id.btn_delete).isShown());
+                        NavigationRailView categories = activity.findViewById(R.id.category_list);
+                        categories.setSelectedItemId(R.id.font);
+                    });
+            instrumentation().waitForIdleSync();
+            scenario.onActivity(
+                    activity -> {
+                        RecyclerView list = activity.findViewById(R.id.collection_list);
+                        var row = list.findViewHolderForAdapterPosition(1).itemView;
+                        TextView name = row.findViewById(R.id.tv_font_name);
+                        assertEquals("remove.ttf", name.getText().toString());
+                        row.performClick();
+                        activity.findViewById(R.id.btn_delete).performClick();
+                    });
+            fixture.manager.loadCollections();
+            assertTrue(fixture.manager.hasResource("keep"));
+            assertFalse(fixture.manager.hasResource("remove"));
+        }
+    }
+
     @Test(timeout = 30000)
     public void collectionEntryRejectsExistingNamesBeforeSave() throws Exception {
         try (Fixture fixture = new Fixture("existing_font", "another_font");

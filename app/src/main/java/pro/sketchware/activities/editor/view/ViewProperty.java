@@ -1,50 +1,41 @@
 package pro.sketchware.activities.editor.view;
 
-
-import android.util.Log;
 import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.PorterDuff;
-import android.text.InputType;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
-import android.view.inputmethod.EditorInfo;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
-
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
-import pro.sketchware.widgets.ViewIdSpinnerItem;
-import pro.sketchware.activities.editor.property.ViewPropertyItems;
-import pro.sketchware.widgets.CustomHorizontalScrollView;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.util.ArrayList;
-
-import pro.sketchware.core.callback.ViewEditorCallback;
+import pro.sketchware.R;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
+import pro.sketchware.activities.editor.property.ViewPropertyItems;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.callback.EventSelectedCallback;
 import pro.sketchware.core.callback.FileSelectedCallback;
 import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.callback.ViewBeanCallback;
-import pro.sketchware.core.validation.UniqueNameValidator;
-import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.core.callback.EventSelectedCallback;
-import pro.sketchware.core.project.WidgetCollectionManager;
-import pro.sketchware.util.SketchToast;
+import pro.sketchware.core.callback.ViewEditorCallback;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectSettings;
+import pro.sketchware.core.project.WidgetCollectionManager;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
-import pro.sketchware.core.project.ProjectSettings;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.widgets.CustomHorizontalScrollView;
+import pro.sketchware.widgets.ViewIdSpinnerItem;
 
 public class ViewProperty extends LinearLayout implements PropertyChangedCallback {
 
@@ -83,8 +74,7 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
     }
 
     @Override
-    public void onPropertyChanged(String key, Object value) {
-    }
+    public void onPropertyChanged(String key, Object value) {}
 
     public interface onPropertyDeleted {
         void deleteProperty(ViewBean viewBean);
@@ -102,17 +92,19 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
         propertyListener = onPropertyListener;
     }
 
-    public void setOnPropertyTargetChangeListener(FileSelectedCallback onPropertyTargetChangeListener) {
+    public void setOnPropertyTargetChangeListener(
+            FileSelectedCallback onPropertyTargetChangeListener) {
         propertyTargetChangeListener = onPropertyTargetChangeListener;
     }
 
     public void setOnPropertyValueChangedListener(ViewBeanCallback onPropertyValueChangedListener) {
         propertyValueChangedListener = onPropertyValueChangedListener;
-        viewPropertyItems.setOnPropertyValueChangedListener(viewBean -> {
-            if (propertyValueChangedListener != null) {
-                propertyValueChangedListener.onViewBeanChanged(viewBean);
-            }
-        });
+        viewPropertyItems.setOnPropertyValueChangedListener(
+                viewBean -> {
+                    if (propertyValueChangedListener != null) {
+                        propertyValueChangedListener.onViewBeanChanged(viewBean);
+                    }
+                });
     }
 
     private void cancelSeeAllAnimations() {
@@ -131,7 +123,11 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
             showAllShower.setInterpolator(new DecelerateInterpolator());
         }
         if (showAllHider == null) {
-            showAllHider = ObjectAnimator.ofFloat(layoutPropertySeeAll, View.TRANSLATION_Y, ViewUtil.dpToPx(getContext(), 100.0f));
+            showAllHider =
+                    ObjectAnimator.ofFloat(
+                            layoutPropertySeeAll,
+                            View.TRANSLATION_Y,
+                            ViewUtil.dpToPx(getContext(), 100.0f));
             showAllHider.setDuration(200L);
             showAllHider.setInterpolator(new DecelerateInterpolator());
         }
@@ -142,7 +138,8 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
         showAllVisible = visible;
         cancelSeeAllAnimations();
         ObjectAnimator animator = visible ? showAllShower : showAllHider;
-        animator.setFloatValues(layoutPropertySeeAll.getTranslationY(),
+        animator.setFloatValues(
+                layoutPropertySeeAll.getTranslationY(),
                 visible ? 0.0f : ViewUtil.dpToPx(getContext(), 100.0f));
         animator.start();
     }
@@ -201,14 +198,17 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
             removeCallbacks(pendingPropertyContentRefresh);
         }
 
-        pendingPropertyContentRefresh = () -> {
-            pendingPropertyContentRefresh = null;
-            ViewBean selectedView = getSelectedView();
-            if (selectedView == null || selectedGroupId != groupId || !isSameViewId(selectedView.id, viewId)) {
-                return;
-            }
-            renderPropertyContent(groupId, selectedView);
-        };
+        pendingPropertyContentRefresh =
+                () -> {
+                    pendingPropertyContentRefresh = null;
+                    ViewBean selectedView = getSelectedView();
+                    if (selectedView == null
+                            || selectedGroupId != groupId
+                            || !isSameViewId(selectedView.id, viewId)) {
+                        return;
+                    }
+                    renderPropertyContent(groupId, selectedView);
+                };
         post(pendingPropertyContentRefresh);
     }
 
@@ -238,64 +238,43 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
     }
 
     private void showSaveToCollectionDialog() {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(getContext());
-        dialog.setTitle(Helper.getResString(R.string.view_widget_favorites_save_title));
-        dialog.setIcon(R.drawable.ic_bookmark_red_48dp);
-        View view = ViewUtil.inflateLayout(getContext(), R.layout.property_popup_save_to_favorite);
-        ((TextView) view.findViewById(R.id.tv_favorites_guide)).setText(Helper.getResString(R.string.view_widget_favorites_save_guide_new));
-        EditText editText = view.findViewById(R.id.ed_input);
-        editText.setPrivateImeOptions("defaultInputmode=english;");
-        editText.setLines(1);
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
-
-        UniqueNameValidator validator = new UniqueNameValidator(getContext(), view.findViewById(R.id.ti_input), WidgetCollectionManager.getInstance().getWidgetNames());
-        dialog.setView(view);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
-            if (!UIHelper.isClickThrottled() && validator.isValid()) {
-                String widgetName = Helper.getText(editText);
-                ArrayList<ViewBean> viewBeans = ProjectDataManager.getProjectDataManager(sc_id).getViewWithChildren(projectFile.getXmlName(), projectActivityViews.get(idsAdapter.getSelectedItemPosition()));
-                for (ViewBean viewBean : viewBeans) {
-                    String backgroundResource = viewBean.layout.backgroundResource;
-                    String resName = viewBean.image.resName;
-                    if (backgroundResource != null && !backgroundResource.equals("NONE") && ProjectDataManager.getResourceManager(sc_id).hasImage(backgroundResource) && !ImageCollectionManager.getInstance().hasResource(backgroundResource)) {
-                        try {
-                            ImageCollectionManager.getInstance().addResource(sc_id, ProjectDataManager.getResourceManager(sc_id).getImageBean(backgroundResource));
-                        } catch (Exception e) {
-                            Log.e("ViewProperty", e.getMessage(), e);
-                            SketchToast.warning(getContext(), e.getMessage(), SketchToast.TOAST_NORMAL).show();
-                        }
-                    }
-                    if (resName != null && !resName.equals("default_image") && !resName.equals("NONE") && ProjectDataManager.getResourceManager(sc_id).hasImage(resName) && !ImageCollectionManager.getInstance().hasResource(resName)) {
-                        try {
-                            ImageCollectionManager.getInstance().addResource(sc_id, ProjectDataManager.getResourceManager(sc_id).getImageBean(resName));
-                        } catch (Exception e) {
-                            SketchToast.warning(getContext(), e.getMessage(), SketchToast.TOAST_NORMAL).show();
-                        }
-                    }
-                }
-                try { WidgetCollectionManager.getInstance().addWidget(widgetName, viewBeans, true); } catch (pro.sketchware.core.exception.CompileException ignored) {}
-                if (propertyListener != null) {
-                    propertyListener.onFavoritesChanged();
-                }
-                SketchToast.toast(getContext(), Helper.getResString(R.string.common_message_complete_save), SketchToast.TOAST_NORMAL).show();
-                v.dismiss();
-            }
-        });
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
-        dialog.show();
+        var favorites = WidgetCollectionManager.getInstance();
+        CollectionDialogs.showSave(
+                getContext(),
+                R.string.view_widget_favorites_save_title,
+                R.string.view_widget_favorites_save_guide_new,
+                favorites.getWidgetNames(),
+                name -> {
+                    var selected = projectActivityViews.get(idsAdapter.getSelectedItemPosition());
+                    var views =
+                            ProjectDataManager.getProjectDataManager(sc_id)
+                                    .getViewWithChildren(projectFile.getXmlName(), selected);
+                    favorites.addFromProject(
+                            ProjectDataManager.getResourceManager(sc_id), name, views);
+                    if (propertyListener != null) propertyListener.onFavoritesChanged();
+                    SketchToast.toast(
+                                    getContext(),
+                                    R.string.common_message_complete_save,
+                                    SketchToast.TOAST_NORMAL)
+                            .show();
+                });
     }
 
     private void showDeleteViewBeanWidget() {
         new MaterialAlertDialogBuilder(context)
                 .setTitle(Helper.getResString(R.string.view_widget_delete_title))
                 .setMessage(Helper.getResString(R.string.view_widget_delete_description))
-                .setPositiveButton(Helper.getResString(R.string.common_word_delete), (d, w) -> {
-                    if (onPropertyDeletedListener != null) {
-                        onPropertyDeletedListener.deleteProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()));
-                    }
-                })
-                .setNegativeButton(Helper.getResString(R.string.common_word_cancel), (d, w) -> d.dismiss())
+                .setPositiveButton(
+                        Helper.getResString(R.string.common_word_delete),
+                        (d, w) -> {
+                            if (onPropertyDeletedListener != null) {
+                                onPropertyDeletedListener.deleteProperty(
+                                        projectActivityViews.get(
+                                                idsAdapter.getSelectedItemPosition()));
+                            }
+                        })
+                .setNegativeButton(
+                        Helper.getResString(R.string.common_word_cancel), (d, w) -> d.dismiss())
                 .show();
     }
 
@@ -309,46 +288,49 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
         layoutPropertySeeAll = findViewById(R.id.layout_property_see_all);
         viewEvent = findViewById(R.id.view_event);
         hcvProperty.setHorizontalScrollBarEnabled(false);
-        hcvProperty.setOnScrollChangedListener((scrollX, scrollY, oldScrollX, oldScrollY) -> {
-            if (scrollX == oldScrollX) {
-                return;
-            }
-            int maxScrollX = hcvProperty.getChildAt(0).getWidth() - hcvProperty.getWidth();
-            if (scrollX > 100 && scrollX < maxScrollX) {
-                if (scrollX > oldScrollX) {
-                    setSeeAllVisible(false);
-                } else {
-                    setSeeAllVisible(true);
-                }
-            } else if (scrollX >= maxScrollX) {
-                setSeeAllVisible(false);
-            } else {
-                setSeeAllVisible(true);
-            }
-        });
+        hcvProperty.setOnScrollChangedListener(
+                (scrollX, scrollY, oldScrollX, oldScrollY) -> {
+                    if (scrollX == oldScrollX) {
+                        return;
+                    }
+                    int maxScrollX = hcvProperty.getChildAt(0).getWidth() - hcvProperty.getWidth();
+                    if (scrollX > 100 && scrollX < maxScrollX) {
+                        if (scrollX > oldScrollX) {
+                            setSeeAllVisible(false);
+                        } else {
+                            setSeeAllVisible(true);
+                        }
+                    } else if (scrollX >= maxScrollX) {
+                        setSeeAllVisible(false);
+                    } else {
+                        setSeeAllVisible(true);
+                    }
+                });
         imgSave = findViewById(R.id.img_save);
-        imgSave.setOnClickListener(v -> {
-            if (!UIHelper.isClickThrottled()) {
-                showSaveToCollectionDialog();
-            }
-        });
+        imgSave.setOnClickListener(
+                v -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        showSaveToCollectionDialog();
+                    }
+                });
         imgDelete = findViewById(R.id.img_delete);
         imgDelete.setOnClickListener(view -> showDeleteViewBeanWidget());
         spnWidget = findViewById(R.id.spn_widget);
         idsAdapter = new ViewIdsAdapter(context, projectActivityViews);
         spnWidget.setAdapter(idsAdapter);
         spnWidget.setSelection(0);
-        spnWidget.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                idsAdapter.setPosition(position);
-                selectView(projectActivityViews.get(position));
-            }
+        spnWidget.setOnItemSelectedListener(
+                new AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(
+                            AdapterView<?> parent, View view, int position, long id) {
+                        idsAdapter.setPosition(position);
+                        selectView(projectActivityViews.get(position));
+                    }
 
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
+                    @Override
+                    public void onNothingSelected(AdapterView<?> parent) {}
+                });
         initializeGroups();
         initializeSeeAllAnimations();
         viewPropertyItems = new ViewPropertyItems(getContext());
@@ -491,7 +473,8 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
             return selectedItemPosition;
         }
 
-        private ViewIdSpinnerItem getSpinnerItem(int position, View convertView, boolean isSelected, boolean isDropDownView) {
+        private ViewIdSpinnerItem getSpinnerItem(
+                int position, View convertView, boolean isSelected, boolean isDropDownView) {
             ViewIdSpinnerItem item;
             if (convertView != null) {
                 item = (ViewIdSpinnerItem) convertView;
@@ -534,7 +517,8 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
         }
     }
 
-    private class SeeAllPropertiesFloatingItem extends LinearLayout implements View.OnClickListener {
+    private class SeeAllPropertiesFloatingItem extends LinearLayout
+            implements View.OnClickListener {
 
         private final MaterialCardView propertyMenuItem;
         private final ImageView icon;
@@ -559,10 +543,13 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
 
         private void configure(int imageResId, int propertyNameResId) {
             propertyMenuItem.setVisibility(VISIBLE);
-            propertyMenuItem.setCardBackgroundColor(MaterialColors.getColor(this, R.attr.colorPrimaryContainer));
+            propertyMenuItem.setCardBackgroundColor(
+                    MaterialColors.getColor(this, R.attr.colorPrimaryContainer));
             propertyMenuItem.setOnClickListener(this);
             icon.setImageResource(imageResId);
-            icon.setColorFilter(MaterialColors.getColor(this, R.attr.colorOnPrimaryContainer), PorterDuff.Mode.SRC_ATOP);
+            icon.setColorFilter(
+                    MaterialColors.getColor(this, R.attr.colorOnPrimaryContainer),
+                    PorterDuff.Mode.SRC_ATOP);
             title.setText(Helper.getResString(propertyNameResId));
             title.setTextColor(MaterialColors.getColor(this, R.attr.colorOnPrimaryContainer));
         }

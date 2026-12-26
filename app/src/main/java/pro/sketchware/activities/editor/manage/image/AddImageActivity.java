@@ -1,16 +1,14 @@
 package pro.sketchware.activities.editor.manage.image;
 
-import android.util.Log;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.animation.AnimationUtils;
 import android.widget.CheckBox;
@@ -18,29 +16,28 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseDialogActivity;
-import pro.sketchware.widgets.EasyDeleteEditText;
-
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import java.io.File;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-
-import pro.sketchware.core.exception.SketchwareException;
-import pro.sketchware.util.io.UriPathResolver;
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.core.validation.FileNameValidator;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.graphics.BitmapUtil;
-import pro.sketchware.util.io.EncryptedFileUtil;
-import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.exception.CompileException;
+import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.validation.FileNameValidator;
+import pro.sketchware.graphics.BitmapUtil;
 import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.io.EncryptedFileUtil;
+import pro.sketchware.util.io.UriPathResolver;
+import pro.sketchware.widgets.EasyDeleteEditText;
 
 public class AddImageActivity extends BaseDialogActivity implements View.OnClickListener {
 
@@ -106,43 +103,47 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
     @Override
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
-        imagePickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (preview != null) {
-                        preview.setEnabled(true);
-                        if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                            Intent data = result.getData();
-                            tv_add_photo.setVisibility(View.GONE);
-                            imageRotationDegrees = 0;
-                            imageScaleY = 1;
-                            imageScaleX = 1;
-                            if (data.getClipData() == null) {
-                                isImagePicked = true;
-                                multipleImagesPicked = false;
-                                setImageFromUri(data.getData());
-                                if (nameValidator != null) {
-                                    nameValidator.setBatchCount(1);
-                                }
-                            } else {
-                                ClipData clipData = data.getClipData();
-                                if (clipData.getItemCount() <= 1) {
-                                    isImagePicked = true;
-                                    multipleImagesPicked = false;
-                                    setImageFromUri(clipData.getItemAt(0).getUri());
-                                    if (nameValidator != null) {
-                                        nameValidator.setBatchCount(1);
-                                    }
-                                } else {
-                                    handleImagePickClipData(clipData);
-                                    multipleImagesPicked = true;
-                                    if (nameValidator != null) {
-                                        nameValidator.setBatchCount(clipData.getItemCount());
+        imagePickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (preview != null) {
+                                preview.setEnabled(true);
+                                if (result.getResultCode() == RESULT_OK
+                                        && result.getData() != null) {
+                                    Intent data = result.getData();
+                                    tv_add_photo.setVisibility(View.GONE);
+                                    imageRotationDegrees = 0;
+                                    imageScaleY = 1;
+                                    imageScaleX = 1;
+                                    if (data.getClipData() == null) {
+                                        isImagePicked = true;
+                                        multipleImagesPicked = false;
+                                        setImageFromUri(data.getData());
+                                        if (nameValidator != null) {
+                                            nameValidator.setBatchCount(1);
+                                        }
+                                    } else {
+                                        ClipData clipData = data.getClipData();
+                                        if (clipData.getItemCount() <= 1) {
+                                            isImagePicked = true;
+                                            multipleImagesPicked = false;
+                                            setImageFromUri(clipData.getItemAt(0).getUri());
+                                            if (nameValidator != null) {
+                                                nameValidator.setBatchCount(1);
+                                            }
+                                        } else {
+                                            handleImagePickClipData(clipData);
+                                            multipleImagesPicked = true;
+                                            if (nameValidator != null) {
+                                                nameValidator.setBatchCount(
+                                                        clipData.getItemCount());
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
-                });
+                        });
         setDialogTitle(Helper.getResString(R.string.design_manager_image_title_add_image));
         setOkButtonText(Helper.getResString(R.string.common_word_save));
         setContentView(R.layout.manage_image_add);
@@ -171,7 +172,12 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
         ed_input_edittext = ed_input.getEditText();
         ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_image_hint_enter_image_name));
-        nameValidator = new FileNameValidator(this, ed_input.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedImageNames());
+        nameValidator =
+                new FileNameValidator(
+                        this,
+                        ed_input.getTextInputLayout(),
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getReservedImageNames());
         nameValidator.setBatchCount(1);
         chk_collection.setText(R.string.design_manager_title_add_to_collection);
         tv_add_photo.setText(R.string.design_manager_image_title_add_image);
@@ -198,7 +204,13 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
             imageRotationDegrees = image.rotate;
             imageScaleX = image.flipHorizontal;
             imageScaleY = image.flipVertical;
-            nameValidator = new FileNameValidator(this, ed_input.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedImageNames(), image.resName);
+            nameValidator =
+                    new FileNameValidator(
+                            this,
+                            ed_input.getTextInputLayout(),
+                            BlockConstants.RESERVED_KEYWORDS,
+                            getReservedImageNames(),
+                            image.resName);
             nameValidator.setBatchCount(1);
             ed_input_edittext.setText(image.resName);
             ed_input_edittext.setEnabled(false);
@@ -221,15 +233,25 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
     }
 
     private void refreshPreview() {
-        preview.setImageBitmap(BitmapUtil.scaleAndRotateBitmap(BitmapUtil.rotateBitmap(BitmapUtil.decodeSampledBitmap(imageFilePath, 1024, 1024), imageExifOrientation), imageRotationDegrees, imageScaleX, imageScaleY));
+        preview.setImageBitmap(
+                BitmapUtil.scaleAndRotateBitmap(
+                        BitmapUtil.rotateBitmap(
+                                BitmapUtil.decodeSampledBitmap(imageFilePath, 1024, 1024),
+                                imageExifOrientation),
+                        imageRotationDegrees,
+                        imageScaleX,
+                        imageScaleY));
     }
 
     private void save() {
         if (validateAndCheckFile(nameValidator)) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                showLoadingDialog();
-                new SaveAsyncTask(this).execute();
-            }, 500L);
+            new Handler(Looper.getMainLooper())
+                    .postDelayed(
+                            () -> {
+                                showLoadingDialog();
+                                new SaveAsyncTask(this).execute();
+                            },
+                            500L);
         }
     }
 
@@ -246,14 +268,20 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
 
     private void pickImages(boolean allowMultiple) {
         try {
-            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            Intent intent =
+                    new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
             intent.setType("image/*");
             if (allowMultiple) {
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             }
-            imagePickerLauncher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
+            imagePickerLauncher.launch(
+                    Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
         } catch (ActivityNotFoundException unused) {
-            SketchToast.warning(this, Helper.getResString(R.string.common_error_activity_not_found), SketchToast.TOAST_NORMAL).show();
+            SketchToast.warning(
+                            this,
+                            Helper.getResString(R.string.common_error_activity_not_found),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
         }
     }
 
@@ -267,7 +295,9 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
         if (indexOfFilenameExtension < 0) {
             indexOfFilenameExtension = path.length();
         }
-        if (ed_input_edittext != null && (ed_input_edittext.getText() == null || ed_input_edittext.getText().length() <= 0)) {
+        if (ed_input_edittext != null
+                && (ed_input_edittext.getText() == null
+                        || ed_input_edittext.getText().length() <= 0)) {
             int nameStart = path.lastIndexOf("/") + 1;
             if (nameStart <= indexOfFilenameExtension) {
                 ed_input_edittext.setText(path.substring(nameStart, indexOfFilenameExtension));
@@ -358,8 +388,12 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
         public void execute() {
             var activity = this.activity.get();
             if (activity == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(activity), "AddImageActivity$SaveAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
+            BackgroundTasks.runSerial(
+                    TaskHost.of(activity),
+                    "AddImageActivity$SaveAsyncTask",
+                    this::doWork,
+                    this::onSuccess,
+                    this::onError);
         }
 
         private void onSuccess() {
@@ -377,107 +411,79 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
             activity.finish();
         }
 
-        private void doWork() throws SketchwareException {
+        private void doWork() throws CompileException, IOException {
             var activity = this.activity.get();
             if (activity == null) return;
-            try {
-                if (!activity.multipleImagesPicked) {
-                    if (!activity.editing) {
-                        var image = new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                Helper.getText(activity.ed_input_edittext).trim(), activity.imageFilePath);
-                        image.savedPos = 1;
-                        image.isNew = true;
-                        image.rotate = activity.imageRotationDegrees;
-                        image.flipVertical = activity.imageScaleY;
-                        image.flipHorizontal = activity.imageScaleX;
-                        if (activity.chk_collection.isChecked()) {
-                            ImageCollectionManager.getInstance().addResource(activity.sc_id, image);
-                        }
-                        activity.images.add(image);
-                    } else if (!activity.isImagePicked) {
-                        var image = activity.image;
-                        image.rotate = activity.imageRotationDegrees;
-                        image.flipHorizontal = activity.imageScaleX;
-                        image.flipVertical = activity.imageScaleY;
-                        image.isEdited = true;
-                    } else {
-                        var image = activity.image;
-                        image.resFullName = activity.imageFilePath;
-                        image.savedPos = 1;
-                        image.rotate = activity.imageRotationDegrees;
-                        image.flipVertical = activity.imageScaleY;
-                        image.flipHorizontal = activity.imageScaleX;
-                        image.isEdited = true;
-                    }
-                } else {
-                    var toAdd = new ArrayList<ProjectResourceBean>();
-                    int nameIdx = 0;
-                    while (nameIdx < activity.pickedImageUris.size()) {
-                        var uri = activity.pickedImageUris.get(nameIdx);
-                        var imageName = Helper.getText(activity.ed_input_edittext).trim() + "_" + ++nameIdx;
-                        var imageFilePath = UriPathResolver.resolve(activity.getApplicationContext(), uri);
-                        if (imageFilePath == null) {
-                            return;
-                        }
-                        var image = new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                imageName, imageFilePath);
-                        image.savedPos = 1;
-                        image.isNew = true;
-                        image.rotate = BitmapUtil.getExifRotation(imageFilePath);
-                        image.flipVertical = 1;
-                        image.flipHorizontal = 1;
-                        toAdd.add(image);
-                    }
+            if (!activity.multipleImagesPicked) {
+                if (!activity.editing) {
+                    var image =
+                            new ProjectResourceBean(
+                                    ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                    Helper.getText(activity.ed_input_edittext).trim(),
+                                    activity.imageFilePath);
+                    image.savedPos = 1;
+                    image.isNew = true;
+                    image.rotate = activity.imageRotationDegrees;
+                    image.flipVertical = activity.imageScaleY;
+                    image.flipHorizontal = activity.imageScaleX;
                     if (activity.chk_collection.isChecked()) {
-                        ImageCollectionManager.getInstance().addResources(activity.sc_id, toAdd, true);
+                        ImageCollectionManager.getInstance().addResource(activity.sc_id, image);
                     }
-                    activity.multipleImagesPicked = false;
-                    activity.images.addAll(toAdd);
+                    activity.images.add(image);
+                } else if (!activity.isImagePicked) {
+                    var image = activity.image;
+                    image.rotate = activity.imageRotationDegrees;
+                    image.flipHorizontal = activity.imageScaleX;
+                    image.flipVertical = activity.imageScaleY;
+                    image.isEdited = true;
+                } else {
+                    var image = activity.image;
+                    image.resFullName = activity.imageFilePath;
+                    image.savedPos = 1;
+                    image.rotate = activity.imageRotationDegrees;
+                    image.flipVertical = activity.imageScaleY;
+                    image.flipHorizontal = activity.imageScaleX;
+                    image.isEdited = true;
                 }
-            } catch (Exception e) {
-                // the bytecode's lying
-                // noinspection ConstantValue
-                if (e instanceof CompileException compileException) {
-                    var errorMessage = compileException.getMessage();
-                    var code = switch (errorMessage) {
-                        case "fail_to_copy" -> R.string.collection_failed_to_copy;
-                        case "file_no_exist" -> R.string.collection_no_exist_file;
-                        case "duplicate_name" -> R.string.collection_duplicated_name;
-                        default -> 0;
-                    };
-                    var message = code != 0 ? activity.getString(code) : null;
-
-                    var a = compileException.getErrorDetails();
-                    if (a != null && !a.isEmpty()) {
-                        var names = "";
-                        for (String name : a) {
-                            if (!names.isEmpty()) {
-                                names += ", ";
-                            }
-                            names += name;
-                        }
-                        message += "[" + names + "]";
+            } else {
+                var toAdd = new ArrayList<ProjectResourceBean>();
+                int nameIdx = 0;
+                while (nameIdx < activity.pickedImageUris.size()) {
+                    var uri = activity.pickedImageUris.get(nameIdx);
+                    var imageName =
+                            Helper.getText(activity.ed_input_edittext).trim() + "_" + ++nameIdx;
+                    var imageFilePath =
+                            UriPathResolver.resolve(activity.getApplicationContext(), uri);
+                    if (imageFilePath == null) {
+                        throw new CompileException("file_no_exist");
                     }
-                    throw new SketchwareException(message);
+                    var image =
+                            new ProjectResourceBean(
+                                    ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                    imageName,
+                                    imageFilePath);
+                    image.savedPos = 1;
+                    image.isNew = true;
+                    image.rotate = BitmapUtil.getExifRotation(imageFilePath);
+                    image.flipVertical = 1;
+                    image.flipHorizontal = 1;
+                    toAdd.add(image);
                 }
-                Log.e("AddImageActivity", e.getMessage(), e);
-                throw new SketchwareException(e.getMessage());
+                if (activity.chk_collection.isChecked()) {
+                    ImageCollectionManager.getInstance().addResources(activity.sc_id, toAdd, true);
+                }
+                activity.multipleImagesPicked = false;
+                activity.images.addAll(toAdd);
             }
         }
 
         private void onError(Throwable error) {
             var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return errorMessage;
+            if (activity != null)
+                activity.showLoadingError(
+                        error instanceof CompileException failure
+                                ? failure.getDisplayMessage(activity)
+                                : error.getMessage());
         }
     }
 }

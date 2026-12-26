@@ -83,6 +83,14 @@ public class ResourceManager {
         cacheSignature = new ObjectKey(String.valueOf(System.currentTimeMillis()));
     }
 
+    public static boolean isResourceFileName(String name) {
+        return name != null
+                && !name.isEmpty()
+                && !name.equals(".")
+                && !name.equals("..")
+                && new File(name).getName().equals(name);
+    }
+
     public void cleanupAllResources() {
         cleanupUnusedImages();
         cleanupUnusedSounds();

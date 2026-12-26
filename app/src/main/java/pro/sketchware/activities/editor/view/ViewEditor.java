@@ -35,12 +35,13 @@ import androidx.core.view.OneShotPreDrawListener;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.resources.MaterialAttributes;
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
 import pro.sketchware.activities.editor.view.item.ItemHorizontalScrollView;
 import pro.sketchware.activities.editor.view.item.ItemVerticalScrollView;
 import pro.sketchware.activities.editor.view.palette.IconAdView;
@@ -55,7 +56,6 @@ import pro.sketchware.activities.editor.view.palette.WidgetPaletteIcon;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.beans.WidgetCollectionBean;
@@ -63,12 +63,11 @@ import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.callback.BuildCallback;
 import pro.sketchware.core.callback.SimpleCallback;
 import pro.sketchware.core.layout.ViewTypeNames;
+import pro.sketchware.core.project.CollectionResources;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectThemeColors;
 import pro.sketchware.core.project.RemovedViewLogic;
-import pro.sketchware.core.project.ResourceManager;
-import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.util.DeviceUtil;
@@ -78,7 +77,6 @@ import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
 import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.io.EncryptedFileUtil;
 import pro.sketchware.util.io.SharedPrefsHelper;
 
 @SuppressLint({"ClickableViewAccessibility", "SetTextI18n"})
@@ -287,7 +285,6 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     @Override
     public boolean onTouch(View view, MotionEvent motionEvent) {
-        String parentId;
         int actionMasked = motionEvent.getActionMasked();
         if (motionEvent.getPointerId(motionEvent.getActionIndex()) > 0) {
             return true;
@@ -404,51 +401,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                 } else {
                     viewPane.resetView(false);
                     if (currentTouchedView instanceof WidgetPaletteIcon favorite) {
-                        ArrayList<ViewBean> widgetViews = new ArrayList<>();
-                        ResourceManager resources = ProjectDataManager.getResourceManager(scId);
-                        EncryptedFileUtil fileUtil = new EncryptedFileUtil();
-                        boolean imagesAdded = false;
-                        for (ViewBean viewBean : favorite.getData()) {
-                            widgetViews.add(viewBean.clone());
-                            String background = viewBean.layout.backgroundResource;
-                            imagesAdded |= copyFavoriteImage(resources, fileUtil, background);
-                            imagesAdded |=
-                                    copyFavoriteImage(resources, fileUtil, viewBean.image.resName);
-                        }
-                        if (imagesAdded) {
-                            SketchToast.toast(
-                                            getContext(),
-                                            Helper.getResString(
-                                                    R.string
-                                                            .view_widget_favorites_image_auto_added),
-                                            SketchToast.TOAST_NORMAL)
-                                    .show();
-                        }
-                        if (!widgetViews.isEmpty()) {
-                            HashMap<String, String> idMappings = new HashMap<>();
-                            viewPane.updateViewBeanProperties(
-                                    widgetViews.get(0),
-                                    (int) motionEvent.getRawX(),
-                                    (int) motionEvent.getRawY());
-                            for (ViewBean next : widgetViews) {
-                                if (ProjectDataManager.getProjectDataManager(scId)
-                                        .hasView(projectFileBean.getXmlName(), next.id)) {
-                                    idMappings.put(next.id, generateWidgetId(next));
-                                } else {
-                                    idMappings.put(next.id, next.id);
-                                }
-                                next.id = idMappings.get(next.id);
-                                if (widgetViews.indexOf(next) != 0
-                                        && (parentId = next.parent) != null
-                                        && !parentId.isEmpty()) {
-                                    String mappedParent = idMappings.get(next.parent);
-                                    if (mappedParent != null) next.parent = mappedParent;
-                                }
-                                ProjectDataManager.getProjectDataManager(scId)
-                                        .addView(xmlName, next);
-                            }
-                            selectDroppedItem(addViews(widgetViews, true));
-                        }
+                        dropFavorite(favorite, motionEvent);
                     } else if (currentTouchedView instanceof IconBase icon) {
                         ViewBean bean = icon.getBean();
                         bean.id = generateWidgetId(bean);
@@ -536,23 +489,43 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         }
     }
 
-    private boolean copyFavoriteImage(
-            ResourceManager resources, EncryptedFileUtil fileUtil, String name) {
-        if (name == null || name.isEmpty() || resources.hasImage(name)) return false;
-        ProjectResourceBean image = ImageCollectionManager.getInstance().getResourceByName(name);
-        if (image == null) return false;
-        File collectionImages = new File(SketchwarePaths.getCollectionPath(), "image/data");
-        File projectImages = new File(SketchwarePaths.getImagesPath(), scId);
+    private void dropFavorite(WidgetPaletteIcon favorite, MotionEvent event) {
+        var views = new ArrayList<ViewBean>();
+        for (ViewBean view : favorite.getData()) views.add(view.clone());
+        if (views.isEmpty()) return;
+        var images = CollectionResources.fromWidgets(views).images();
         try {
-            fileUtil.copyFile(
-                    new File(collectionImages, image.resFullName).getPath(),
-                    new File(projectImages, image.resFullName).getPath());
-        } catch (IOException e) {
-            LogUtil.e("ViewEditor", "Cannot copy favorite image " + name, e);
-            return false;
+            if (ImageCollectionManager.getInstance()
+                    .importWidgetImages(images, ProjectDataManager.getResourceManager(scId))) {
+                SketchToast.toast(
+                                getContext(),
+                                R.string.view_widget_favorites_image_auto_added,
+                                SketchToast.TOAST_NORMAL)
+                        .show();
+            }
+        } catch (IOException | InvalidPathException e) {
+            LogUtil.e("ViewEditor", "Cannot import saved widget images", e);
+            SketchToast.warning(
+                            getContext(),
+                            CollectionDialogs.resourceErrorMessage(e),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
+            return;
         }
-        resources.images.add(image);
-        return true;
+
+        var data = ProjectDataManager.getProjectDataManager(scId);
+        var ids = new HashMap<String, String>();
+        ViewBean root = views.get(0);
+        viewPane.updateViewBeanProperties(root, (int) event.getRawX(), (int) event.getRawY());
+        for (ViewBean view : views) {
+            String original = view.id;
+            if (data.hasView(projectFileBean.getXmlName(), original))
+                view.id = generateWidgetId(view);
+            ids.put(original, view.id);
+            if (view != root) view.parent = ids.getOrDefault(view.parent, view.parent);
+            data.addView(xmlName, view);
+        }
+        selectDroppedItem(addViews(views, true));
     }
 
     private void initialize(Context context) {
@@ -906,8 +879,16 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         dialog.setPositiveButton(
                 Helper.getResString(R.string.common_word_delete),
                 (v, which) -> {
-                    WidgetCollectionManager.getInstance().removeWidget(widgetName, true);
-                    setFavoriteData(WidgetCollectionManager.getInstance().getWidgets());
+                    var widgets = WidgetCollectionManager.getInstance();
+                    if (!widgets.removeWidget(widgetName, true)) {
+                        SketchToast.warning(
+                                        getContext(),
+                                        R.string.common_message_save_failed,
+                                        SketchToast.TOAST_NORMAL)
+                                .show();
+                        return;
+                    }
+                    setFavoriteData(widgets.getWidgets());
                     v.dismiss();
                 });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);

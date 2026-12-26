@@ -1,15 +1,13 @@
 package pro.sketchware.activities.editor.manage.image;
 
-import android.util.Log;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.animation.AnimationUtils;
 import android.widget.CheckBox;
@@ -17,29 +15,28 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseDialogActivity;
-import pro.sketchware.widgets.EasyDeleteEditText;
-
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-
-import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.core.exception.SketchwareException;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.io.UriPathResolver;
-import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.core.validation.FileNameValidator;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.graphics.BitmapUtil;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.exception.CompileException;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.exception.CompileException;
+import pro.sketchware.core.exception.SketchwareException;
+import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.core.project.ImageCollectionManager;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.validation.FileNameValidator;
+import pro.sketchware.graphics.BitmapUtil;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.io.UriPathResolver;
+import pro.sketchware.widgets.EasyDeleteEditText;
 
 public class AddImageCollectionActivity extends BaseDialogActivity implements View.OnClickListener {
 
@@ -117,22 +114,25 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        imagePickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (preview != null) {
-                        preview.setEnabled(true);
-                        if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                            imageRotationDegrees = 0;
-                            imageScaleY = 1;
-                            imageScaleX = 1;
-                            isImagePicked = true;
-                            setImageFromUri(result.getData().getData());
-                            if (imageNameValidator != null) {
-                                imageNameValidator.setBatchCount(1);
+        imagePickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (preview != null) {
+                                preview.setEnabled(true);
+                                if (result.getResultCode() == RESULT_OK
+                                        && result.getData() != null) {
+                                    imageRotationDegrees = 0;
+                                    imageScaleY = 1;
+                                    imageScaleX = 1;
+                                    isImagePicked = true;
+                                    setImageFromUri(result.getData().getData());
+                                    if (imageNameValidator != null) {
+                                        imageNameValidator.setBatchCount(1);
+                                    }
+                                }
                             }
-                        }
-                    }
-                });
+                        });
         setDialogTitle(Helper.getResString(R.string.design_manager_image_title_add_image));
         setOkButtonText(Helper.getResString(R.string.common_word_save));
         setContentView(R.layout.manage_image_add);
@@ -158,7 +158,12 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         ed_input_edittext = ed_input.getEditText();
         ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_image_hint_enter_image_name));
-        imageNameValidator = new FileNameValidator(this, ed_input.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedImageNames());
+        imageNameValidator =
+                new FileNameValidator(
+                        this,
+                        ed_input.getTextInputLayout(),
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getReservedImageNames());
         imageNameValidator.setBatchCount(1);
         tv_add_photo.setText(R.string.design_manager_image_title_add_image);
         preview.setOnClickListener(this);
@@ -178,8 +183,15 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         super.onPostCreate(savedInstanceState);
         if (editing) {
             editTarget.isEdited = true;
-            setDialogTitle(Helper.getResString(R.string.design_manager_image_title_edit_image_name));
-            imageNameValidator = new FileNameValidator(this, ed_input.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedImageNames(), editTarget.resName);
+            setDialogTitle(
+                    Helper.getResString(R.string.design_manager_image_title_edit_image_name));
+            imageNameValidator =
+                    new FileNameValidator(
+                            this,
+                            ed_input.getTextInputLayout(),
+                            BlockConstants.RESERVED_KEYWORDS,
+                            getReservedImageNames(),
+                            editTarget.resName);
             imageNameValidator.setBatchCount(1);
             ed_input_edittext.setText(editTarget.resName);
             chk_collection.setVisibility(View.GONE);
@@ -200,24 +212,40 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
 
     private void pickImage() {
         try {
-            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            Intent intent =
+                    new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
             intent.setType("image/*");
-            imagePickerLauncher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
+            imagePickerLauncher.launch(
+                    Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
         } catch (ActivityNotFoundException unused) {
-            SketchToast.warning(this, Helper.getResString(R.string.common_error_activity_not_found), SketchToast.TOAST_NORMAL).show();
+            SketchToast.warning(
+                            this,
+                            Helper.getResString(R.string.common_error_activity_not_found),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
         }
     }
 
     private void refreshPreview() {
-        preview.setImageBitmap(BitmapUtil.scaleAndRotateBitmap(BitmapUtil.rotateBitmap(BitmapUtil.decodeSampledBitmap(imageFilePath, 1024, 1024), imageExifOrientation), imageRotationDegrees, imageScaleX, imageScaleY));
+        preview.setImageBitmap(
+                BitmapUtil.scaleAndRotateBitmap(
+                        BitmapUtil.rotateBitmap(
+                                BitmapUtil.decodeSampledBitmap(imageFilePath, 1024, 1024),
+                                imageExifOrientation),
+                        imageRotationDegrees,
+                        imageScaleX,
+                        imageScaleY));
     }
 
     private void save() {
         if (validateAndCheckFile(imageNameValidator)) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                showLoadingDialog();
-                new SaveAsyncTask(this).execute();
-            }, 500L);
+            new Handler(Looper.getMainLooper())
+                    .postDelayed(
+                            () -> {
+                                showLoadingDialog();
+                                new SaveAsyncTask(this).execute();
+                            },
+                            500L);
         }
     }
 
@@ -253,7 +281,9 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         if (indexOfFilenameExtension < 0) {
             indexOfFilenameExtension = path.length();
         }
-        if (ed_input_edittext != null && (ed_input_edittext.getText() == null || ed_input_edittext.getText().length() <= 0)) {
+        if (ed_input_edittext != null
+                && (ed_input_edittext.getText() == null
+                        || ed_input_edittext.getText().length() <= 0)) {
             int nameStart = path.lastIndexOf("/") + 1;
             if (nameStart <= indexOfFilenameExtension) {
                 ed_input_edittext.setText(path.substring(nameStart, indexOfFilenameExtension));
@@ -286,7 +316,13 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
     }
 
     private String getResourceFilePath(ProjectResourceBean projectResourceBean) {
-        return SketchwarePaths.getCollectionPath() + File.separator + "image" + File.separator + "data" + File.separator + projectResourceBean.resFullName;
+        return SketchwarePaths.getCollectionPath()
+                + File.separator
+                + "image"
+                + File.separator
+                + "data"
+                + File.separator
+                + projectResourceBean.resFullName;
     }
 
     private static class SaveAsyncTask {
@@ -299,79 +335,61 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         public void execute() {
             var activity = this.activity.get();
             if (activity == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(activity), "AddImageCollectionActivity$SaveAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
+            BackgroundTasks.runSerial(
+                    TaskHost.of(activity),
+                    "AddImageCollectionActivity$SaveAsyncTask",
+                    this::doWork,
+                    this::onSuccess,
+                    this::onError);
         }
 
         private void onSuccess() {
             var activity = this.activity.get();
             if (activity == null) return;
-            SketchToast.toast(activity.getApplicationContext(), activity.getString(
-                    activity.editing ? R.string.design_manager_message_edit_complete :
-                            R.string.design_manager_message_add_complete), SketchToast.TOAST_NORMAL).show();
+            SketchToast.toast(
+                            activity.getApplicationContext(),
+                            activity.getString(
+                                    activity.editing
+                                            ? R.string.design_manager_message_edit_complete
+                                            : R.string.design_manager_message_add_complete),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
             activity.dismissLoadingDialog();
             activity.finish();
         }
 
-        private void doWork() throws SketchwareException {
+        private void doWork() throws CompileException, SketchwareException {
             var activity = this.activity.get();
             if (activity == null) return;
-            try {
-                if (!activity.editing) {
-                    var image = new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                            Helper.getText(activity.ed_input_edittext).trim(), activity.imageFilePath);
-                    image.savedPos = 1;
-                    image.isNew = true;
-                    image.rotate = activity.imageRotationDegrees;
-                    image.flipVertical = activity.imageScaleY;
-                    image.flipHorizontal = activity.imageScaleX;
-                    ImageCollectionManager.getInstance().addResource(activity.sc_id, image);
-                } else {
-                    ImageCollectionManager.getInstance().renameResource(activity.editTarget, Helper.getText(activity.ed_input_edittext), false);
-                }
-            } catch (Exception e) {
-                // the bytecode's lying
-                // noinspection ConstantValue
-                if (e instanceof CompileException compileException) {
-                    var messageId = switch (compileException.getMessage()) {
-                        case "fail_to_copy" -> R.string.collection_failed_to_copy;
-                        case "file_no_exist" -> R.string.collection_no_exist_file;
-                        case "duplicate_name" -> R.string.collection_duplicated_name;
-                        default -> 0;
-                    };
-                    var message = messageId != 0 ? activity.getString(messageId) : "";
-
-                    var a = compileException.getErrorDetails();
-                    if (a != null && !a.isEmpty()) {
-                        var names = "";
-                        for (String name : a) {
-                            if (!names.isEmpty()) {
-                                names += ", ";
-                            }
-                            names += name;
-                        }
-                        message += "[" + names + "]";
-                    }
-                    throw new SketchwareException(message);
-                }
-                Log.e("AddImageCollectionActivity", e.getMessage(), e);
-                throw new SketchwareException(e.getMessage());
+            if (!activity.editing) {
+                var image =
+                        new ProjectResourceBean(
+                                ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                Helper.getText(activity.ed_input_edittext).trim(),
+                                activity.imageFilePath);
+                image.savedPos = 1;
+                image.isNew = true;
+                image.rotate = activity.imageRotationDegrees;
+                image.flipVertical = activity.imageScaleY;
+                image.flipHorizontal = activity.imageScaleX;
+                ImageCollectionManager.getInstance().addResource(activity.sc_id, image);
+            } else if (!ImageCollectionManager.getInstance()
+                    .renameResource(
+                            activity.editTarget,
+                            Helper.getText(activity.ed_input_edittext),
+                            true)) {
+                throw new SketchwareException(
+                        activity.getString(R.string.common_message_save_failed));
             }
         }
 
         private void onError(Throwable error) {
             var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return errorMessage;
+            if (activity != null)
+                activity.showLoadingError(
+                        error instanceof CompileException failure
+                                ? failure.getDisplayMessage(activity)
+                                : error.getMessage());
         }
     }
 }

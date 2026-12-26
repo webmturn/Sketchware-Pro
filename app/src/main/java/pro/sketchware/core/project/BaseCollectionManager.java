@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.List;
 import pro.sketchware.beans.CollectionBean;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
@@ -48,11 +49,7 @@ public abstract class BaseCollectionManager {
                         Log.w("BaseCollectionManager", "Skipping invalid collection entry", e);
                         continue;
                     }
-                    if (collection == null
-                            || TextUtils.isEmpty(collection.name)
-                            || TextUtils.isEmpty(collection.data)) continue;
-
-                    if (fileUtil.exists(dataDirPath + File.separator + collection.data)) {
+                    if (collection != null && isValidEntry(collection)) {
                         collections.add(collection);
                     }
                 }
@@ -62,6 +59,12 @@ public abstract class BaseCollectionManager {
         }
     }
 
+    protected boolean isValidEntry(CollectionBean entry) {
+        return !TextUtils.isEmpty(entry.name)
+                && !TextUtils.isEmpty(entry.data)
+                && fileUtil.exists(dataDirPath + File.separator + entry.data);
+    }
+
     public synchronized void clearCollections() {
         if (collections != null) {
             collections.clear();
@@ -69,17 +72,22 @@ public abstract class BaseCollectionManager {
         }
     }
 
-    public synchronized void saveCollections() {
-        if (collections == null) return;
+    public synchronized boolean saveCollections() {
+        if (collections == null || writeCollections(collections)) return true;
+        loadCollections();
+        return false;
+    }
+
+    protected boolean writeCollections(List<CollectionBean> entries) {
         StringBuilder contentBuilder = new StringBuilder(1024);
-        for (CollectionBean collection : collections) {
+        for (CollectionBean collection : entries) {
             contentBuilder.append(gson.toJson(collection)).append("\n");
         }
         try {
-            fileUtil.deleteFileByPath(collectionFilePath);
-            fileUtil.writeText(collectionFilePath, contentBuilder.toString());
-        } catch (Exception e) {
+            return fileUtil.writeText(collectionFilePath, contentBuilder.toString());
+        } catch (SecurityException e) {
             Log.e("BaseCollectionManager", "Failed to save collections", e);
+            return false;
         }
     }
 }

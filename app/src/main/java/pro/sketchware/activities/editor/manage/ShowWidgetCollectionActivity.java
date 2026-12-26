@@ -6,31 +6,27 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-
 import androidx.annotation.NonNull;
-
+import java.util.ArrayList;
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.view.ItemView;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.WidgetCollectionBean;
-import pro.sketchware.activities.editor.view.ItemView;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-
-import java.util.ArrayList;
-
-import pro.sketchware.util.DeviceUtil;
-import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.core.project.WidgetCollectionManager;
-import pro.sketchware.util.SketchToast;
 import pro.sketchware.core.project.ResourceManager;
-import pro.sketchware.util.UIHelper;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.core.project.WidgetCollectionManager;
+import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.databinding.ManageCollectionShowWidgetBinding;
+import pro.sketchware.util.DeviceUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UI;
+import pro.sketchware.util.UIHelper;
 
-public class ShowWidgetCollectionActivity extends BaseAppCompatActivity implements View.OnClickListener {
+public class ShowWidgetCollectionActivity extends BaseAppCompatActivity
+        implements View.OnClickListener {
     private String widgetName;
     private EditText widgetNameInput;
     private UniqueNameValidator widgetNameValidator;
@@ -54,8 +50,13 @@ public class ShowWidgetCollectionActivity extends BaseAppCompatActivity implemen
 
     private void setActionContainerHeight() {
         binding.layoutButton.measure(0, 0);
-        binding.scrollView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                getResources().getDisplayMetrics().heightPixels - DeviceUtil.getToolbarHeight(getApplicationContext()) - UI.getStatusBarHeight(getApplicationContext()) - binding.layoutButton.getMeasuredHeight()));
+        binding.scrollView.setLayoutParams(
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        getResources().getDisplayMetrics().heightPixels
+                                - DeviceUtil.getToolbarHeight(getApplicationContext())
+                                - UI.getStatusBarHeight(getApplicationContext())
+                                - binding.layoutButton.getMeasuredHeight()));
         binding.scrollView.requestLayout();
     }
 
@@ -65,9 +66,10 @@ public class ShowWidgetCollectionActivity extends BaseAppCompatActivity implemen
         if (id == R.id.img_back) {
             getOnBackPressedDispatcher().onBackPressed();
         } else if (id == R.id.save_button && widgetNameValidator.isValid()) {
-            WidgetCollectionManager.getInstance().renameWidget(widgetName, Helper.getText(widgetNameInput), true);
-            SketchToast.toast(getApplicationContext(), Helper.getResString(R.string.design_manager_message_edit_complete), SketchToast.TOAST_NORMAL).show();
-            finish();
+            CollectionDialogs.finishRename(
+                    this,
+                    WidgetCollectionManager.getInstance()
+                            .renameWidget(widgetName, Helper.getText(widgetNameInput), true));
         }
     }
 
@@ -87,31 +89,40 @@ public class ShowWidgetCollectionActivity extends BaseAppCompatActivity implemen
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowTitleEnabled(true);
 
-        binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!UIHelper.isClickThrottled()) {
-                getOnBackPressedDispatcher().onBackPressed();
-            }
-        });
+        binding.toolbar.setNavigationOnClickListener(
+                v -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        getOnBackPressedDispatcher().onBackPressed();
+                    }
+                });
 
         widgetName = getIntent().getStringExtra("widget_name");
         String sc_id = getIntent().getStringExtra("sc_id");
         binding.pane.initialize(sc_id, true);
         binding.pane.setVerticalScrollBarEnabled(true);
-        ResourceManager kCVar = new ResourceManager("", SketchwarePaths.getCollectionPath() + "/image/data/", "", "");
-        kCVar.setImages(ImageCollectionManager.getInstance().getResources());
-        binding.pane.setResourceManager(kCVar);
+        ResourceManager resources =
+                new ResourceManager(
+                        "", SketchwarePaths.getCollectionPath() + "/image/data/", "", "");
+        resources.images = ImageCollectionManager.getInstance().getResources();
+        binding.pane.setResourceManager(resources);
         widgetNameInput = binding.edInput.getEditText();
         widgetNameInput.setPrivateImeOptions("defaultInputmode=english;");
         widgetNameInput.setText(widgetName);
-        binding.edInput.setHint(Helper.getResString(R.string.design_manager_widget_hint_enter_widget_name));
+        binding.edInput.setHint(
+                Helper.getResString(R.string.design_manager_widget_hint_enter_widget_name));
         binding.saveButton.setOnClickListener(this);
-        widgetNameValidator = new UniqueNameValidator(this, binding.edInput.getTextInputLayout(), WidgetCollectionManager.getInstance().getWidgetNames());
+        widgetNameValidator =
+                new UniqueNameValidator(
+                        this,
+                        binding.edInput.getTextInputLayout(),
+                        WidgetCollectionManager.getInstance().getWidgetNames());
     }
 
     @Override
     public void onPostCreate(Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
-        WidgetCollectionBean widget = WidgetCollectionManager.getInstance().getWidgetByName(widgetName);
+        WidgetCollectionBean widget =
+                WidgetCollectionManager.getInstance().getWidgetByName(widgetName);
         if (widget != null) {
             loadViews(widget.widgets);
             setActionContainerHeight();

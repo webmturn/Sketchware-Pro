@@ -1,25 +1,13 @@
 package pro.sketchware.core.project;
 
-import android.util.Log;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.IOException;
-import java.io.StringReader;
 import java.util.ArrayList;
 import pro.sketchware.beans.CollectionBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.WidgetCollectionBean;
 import pro.sketchware.core.exception.CompileException;
 
-public class WidgetCollectionManager extends BaseCollectionManager {
+public class WidgetCollectionManager extends InlineCollectionManager {
     private static volatile WidgetCollectionManager instance;
-    private Gson widgetGson;
-
-    public WidgetCollectionManager() {
-        initializeGson();
-    }
 
     public static WidgetCollectionManager getInstance() {
         if (instance == null) {
@@ -32,99 +20,52 @@ public class WidgetCollectionManager extends BaseCollectionManager {
         return instance;
     }
 
-    public WidgetCollectionBean getWidgetByName(String widgetName) {
-        for (CollectionBean collection : collections) {
-            if (collection.name.equals(widgetName)) {
-                return new WidgetCollectionBean(
-                        collection.name,
-                        ProjectDataParser.parseViewBeans(widgetGson, collection.data));
-            }
-        }
-        return null;
-    }
-
-    public void renameWidget(String oldName, String newName, boolean save) {
-        for (CollectionBean collection : collections) {
-            if (collection.name.equals(oldName)) {
-                collection.name = newName;
-                break;
-            }
-        }
-        if (save) saveCollections();
-    }
-
-    public void addWidget(String widgetName, ArrayList<ViewBean> widgets, boolean save)
-            throws CompileException {
-        if (collections == null) initialize();
-        if (widgetGson == null) initializeGson();
-        for (CollectionBean collection : collections) {
-            if (collection.name.equals(widgetName)) {
-                throw new CompileException("duplicate_name");
-            }
-        }
-        StringBuilder contentBuilder = new StringBuilder();
-        for (ViewBean widget : widgets) {
-            contentBuilder.append(widgetGson.toJson(widget)).append("\n");
-        }
-        collections.add(new CollectionBean(widgetName, contentBuilder.toString()));
-        if (save) saveCollections();
-    }
-
-    public void removeWidget(String widgetName, boolean save) {
-        collections.removeIf(collection -> collection.name.equals(widgetName));
-        if (save) saveCollections();
-    }
-
-    public void initializePaths() {
-        String basePath =
-                SketchwarePaths.getCollectionPath() + File.separator + "widget" + File.separator;
-        collectionFilePath = basePath + "list";
-        dataDirPath = basePath + "data";
-    }
-
     @Override
-    public void loadCollections() {
-        collections = new ArrayList<>();
-        try {
-            if (fileUtil.exists(collectionFilePath)) {
-                String content = fileUtil.readFile(collectionFilePath);
-                try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        if (line.isEmpty()) continue;
-                        CollectionBean collection = gson.fromJson(line, CollectionBean.class);
-                        collections.add(collection);
-                    }
-                }
-            }
-        } catch (IOException e) {
-            Log.e("WidgetCollectionManager", "Failed to load collections", e);
-        }
+    public void initializePaths() {
+        initializePaths("widget");
     }
 
-    public ArrayList<WidgetCollectionBean> getWidgets() {
+    public synchronized WidgetCollectionBean getWidgetByName(String name) {
+        var entry = findEntry(name);
+        return entry == null ? null : parse(entry);
+    }
+
+    public synchronized ArrayList<WidgetCollectionBean> getWidgets() {
         if (collections == null) initialize();
-        if (widgetGson == null) initializeGson();
-        ArrayList<WidgetCollectionBean> result = new ArrayList<>();
-        for (CollectionBean collection : collections) {
-            result.add(
-                    new WidgetCollectionBean(
-                            collection.name,
-                            ProjectDataParser.parseViewBeans(widgetGson, collection.data)));
-        }
+        var result = new ArrayList<WidgetCollectionBean>(collections.size());
+        for (var entry : collections) result.add(parse(entry));
         return result;
     }
 
-    public ArrayList<String> getWidgetNames() {
-        if (collections == null) initialize();
-        ArrayList<String> names = new ArrayList<>();
-        for (CollectionBean collection : collections) {
-            names.add(collection.name);
-        }
-        return names;
+    private static WidgetCollectionBean parse(CollectionBean entry) {
+        return new WidgetCollectionBean(
+                entry.name, ProjectDataParser.parseViewBeans(CONTENT_GSON, entry.data));
     }
 
-    public final void initializeGson() {
-        widgetGson = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create();
+    public ArrayList<String> getWidgetNames() {
+        return names();
+    }
+
+    public void addWidget(String name, ArrayList<ViewBean> widgets, boolean save)
+            throws CompileException {
+        addEntry(name, null, widgets, save);
+    }
+
+    public void addFromProject(ResourceManager project, String name, ArrayList<ViewBean> widgets)
+            throws CompileException {
+        var resources = CollectionResources.fromWidgets(widgets);
+        // Non-vector XML backgrounds belong to the project's custom resources.
+        resources
+                .images()
+                .removeIf(image -> ImageCollectionManager.projectImage(project, image) == null);
+        resources.saveWith(project, () -> addWidget(name, widgets, true));
+    }
+
+    public boolean renameWidget(String oldName, String newName, boolean save) {
+        return renameEntry(oldName, newName, save);
+    }
+
+    public boolean removeWidget(String name, boolean save) {
+        return removeEntry(name, save);
     }
 }

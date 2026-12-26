@@ -1,6 +1,7 @@
 package pro.sketchware.activities.design;
 
 import static org.junit.Assert.*;
+import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.waitUntil;
 
 import android.Manifest;
 import android.app.Instrumentation;
@@ -10,10 +11,12 @@ import android.content.pm.PackageManager;
 import android.os.StrictMode;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.inspector.WindowInspector;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -51,14 +54,18 @@ import pro.sketchware.beans.MoreBlockCollectionBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BaseCollectionManager;
 import pro.sketchware.core.project.FontCollectionManager;
 import pro.sketchware.core.project.ImageCollectionManager;
+import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.SoundCollectionManager;
+import pro.sketchware.graphics.SvgUtils;
+import pro.sketchware.graphics.VectorDrawableLoader;
 
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 29)
@@ -234,6 +241,190 @@ public class MoreblockImportTest {
     }
 
     @Test
+    public void savedResourcesRoundTripThroughTheCollection() throws Exception {
+        try (var scope = new Scope()) {
+            var favorites = scope.moreBlocks();
+            String image = scope.projectImage("logo");
+            String background = scope.projectImage("background");
+            var block =
+                    favorite(
+                            resource("resource", image),
+                            resource("resource_bg", background),
+                            resource("resource_bg", image),
+                            resource("resource", "default_image"),
+                            resource("resource_bg", "NONE"),
+                            resource("resource", "app_icon"),
+                            resource("resource", "@1"),
+                            resource("font", "default_font"));
+            assertTrue(
+                    favorites.addFromProject(
+                            scope.resources(), block.name, block.spec, block.blocks));
+
+            var images = ImageCollectionManager.getInstance();
+            images.loadCollections();
+            assertEquals(2, images.getResources().size());
+            favorites.loadCollections();
+            for (var name : List.of(image, background)) {
+                Files.delete(scope.target("image", name, ".png").toPath());
+            }
+            scope.resources().images.clear();
+            scope.start(favorites.getMoreBlockByName(block.name));
+            scope.click(android.R.id.button1);
+            scope.awaitCompletion();
+
+            for (var name : List.of(image, background)) {
+                assertTrue(scope.resources().hasImage(name));
+                assertArrayEquals(
+                        new byte[] {4, 5, 6},
+                        Files.readAllBytes(scope.target("image", name, ".png").toPath()));
+            }
+        }
+    }
+
+    @Test
+    public void customVectorSurvivesCollectionImportWithoutAnOriginalSvg() throws Exception {
+        try (var scope = new Scope()) {
+            String name = scope.prefix + "badge";
+            Path vector = scope.projectVector(name);
+            byte[] source = Files.readAllBytes(vector);
+            assertTrue(
+                    new VectorDrawableLoader().getVectorDrawables(scope.project.id).contains(name));
+            assertFalse(scope.resources().hasImage(name));
+
+            var favorites = scope.moreBlocks();
+            var block = favorite(resource("resource", name), resource("resource_bg", name));
+            assertTrue(
+                    favorites.addFromProject(
+                            scope.resources(), block.name, block.spec, block.blocks));
+            assertArrayEquals(source, Files.readAllBytes(scope.sources.get(name)));
+            Files.delete(vector);
+            scope.start(favorites.getMoreBlockByName(block.name));
+            scope.click(android.R.id.button1);
+            scope.awaitCompletion();
+            assertArrayEquals(
+                    source, Files.readAllBytes(scope.target("image", name, ".xml").toPath()));
+            assertEquals(name + ".xml", scope.resources().getImageBean(name).resFullName);
+
+            var preview = new AtomicReference<ImageView>();
+            String svg = SketchwarePaths.getProjectConvertedVectorFilePath(scope.project.id, name);
+            assertFalse(new File(svg).exists());
+            scope.scenario.onActivity(
+                    activity -> {
+                        var image = new ImageView(activity);
+                        activity.addContentView(image, new ViewGroup.LayoutParams(48, 48));
+                        new SvgUtils(activity).loadImage(image, svg);
+                        preview.set(image);
+                    });
+            waitUntil(
+                    () -> {
+                        var loaded = new AtomicBoolean();
+                        scope.onMain(() -> loaded.set(preview.get().getDrawable() != null));
+                        return loaded.get();
+                    });
+        }
+    }
+
+    @Test
+    public void existingCustomVectorIsReusedAndDifferentContentsAreNotMixed() throws Exception {
+        try (var scope = new Scope()) {
+            String name = scope.prefix + "badge";
+            Path vector = scope.projectVector(name);
+            byte[] source = Files.readAllBytes(vector);
+            var block = favorite(resource("resource", name));
+            var favorites = scope.moreBlocks();
+            assertTrue(
+                    favorites.addFromProject(
+                            scope.resources(), block.name, block.spec, block.blocks));
+            scope.start(block);
+            waitUntil(() -> scope.completed.get() == 1);
+            assertFalse(scope.resources().hasImage(name));
+            assertFalse(scope.target("image", name, ".xml").exists());
+            assertArrayEquals(source, Files.readAllBytes(vector));
+
+            byte[] changed = "<vector/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            Files.write(vector, changed);
+            var error =
+                    assertThrows(
+                            CompileException.class,
+                            () ->
+                                    favorites.addFromProject(
+                                            scope.resources(),
+                                            "another",
+                                            block.spec,
+                                            block.blocks));
+            assertEquals("duplicate_name", error.getMessage());
+            assertArrayEquals(source, Files.readAllBytes(scope.sources.get(name)));
+            assertArrayEquals(changed, Files.readAllBytes(vector));
+        }
+    }
+
+    @Test
+    public void failedSaveRemovesOnlyNewDependenciesAndCanBeRetried() throws Exception {
+        try (var scope = new Scope()) {
+            var favorites = scope.moreBlocks();
+            String existing = scope.source("image", ".png", true);
+            String added = scope.projectImage("added");
+            var block = favorite(resource("resource", existing), resource("resource_bg", added));
+            var images = ImageCollectionManager.getInstance();
+            var missing = favorite(resource("resource", added), resource("font", "absent"));
+            assertThrows(
+                    CompileException.class,
+                    () ->
+                            favorites.addFromProject(
+                                    scope.resources(), missing.name, missing.spec, missing.blocks));
+            assertFalse(images.hasResource(added));
+            assertNull(favorites.getMoreBlockByName(missing.name));
+
+            Files.createDirectory(scope.cache.resolve("more_blocks.tmp"));
+            var error =
+                    assertThrows(
+                            CompileException.class,
+                            () ->
+                                    favorites.addFromProject(
+                                            scope.resources(),
+                                            block.name,
+                                            block.spec,
+                                            block.blocks));
+            assertEquals("save_failed", error.getMessage());
+            assertNull(favorites.getMoreBlockByName(block.name));
+            images.loadCollections();
+            assertTrue(images.hasResource(existing));
+            assertFalse(images.hasResource(added));
+            assertFalse(Files.exists(scope.sources.get(added)));
+            assertArrayEquals(
+                    new byte[] {1, 2, 3}, Files.readAllBytes(scope.sources.get(existing)));
+
+            Files.deleteIfExists(scope.cache.resolve("more_blocks.tmp"));
+            assertTrue(
+                    favorites.addFromProject(
+                            scope.resources(), block.name, block.spec, block.blocks));
+            assertNotNull(favorites.getMoreBlockByName(block.name));
+            assertTrue(images.hasResource(added));
+        }
+    }
+
+    @Test
+    public void renamedSoundIsImportedUnderItsResourceName() throws Exception {
+        try (Scope scope = new Scope()) {
+            String original = scope.source("sound", ".mp3", true);
+            String renamed = scope.prefix + "renamed";
+            var sounds = SoundCollectionManager.getInstance();
+            sounds.renameResource(sounds.getResourceByName(original), renamed, true);
+            scope.start(favorite(variable(), resource("sound", renamed)));
+            scope.click(android.R.id.button1);
+            scope.awaitCompletion();
+            assertFalse(scope.target("sound", original, ".mp3").exists());
+            assertArrayEquals(
+                    new byte[] {1, 2, 3},
+                    Files.readAllBytes(scope.target("sound", renamed, ".mp3").toPath()));
+            scope.onMain(
+                    () ->
+                            assertEquals(
+                                    renamed + ".mp3", scope.resources().sounds.get(0).resFullName));
+        }
+    }
+
+    @Test
     public void anExistingUnregisteredFileIsNeverOverwritten() throws Exception {
         try (Scope scope = new Scope()) {
             String image = scope.source("image", ".png", true);
@@ -365,7 +556,7 @@ public class MoreblockImportTest {
                                                             violation.getStackTrace()) {
                                                         if (frame.getClassName()
                                                                 .endsWith(
-                                                                        ".MoreblockResourceFiles")) {
+                                                                        ".CollectionResourceFiles")) {
                                                             violations.add(violation);
                                                             break;
                                                         }
@@ -424,6 +615,7 @@ public class MoreblockImportTest {
             String before = scope.state();
             scope.start(favorite(variable(), resource("resource", image)));
 
+            waitUntil(() -> scope.hasButton(android.R.id.button1));
             scope.onMain(
                     () -> {
                         Button positive = find(android.R.id.button1);
@@ -454,6 +646,7 @@ public class MoreblockImportTest {
             AtomicReference<ResourceManager> resources = new AtomicReference<>();
             scope.start(favorite(variable(), resource("resource", image)));
 
+            waitUntil(() -> scope.hasButton(android.R.id.button1));
             scope.scenario.onActivity(
                     activity -> {
                         data.set(scope.data());
@@ -692,6 +885,53 @@ public class MoreblockImportTest {
             return new File(SketchwarePaths.getCollectionPath(), kind + "/data").toPath();
         }
 
+        MoreBlockCollectionManager moreBlocks() {
+            return new MoreBlockCollectionManager() {
+                @Override
+                public void initializePaths() {
+                    collectionFilePath = cache.resolve("more_blocks").toString();
+                }
+            };
+        }
+
+        Path projectVector(String name) throws Exception {
+            Path stored = sourceDirectory("image").resolve(name + ".xml");
+            assertFalse(Files.exists(stored));
+            createParents(stored.getParent());
+            sources.put(name, stored);
+            Path folder =
+                    Files.createDirectories(
+                            project.data.toPath().resolve("files/resource/drawable-v24"));
+            String xml =
+                    """
+                    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                        android:width="24dp" android:height="24dp"
+                        android:viewportWidth="24" android:viewportHeight="24">
+                        <path android:fillColor="#ff0000" android:pathData="M0,0L24,0L24,24Z"/>
+                    </vector>
+                    """;
+            return Files.write(
+                    folder.resolve(name + ".xml"),
+                    xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        String projectImage(String suffix) throws Exception {
+            String name = prefix + suffix;
+            Path stored = sourceDirectory("image").resolve(name + ".png");
+            assertFalse(Files.exists(stored));
+            createParents(stored.getParent());
+            sources.put(name, stored);
+            Files.write(target("image", name, ".png").toPath(), new byte[] {4, 5, 6});
+            resources()
+                    .images
+                    .add(
+                            new ProjectResourceBean(
+                                    ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                    name,
+                                    name + ".png"));
+            return name;
+        }
+
         @SuppressWarnings("unchecked")
         String source(String kind, String extension, boolean present) throws Exception {
             String name = prefix + kind;
@@ -780,8 +1020,8 @@ public class MoreblockImportTest {
             INSTRUMENTATION.waitForIdleSync();
         }
 
-        void click(int id) {
-            assertTrue("Expected import dialog button", hasButton(id));
+        void click(int id) throws Exception {
+            waitUntil(() -> hasButton(id));
             clickIfPresent(id);
         }
 

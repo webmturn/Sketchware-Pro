@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -182,38 +181,9 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
             if (binding.addToCollectionCheckbox.isChecked()) {
                 try {
                     FontCollectionManager.getInstance().addResource(sc_id, resourceBean);
-                } catch (Exception e) {
-                    Log.e("AddFontActivity", "Failed to add font to collection", e);
-                    // Well, (parts of) the bytecode's lying, CompileException can be thrown.
-                    //noinspection ConstantConditions
-                    if (e instanceof CompileException) {
-                        switch (e.getMessage()) {
-                            case "duplicate_name" ->
-                                    SketchToast.warning(
-                                                    this,
-                                                    Helper.getResString(
-                                                            R.string.collection_duplicated_name),
-                                                    Toast.LENGTH_LONG)
-                                            .show();
-                            case "file_no_exist" ->
-                                    SketchToast.warning(
-                                                    this,
-                                                    Helper.getResString(
-                                                            R.string.collection_no_exist_file),
-                                                    Toast.LENGTH_LONG)
-                                            .show();
-                            case "fail_to_copy" ->
-                                    SketchToast.warning(
-                                                    this,
-                                                    Helper.getResString(
-                                                            R.string.collection_failed_to_copy),
-                                                    Toast.LENGTH_LONG)
-                                            .show();
-                            default -> {}
-                        }
-                    } else {
-                        throw new RuntimeException(e);
-                    }
+                } catch (CompileException e) {
+                    SketchToast.warning(this, e.getDisplayMessage(this), Toast.LENGTH_LONG).show();
+                    return;
                 }
             }
             if (!fromCollectionPage) {

@@ -1,14 +1,22 @@
 package pro.sketchware.core.project;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
-import pro.sketchware.beans.CollectionBean;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.graphics.BitmapUtil;
+import pro.sketchware.graphics.VectorDrawableLoader;
 
-public class ImageCollectionManager extends BaseCollectionManager {
+public class ImageCollectionManager extends ResourceCollectionManager {
     private static volatile ImageCollectionManager instance;
 
     public static ImageCollectionManager getInstance() {
@@ -22,189 +30,136 @@ public class ImageCollectionManager extends BaseCollectionManager {
         return instance;
     }
 
-    public synchronized ProjectResourceBean getResourceByName(String resourceName) {
-        if (resourceName == null || resourceName.isEmpty()) return null;
-        if (collections == null) initialize();
-        for (CollectionBean collection : collections) {
-            if (resourceName.equals(collection.name)) return toImageResource(collection);
-        }
-        return null;
-    }
-
-    public synchronized void renameResource(
-            ProjectResourceBean resourceBean, String newName, boolean save) {
-        if (collections == null) initialize();
-        for (int i = collections.size() - 1; i >= 0; i--) {
-            CollectionBean collection = collections.get(i);
-            if (collection.name.equals(resourceBean.resName)) {
-                collection.name = newName;
-                break;
-            }
-        }
-        if (save) saveCollections();
-    }
-
-    public void addResource(String sourcePath, ProjectResourceBean resourceBean)
-            throws CompileException {
-        addResource(sourcePath, resourceBean, true);
-    }
-
-    public synchronized void addResource(
-            String sourcePath, ProjectResourceBean resourceBean, boolean save)
-            throws CompileException {
-        if (collections == null) initialize();
-        for (CollectionBean collection : collections) {
-            if (collection.name.equals(resourceBean.resName)) {
-                throw new CompileException("duplicate_name");
-            }
-        }
-        String dataName = resourceBean.resName + (resourceBean.isNinePatch() ? ".9.png" : ".png");
-        String destPath = dataDirPath + File.separator + dataName;
-        if (resourceBean.savedPos == 1) {
-            if (!fileUtil.exists(resourceBean.resFullName)) {
-                throw new CompileException("file_no_exist");
-            }
-            try {
-                fileUtil.mkdirs(dataDirPath);
-                BitmapUtil.processAndSaveBitmap(
-                        resourceBean.resFullName,
-                        destPath,
-                        resourceBean.rotate,
-                        resourceBean.flipHorizontal,
-                        resourceBean.flipVertical);
-            } catch (Exception e) {
-                throw new CompileException("fail_to_copy");
-            }
-        } else {
-            String srcPath =
-                    SketchwarePaths.getImagesPath()
-                            + File.separator
-                            + sourcePath
-                            + File.separator
-                            + resourceBean.resFullName;
-            if (!fileUtil.exists(srcPath)) {
-                throw new CompileException("file_no_exist");
-            }
-            try {
-                fileUtil.mkdirs(dataDirPath);
-                fileUtil.copyFile(srcPath, destPath);
-            } catch (Exception e) {
-                throw new CompileException("fail_to_copy");
-            }
-        }
-        collections.add(new CollectionBean(resourceBean.resName, dataName));
-        if (save) saveCollections();
-    }
-
-    public synchronized void addResources(
-            String category, ArrayList<ProjectResourceBean> resources, boolean save)
-            throws CompileException {
-        if (collections == null) initialize();
-
-        ArrayList<String> duplicateNames = new ArrayList<>();
-        for (CollectionBean collection : collections) {
-            for (ProjectResourceBean resource : resources) {
-                if (collection.name.equals(resource.resName)) {
-                    duplicateNames.add(collection.name);
-                }
-            }
-        }
-        if (!duplicateNames.isEmpty()) {
-            CompileException ex = new CompileException("duplicate_name");
-            ex.setErrorDetails(duplicateNames);
-            throw ex;
-        }
-
-        ArrayList<String> missingNames = new ArrayList<>();
-        for (ProjectResourceBean resource : resources) {
-            String srcPath = resolveSourcePath(category, resource);
-            if (!fileUtil.exists(srcPath)) {
-                missingNames.add(resource.resName);
-            }
-        }
-        if (!missingNames.isEmpty()) {
-            CompileException ex = new CompileException("file_no_exist");
-            ex.setErrorDetails(missingNames);
-            throw ex;
-        }
-
-        ArrayList<String> failedNames = new ArrayList<>();
-        ArrayList<String> processedPaths = new ArrayList<>();
-        for (ProjectResourceBean resource : resources) {
-            String fileName = resource.resName + (resource.isNinePatch() ? ".9.png" : ".png");
-            String srcPath = resolveSourcePath(category, resource);
-            String destPath = dataDirPath + File.separator + fileName;
-            try {
-                fileUtil.mkdirs(dataDirPath);
-                BitmapUtil.processAndSaveBitmap(
-                        srcPath,
-                        destPath,
-                        resource.rotate,
-                        resource.flipHorizontal,
-                        resource.flipVertical);
-                collections.add(new CollectionBean(resource.resName, fileName));
-                processedPaths.add(destPath);
-            } catch (Exception e) {
-                failedNames.add(resource.resName);
-            }
-        }
-        if (!failedNames.isEmpty()) {
-            for (String processedPath : processedPaths) {
-                fileUtil.deleteFileByPath(processedPath);
-            }
-            CompileException ex = new CompileException("fail_to_copy");
-            ex.setErrorDetails(failedNames);
-            throw ex;
-        }
-        if (save) saveCollections();
-    }
-
-    private String resolveSourcePath(String category, ProjectResourceBean resource) {
-        if (resource.savedPos == 0) {
-            return SketchwarePaths.getImagesPath()
-                    + File.separator
-                    + category
-                    + File.separator
-                    + resource.resFullName;
-        }
-        return resource.resFullName;
-    }
-
-    public synchronized void removeResource(String resourceName, boolean save) {
-        if (collections == null) initialize();
-        Iterator<CollectionBean> it = collections.iterator();
-        while (it.hasNext()) {
-            CollectionBean collection = it.next();
-            if (collection.name.equals(resourceName)) {
-                fileUtil.deleteFileByPath(dataDirPath + File.separator + collection.data);
-                it.remove();
-            }
-        }
-        if (save) saveCollections();
-    }
-
+    @Override
     public void initializePaths() {
-        String basePath =
-                SketchwarePaths.getCollectionPath() + File.separator + "image" + File.separator;
-        collectionFilePath = basePath + "list";
-        dataDirPath = basePath + "data";
+        initializePaths("image");
     }
 
-    public boolean hasResource(String resourceName) {
-        return getResourceByName(resourceName) != null;
+    @Override
+    protected String projectResourcePath() {
+        return SketchwarePaths.getImagesPath();
     }
 
-    public synchronized ArrayList<ProjectResourceBean> getResources() {
-        if (collections == null) initialize();
-        ArrayList<ProjectResourceBean> resources = new ArrayList<>();
-        for (CollectionBean collection : collections) {
-            resources.add(toImageResource(collection));
+    static ProjectResourceBean projectImage(ResourceManager project, String name) {
+        var image = project.getImageBean(name);
+        if (image != null) return image;
+        File vector = VectorDrawableLoader.findVector(project.projectId, name);
+        if (vector == null) return null;
+        image =
+                new ProjectResourceBean(
+                        ProjectResourceBean.PROJECT_RES_TYPE_FILE, name, vector.getPath());
+        image.savedPos = ProjectResourceBean.SAVED_POS_STORAGE;
+        return image;
+    }
+
+    void checkVector(String projectId, ProjectResourceBean image, ProjectResourceBean stored)
+            throws CompileException {
+        if (image == null
+                || (!image.resFullName.endsWith(".xml") && !stored.resFullName.endsWith(".xml")))
+            return;
+        try {
+            checkStoredImage(sourceFile(projectId, image), stored);
+        } catch (FileAlreadyExistsException e) {
+            throw new CompileException("duplicate_name", List.of(image.resName));
+        } catch (IOException e) {
+            throw new CompileException("fail_to_copy", List.of(image.resName));
         }
-        return resources;
     }
 
-    private static ProjectResourceBean toImageResource(CollectionBean collection) {
-        return new ProjectResourceBean(
-                ProjectResourceBean.PROJECT_RES_TYPE_FILE, collection.name, collection.data);
+    private void checkStoredImage(File local, ProjectResourceBean stored) throws IOException {
+        if (!ResourceManager.isResourceFileName(stored.resFullName)
+                || !sameImage(local.toPath(), new File(dataDirPath, stored.resFullName).toPath())) {
+            throw new FileAlreadyExistsException(local.getPath());
+        }
+    }
+
+    public void excludeProjectVectors(String projectId, Set<String> images) throws IOException {
+        var iterator = images.iterator();
+        while (iterator.hasNext()) {
+            String name = iterator.next();
+            File vector = VectorDrawableLoader.findVector(projectId, name);
+            if (vector == null) continue;
+            var stored = getResourceByName(name);
+            if (stored != null) checkStoredImage(vector, stored);
+            iterator.remove();
+        }
+    }
+
+    @Override
+    protected String extension(ProjectResourceBean resource) {
+        if (resource.resFullName.endsWith(".xml")) return ".xml";
+        return resource.isNinePatch() ? ".9.png" : ".png";
+    }
+
+    @Override
+    protected void copyResource(ProjectResourceBean resource, File source, File target)
+            throws IOException {
+        if (resource.savedPos == ProjectResourceBean.SAVED_POS_STORAGE
+                && !resource.resFullName.endsWith(".xml")) {
+            BitmapUtil.processAndSaveBitmap(
+                    source.getPath(),
+                    target.getPath(),
+                    resource.rotate,
+                    resource.flipHorizontal,
+                    resource.flipVertical);
+        } else {
+            super.copyResource(resource, source, target);
+        }
+    }
+
+    public CollectionResourceFiles.Copy imageCopy(
+            ResourceManager project, ProjectResourceBean stored) throws IOException {
+        var image = forProject(stored);
+        Path source = new File(dataDirPath, stored.resFullName).toPath();
+        Path target = new File(project.getImageDirPath(), image.resFullName).toPath();
+        if (image.resFullName.endsWith(".xml") && !Files.exists(target)) {
+            // An orphaned SVG would be shown instead of the imported vector.
+            String svg =
+                    SketchwarePaths.getProjectConvertedVectorFilePath(
+                            project.projectId, image.resName);
+            if (new File(svg).exists()) throw new FileAlreadyExistsException(svg);
+        }
+        return new CollectionResourceFiles.Copy(source, target);
+    }
+
+    public boolean importWidgetImages(Set<String> names, ResourceManager project)
+            throws IOException {
+        var images = new ArrayList<ProjectResourceBean>();
+        var copies = new ArrayList<CollectionResourceFiles.Copy>();
+        var pending = new LinkedHashSet<>(names);
+        pending.removeIf(name -> name == null || name.isEmpty() || project.hasImage(name));
+        excludeProjectVectors(project.projectId, pending);
+        for (String name : pending) {
+            ProjectResourceBean stored = getResourceByName(name);
+            if (stored == null) continue;
+            var copy = imageCopy(project, stored);
+            // Deleted images stay on disk until the project is saved.
+            if (Files.exists(copy.target())) {
+                if (!sameImage(copy.source(), copy.target()))
+                    throw new FileAlreadyExistsException(copy.target().toString());
+            } else {
+                copies.add(copy);
+            }
+            images.add(forProject(stored));
+        }
+        if (images.isEmpty()) return false;
+        if (!copies.isEmpty()) CollectionResourceFiles.copyAll(copies);
+        project.images.addAll(images);
+        return true;
+    }
+
+    private static boolean sameImage(Path source, Path target) throws IOException {
+        if (!Files.isRegularFile(target) || Files.size(source) != Files.size(target)) return false;
+        try (var input = Files.newInputStream(source);
+                var existing = new DataInputStream(Files.newInputStream(target))) {
+            byte[] a = new byte[8192];
+            byte[] b = new byte[a.length];
+            int count;
+            while ((count = input.read(a)) != -1) {
+                existing.readFully(b, 0, count);
+                if (!Arrays.equals(a, b)) return false;
+            }
+            return existing.read() == -1;
+        }
     }
 }

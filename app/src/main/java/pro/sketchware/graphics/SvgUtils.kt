@@ -8,10 +8,13 @@ import coil.ImageLoader
 import coil.decode.SvgDecoder
 import coil.dispose
 import coil.load
+import coil.map.Mapper
 import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import org.xmlpull.v1.XmlSerializer
+import pro.sketchware.core.project.SketchwarePaths
 import java.io.File
 import java.io.StringReader
 import java.io.StringWriter
@@ -97,23 +100,30 @@ class SvgUtils(private val context: Context) {
 
     fun initImageLoader() {
         imageLoader = ImageLoader.Builder(context)
+            .interceptorDispatcher(Dispatchers.IO)
             .components {
+                add(Mapper<File, ByteBuffer> { file, _ -> vectorPreview(file) })
                 add(SvgDecoder.Factory())
             }
             .build()
     }
 
+    // Collections carry the drawable XML, but may have no original SVG.
+    private fun vectorPreview(file: File): ByteBuffer? {
+        if (file.extension == "xml") {
+            return ByteBuffer.wrap(VectorDrawableParser(file.readText()).toSvg().toByteArray())
+        }
+        if (file.extension != "svg" || file.exists()) return null
+        val project = file.parentFile?.parentFile?.name ?: return null
+        val name = file.nameWithoutExtension
+        if (file.path != SketchwarePaths.getProjectConvertedVectorFilePath(project, name)) return null
+        val xml = File(File(SketchwarePaths.getImagesPath(), project), "$name.xml")
+        if (!xml.isFile) return null
+        return ByteBuffer.wrap(VectorDrawableParser(xml.readText(), project).toSvg().toByteArray())
+    }
 
     fun loadImage(imageView: ImageView, filePath: String) {
-        val file = File(filePath)
-        if (file.exists()) {
-            val request: ImageRequest = ImageRequest.Builder(context)
-                .data(file)
-                .target(imageView)
-                .build()
-
-            imageLoader.enqueue(request)
-        }
+        imageView.load(File(filePath), imageLoader)
     }
 
     fun loadImage(imageView: ImageView, svg: ByteArray, cacheKey: String) {
@@ -142,16 +152,9 @@ class SvgUtils(private val context: Context) {
         svgPath: String,
         scaleFactor: Float = 0.5f // Default scaling factor if none is provided
     ) {
-        // Create an ImageLoader with SVG support
-        val imageLoader = ImageLoader.Builder(context)
-            .components {
-                add(SvgDecoder.Factory())
-            }
-            .build()
-
         // Load the SVG image and apply scaling
         val request = ImageRequest.Builder(context)
-            .data(svgPath)
+            .data(File(svgPath))
             .target { drawable ->
                 drawable.let {
                     // Get density scaling

@@ -1,4 +1,4 @@
-package pro.sketchware.activities.editor.makeblock;
+package pro.sketchware.core.project;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -18,7 +18,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-public class MoreblockResourceFilesTest {
+public class CollectionResourceFilesTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
@@ -27,10 +27,10 @@ public class MoreblockResourceFilesTest {
         Path second = Files.write(folder.newFile("font.ttf").toPath(), new byte[] {3, 4});
         Path output = folder.newFolder("output").toPath();
 
-        MoreblockResourceFiles.copyAll(
+        CollectionResourceFiles.copyAll(
                 List.of(
-                        new MoreblockResourceFiles.Copy(first, output.resolve("image.png")),
-                        new MoreblockResourceFiles.Copy(second, output.resolve("font.ttf"))));
+                        new CollectionResourceFiles.Copy(first, output.resolve("image.png")),
+                        new CollectionResourceFiles.Copy(second, output.resolve("font.ttf"))));
 
         assertArrayEquals(new byte[] {1, 2}, Files.readAllBytes(output.resolve("image.png")));
         assertArrayEquals(new byte[] {3, 4}, Files.readAllBytes(output.resolve("font.ttf")));
@@ -47,11 +47,11 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 IOException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
+                        CollectionResourceFiles.copyAll(
                                 List.of(
-                                        new MoreblockResourceFiles.Copy(
+                                        new CollectionResourceFiles.Copy(
                                                 first, output.resolve("image.png")),
-                                        new MoreblockResourceFiles.Copy(
+                                        new CollectionResourceFiles.Copy(
                                                 folder.getRoot().toPath().resolve("missing.ttf"),
                                                 output.resolve("font.ttf")))));
 
@@ -70,11 +70,11 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 IOException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
+                        CollectionResourceFiles.copyAll(
                                 List.of(
-                                        new MoreblockResourceFiles.Copy(
+                                        new CollectionResourceFiles.Copy(
                                                 source, output.resolve("first")),
-                                        new MoreblockResourceFiles.Copy(source, existing))));
+                                        new CollectionResourceFiles.Copy(source, existing))));
 
         assertFalse(Files.exists(output.resolve("first")));
         assertArrayEquals(new byte[] {9}, Files.readAllBytes(existing));
@@ -90,8 +90,8 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 IOException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
-                                List.of(new MoreblockResourceFiles.Copy(source, target))));
+                        CollectionResourceFiles.copyAll(
+                                List.of(new CollectionResourceFiles.Copy(source, target))));
 
         assertFalse(Files.exists(target));
         assertEquals(0, output.toFile().list().length);
@@ -106,10 +106,10 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 IOException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
+                        CollectionResourceFiles.copyAll(
                                 List.of(
-                                        new MoreblockResourceFiles.Copy(source, target),
-                                        new MoreblockResourceFiles.Copy(source, target))));
+                                        new CollectionResourceFiles.Copy(source, target),
+                                        new CollectionResourceFiles.Copy(source, target))));
 
         assertFalse(Files.exists(target));
         assertEquals(0, output.toFile().list().length);
@@ -123,9 +123,9 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 CancellationException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
+                        CollectionResourceFiles.copyAll(
                                 List.of(
-                                        new MoreblockResourceFiles.Copy(
+                                        new CollectionResourceFiles.Copy(
                                                 source, output.resolve("image"))),
                                 () -> true));
 
@@ -143,8 +143,8 @@ public class MoreblockResourceFilesTest {
         assertThrows(
                 CancellationException.class,
                 () ->
-                        MoreblockResourceFiles.copyAll(
-                                List.of(new MoreblockResourceFiles.Copy(source, target)),
+                        CollectionResourceFiles.copyAll(
+                                List.of(new CollectionResourceFiles.Copy(source, target)),
                                 () -> {
                                     try {
                                         copied.set(Files.size(target));
@@ -169,10 +169,10 @@ public class MoreblockResourceFilesTest {
         Path target = output.resolve("image");
 
         List<Path> created =
-                MoreblockResourceFiles.copyAll(
-                        List.of(new MoreblockResourceFiles.Copy(source, target)));
+                CollectionResourceFiles.copyAll(
+                        List.of(new CollectionResourceFiles.Copy(source, target)));
         assertEquals(List.of(target), created);
-        MoreblockResourceFiles.rollback(created);
+        CollectionResourceFiles.rollback(created);
 
         assertFalse(Files.exists(target));
         assertArrayEquals(new byte[] {9}, Files.readAllBytes(existing));

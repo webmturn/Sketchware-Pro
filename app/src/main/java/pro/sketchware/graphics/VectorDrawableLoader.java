@@ -2,66 +2,77 @@ package pro.sketchware.graphics;
 
 import android.graphics.Picture;
 import android.graphics.drawable.PictureDrawable;
-import android.net.Uri;
-import android.util.Log;
 import android.widget.ImageView;
-
 import com.bobur.androidsvg.SVG;
-
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Objects;
-
+import java.util.LinkedHashSet;
+import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
 
 public class VectorDrawableLoader {
-    public ArrayList<String> getVectorDrawables(String sc_id) {
-        ArrayList<String> files = new ArrayList<>();
-        ArrayList<String> allPaths = new ArrayList<>();
-
-        File resDir = new File(SketchwarePaths.getProjectResourcePath(sc_id));
-        if (resDir.exists() && resDir.isDirectory()) {
-            File[] subDirs = resDir.listFiles();
-            if (subDirs == null) return files;
-            for (File subDir : subDirs) {
-                if (subDir.isDirectory() && subDir.getName().startsWith("drawable")) {
-                    FileUtil.listDir(subDir.getAbsolutePath(), allPaths);
-                }
-            }
-        }
-
-        allPaths.sort(Comparator.comparingLong(path -> new File(path).lastModified()));
-
-        for (String vectorPath : allPaths) {
-            String fileName = Uri.parse(vectorPath).getLastPathSegment();
-            if (fileName != null && fileName.endsWith(".xml")) {
-                try {
-                    String content = FileUtil.readFile(vectorPath);
-                    if (content.contains("<vector")) {
-                        files.add(fileName.substring(0, fileName.length() - 4));
-                    }
-                } catch (Exception ignored) {
-                    Log.e("VectorDrawable", "Error reading file: " + vectorPath);
-                }
-            }
-        }
-
-        return files;
+    private static File[] drawableDirectories(String projectId) {
+        var root = new File(SketchwarePaths.getProjectResourcePath(projectId));
+        File[] dirs =
+                root.listFiles(
+                        dir ->
+                                (dir.getName().equals("drawable")
+                                                || dir.getName().startsWith("drawable-"))
+                                        && Files.isDirectory(
+                                                dir.toPath(), LinkOption.NOFOLLOW_LINKS));
+        if (dirs == null) return new File[0];
+        // Prefer the default drawable when the same name has several configurations.
+        Arrays.sort(dirs);
+        return dirs;
     }
 
+    private static boolean isVector(File file) {
+        return Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+                && FileUtil.readFile(file.getPath()).contains("<vector");
+    }
+
+    public ArrayList<String> getVectorDrawables(String projectId) {
+        var files = new ArrayList<File>();
+        for (File dir : drawableDirectories(projectId)) {
+            File[] children = dir.listFiles((parent, name) -> name.endsWith(".xml"));
+            if (children != null) files.addAll(Arrays.asList(children));
+        }
+        files.sort(Comparator.comparingLong(File::lastModified));
+        var names = new LinkedHashSet<String>();
+        for (File file : files) {
+            if (isVector(file)) names.add(file.getName().substring(0, file.getName().length() - 4));
+        }
+        return new ArrayList<>(names);
+    }
+
+    public static File findVector(String projectId, String name) {
+        if (!ResourceManager.isResourceFileName(name)) return null;
+        for (File dir : drawableDirectories(projectId)) {
+            var file = new File(dir, name + ".xml");
+            if (isVector(file)) return file;
+        }
+        return null;
+    }
 
     public String getVectorFullPath(String sc_id, String fileName) {
-        return SketchwarePaths.getProjectResourceDrawableXmlFilePath(sc_id, fileName);
+        File vector = findVector(sc_id, fileName);
+        return vector == null ? "" : vector.getPath();
     }
 
     public void setImageVectorFromFile(ImageView imageView, String filePath) throws Exception {
         setImageVectorFromFile(imageView, filePath, null);
     }
 
-    public void setImageVectorFromFile(ImageView imageView, String filePath, String projectId) throws Exception {
-        VectorDrawableParser attrs = new VectorDrawableParser(FileUtil.readFile(filePath), projectId, getColorsXmlPath(filePath));
+    public void setImageVectorFromFile(ImageView imageView, String filePath, String projectId)
+            throws Exception {
+        VectorDrawableParser attrs =
+                new VectorDrawableParser(
+                        FileUtil.readFile(filePath), projectId, getColorsXmlPath(filePath));
         String svg = attrs.toSvg();
 
         SVG svgObj = SVG.getFromString(svg);

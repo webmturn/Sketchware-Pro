@@ -4,13 +4,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -25,7 +23,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.navigationrail.NavigationRailView;
 import java.util.ArrayList;
@@ -40,7 +37,7 @@ import pro.sketchware.activities.editor.event.AddEventActivity;
 import pro.sketchware.activities.editor.event.CollapsibleEventLayout;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
-import pro.sketchware.beans.BlockBean;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.MoreBlockCollectionBean;
@@ -48,18 +45,11 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.codegen.EventRegistry;
-import pro.sketchware.core.exception.CompileException;
-import pro.sketchware.core.project.ClassInfo;
-import pro.sketchware.core.project.FontCollectionManager;
-import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.core.project.SoundCollectionManager;
-import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
-import pro.sketchware.util.ViewUtil;
 import pro.sketchware.widgets.CollapsibleButton;
 import pro.sketchware.widgets.base.CollapsibleViewHolder;
 
@@ -396,40 +386,28 @@ public class EventListFragment extends DesignProjectFragment
     }
 
     private void showSaveMoreBlockToCollectionsDialog(EventBean moreBlock) {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        dialog.setTitle(R.string.logic_more_block_favorites_save_title);
-        dialog.setIcon(R.drawable.ic_bookmark_red_48dp);
-        View dialogView =
-                ViewUtil.inflateLayout(requireContext(), R.layout.property_popup_save_to_favorite);
-        ((TextView) dialogView.findViewById(R.id.tv_favorites_guide))
-                .setText(R.string.logic_more_block_favorites_save_guide);
-        EditText editText = dialogView.findViewById(R.id.ed_input);
-        editText.setPrivateImeOptions("defaultInputmode=english;");
-        editText.setLines(1);
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        UniqueNameValidator nameValidator =
-                new UniqueNameValidator(
-                        requireContext(),
-                        dialogView.findViewById(R.id.ti_input),
-                        MoreBlockCollectionManager.getInstance().getMoreBlockNames());
-        dialog.setView(dialogView);
-        dialog.setPositiveButton(
-                R.string.common_word_save,
-                (v, which) -> {
-                    if (nameValidator.isValid()) {
-                        saveMoreBlockToCollection(Helper.getText(editText), moreBlock);
-                        UIHelper.hideKeyboard(requireContext(), editText);
-                        v.dismiss();
-                    }
+        var favorites = MoreBlockCollectionManager.getInstance();
+        CollectionDialogs.showSave(
+                requireContext(),
+                R.string.logic_more_block_favorites_save_title,
+                R.string.logic_more_block_favorites_save_guide,
+                favorites.getMoreBlockNames(),
+                name -> {
+                    var data = projectData();
+                    String file = currentActivity.getJavaName();
+                    String spec = data.getMoreBlockSpec(file, moreBlock.targetId);
+                    var blocks =
+                            data.getBlocks(file, moreBlock.targetId + "_" + moreBlock.eventName);
+                    boolean addedResources =
+                            favorites.addFromProject(projectResources(), name, spec, blocks);
+                    SketchToast.toast(
+                                    requireContext(),
+                                    addedResources
+                                            ? R.string.logic_more_block_message_resource_added
+                                            : R.string.common_message_complete_save,
+                                    SketchToast.TOAST_NORMAL)
+                            .show();
                 });
-        dialog.setNegativeButton(
-                R.string.common_word_cancel,
-                (v, which) -> {
-                    UIHelper.hideKeyboard(requireContext(), editText);
-                    v.dismiss();
-                });
-        dialog.show();
     }
 
     private void resetEvent(EventBean event) {
@@ -480,91 +458,6 @@ public class EventListFragment extends DesignProjectFragment
         intent.putExtra("event", eventId);
         intent.putExtra("project_file", currentActivity);
         openEvent.launch(intent);
-    }
-
-    private void saveMoreBlockToCollection(String moreBlockName, EventBean moreBlock) {
-        String moreBlockSpec =
-                projectData().getMoreBlockSpec(currentActivity.getJavaName(), moreBlock.targetId);
-        ProjectDataStore projectDataStore = projectData();
-        String javaName = currentActivity.getJavaName();
-        ArrayList<BlockBean> moreBlockBlocks =
-                projectDataStore.getBlocks(
-                        javaName, moreBlock.targetId + "_" + moreBlock.eventName);
-
-        boolean hasAnyBlocks = false;
-        boolean failedToAddResourceToCollections = false;
-        for (BlockBean next : moreBlockBlocks) {
-            ArrayList<ClassInfo> classInfo = next.getParamClassInfo();
-            if (!classInfo.isEmpty()) {
-                for (int i = 0; i < classInfo.size(); i++) {
-                    ClassInfo paramType = classInfo.get(i);
-                    String parameter = next.parameters.get(i);
-
-                    if (paramType.isExactType("resource") || paramType.isExactType("resource_bg")) {
-                        if (projectResources().hasImage(parameter)
-                                && !ImageCollectionManager.getInstance().hasResource(parameter)) {
-                            try {
-                                ImageCollectionManager.getInstance()
-                                        .addResource(
-                                                sc_id, projectResources().getImageBean(parameter));
-                            } catch (CompileException unused) {
-                                failedToAddResourceToCollections = true;
-                            }
-                        }
-                    } else if (paramType.isExactType("sound")) {
-                        if (projectResources().hasSound(parameter)
-                                && !SoundCollectionManager.getInstance().hasResource(parameter)) {
-                            try {
-                                SoundCollectionManager.getInstance()
-                                        .addResource(
-                                                sc_id, projectResources().getSoundBean(parameter));
-                            } catch (Exception unused) {
-                                failedToAddResourceToCollections = true;
-                            }
-                        }
-                    } else if (paramType.isExactType("font")) {
-                        if (projectResources().hasFont(parameter)
-                                && !FontCollectionManager.getInstance().hasResource(parameter)) {
-                            try {
-                                FontCollectionManager.getInstance()
-                                        .addResource(
-                                                sc_id, projectResources().getFontBean(parameter));
-                            } catch (CompileException unused) {
-                                failedToAddResourceToCollections = true;
-                            }
-                        }
-                    }
-                }
-                hasAnyBlocks = true;
-            }
-        }
-        if (hasAnyBlocks) {
-            if (failedToAddResourceToCollections) {
-                SketchToast.warning(
-                                requireContext(),
-                                Helper.getResString(
-                                        R.string.logic_more_block_message_missed_resource_exist),
-                                0)
-                        .show();
-            } else {
-                SketchToast.toast(
-                                requireContext(),
-                                Helper.getResString(
-                                        R.string.logic_more_block_message_resource_added),
-                                0)
-                        .show();
-            }
-        }
-        try {
-            MoreBlockCollectionManager.getInstance()
-                    .addMoreBlock(moreBlockName, moreBlockSpec, moreBlockBlocks, true);
-        } catch (Exception saveException) {
-            SketchToast.warning(
-                            requireContext(),
-                            Helper.getResString(R.string.common_error_failed_to_save),
-                            0)
-                    .show();
-        }
     }
 
     private class EventAdapter extends RecyclerView.Adapter<EventAdapter.ViewHolder> {

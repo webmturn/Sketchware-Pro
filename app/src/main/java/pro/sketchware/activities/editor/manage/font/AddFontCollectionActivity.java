@@ -6,22 +6,19 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseDialogActivity;
-
 import java.io.File;
 import java.util.ArrayList;
-
-import pro.sketchware.core.project.FontCollectionManager;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.Helper;
-import pro.sketchware.util.FontPreview;
 import pro.sketchware.R;
-import pro.sketchware.databinding.ManageFontAddBinding;
+import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.project.BlockConstants;
+import pro.sketchware.core.project.FontCollectionManager;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.validation.FontNameValidator;
+import pro.sketchware.databinding.ManageFontAddBinding;
+import pro.sketchware.util.FontPreview;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchToast;
 
 public class AddFontCollectionActivity extends BaseDialogActivity implements View.OnClickListener {
     public int requestCode;
@@ -55,13 +52,24 @@ public class AddFontCollectionActivity extends BaseDialogActivity implements Vie
         binding.fontPreviewView.setVisibility(View.VISIBLE);
         dialogOkButton.setOnClickListener(this);
         dialogCancelButton.setOnClickListener(this);
-        fontValidator = new FontNameValidator(this, binding.tiInput, BlockConstants.RESERVED_KEYWORDS, getExistingFontNames(), projectResourceBean.resName);
+        fontValidator =
+                new FontNameValidator(
+                        this,
+                        binding.tiInput,
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getExistingFontNames(),
+                        projectResourceBean.resName);
         binding.edInput.setText(projectResourceBean.resName);
-        FontPreview.bind(binding.fontPreviewTxt, getFontFilePath(projectResourceBean), R.string.font_preview_sample);
-        addBasicTextChangedListener(binding.edInput, str -> {
-            binding.clearInput.setVisibility(str.isEmpty() ? View.GONE : View.VISIBLE);
-            binding.buttonsHolder.animate().translationY(str.isEmpty() ? 0 : 50);
-        });
+        FontPreview.bind(
+                binding.fontPreviewTxt,
+                getFontFilePath(projectResourceBean),
+                R.string.font_preview_sample);
+        addBasicTextChangedListener(
+                binding.edInput,
+                str -> {
+                    binding.clearInput.setVisibility(str.isEmpty() ? View.GONE : View.VISIBLE);
+                    binding.buttonsHolder.animate().translationY(str.isEmpty() ? 0 : 50);
+                });
     }
 
     public final ArrayList<String> getExistingFontNames() {
@@ -85,13 +93,27 @@ public class AddFontCollectionActivity extends BaseDialogActivity implements Vie
 
     public final void saveFont() {
         if (fontValidator.isValid()) {
-            FontCollectionManager.getInstance().renameResource(projectResourceBean, Helper.getText(binding.edInput), true);
-            SketchToast.toast(this, Helper.getResString(R.string.design_manager_message_edit_complete), 1).show();
+            if (!FontCollectionManager.getInstance()
+                    .renameResource(projectResourceBean, Helper.getText(binding.edInput), true)) {
+                SketchToast.warning(this, R.string.common_message_save_failed, 1).show();
+                return;
+            }
+            SketchToast.toast(
+                            this,
+                            Helper.getResString(R.string.design_manager_message_edit_complete),
+                            1)
+                    .show();
             finish();
         }
     }
 
     public final String getFontFilePath(ProjectResourceBean projectResourceBean) {
-        return SketchwarePaths.getCollectionPath() + File.separator + "font" + File.separator + "data" + File.separator + projectResourceBean.resFullName;
+        return SketchwarePaths.getCollectionPath()
+                + File.separator
+                + "font"
+                + File.separator
+                + "data"
+                + File.separator
+                + projectResourceBean.resFullName;
     }
 }

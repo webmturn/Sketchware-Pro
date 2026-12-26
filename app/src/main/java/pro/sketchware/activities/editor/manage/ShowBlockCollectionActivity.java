@@ -25,7 +25,6 @@ import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.databinding.ManageCollectionShowBlockBinding;
 import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.Helper;
-import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UI;
 
@@ -122,14 +121,10 @@ public class ShowBlockCollectionActivity extends BaseAppCompatActivity
     @Override
     public void onClick(View v) {
         if (v.getId() == R.id.save_button && blockNameValidator.isValid()) {
-            BlockCollectionManager.getInstance()
-                    .renameBlock(blockName, Helper.getText(blockNameEditorText), true);
-            SketchToast.toast(
-                            getApplicationContext(),
-                            Helper.getResString(R.string.design_manager_message_edit_complete),
-                            SketchToast.TOAST_NORMAL)
-                    .show();
-            finish();
+            CollectionDialogs.finishRename(
+                    this,
+                    BlockCollectionManager.getInstance()
+                            .renameBlock(blockName, Helper.getText(blockNameEditorText), true));
         }
     }
 

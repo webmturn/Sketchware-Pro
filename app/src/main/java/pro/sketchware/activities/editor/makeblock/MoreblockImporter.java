@@ -11,13 +11,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.InvalidPathException;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -26,7 +24,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import pro.sketchware.R;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.MoreBlockCollectionBean;
 import pro.sketchware.beans.ProjectFileBean;
@@ -36,10 +37,13 @@ import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.CollectionResourceFiles;
+import pro.sketchware.core.project.CollectionResources;
 import pro.sketchware.core.project.FontCollectionManager;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.ResourceCollectionManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.SoundCollectionManager;
@@ -90,16 +94,48 @@ public class MoreblockImporter {
                 return;
             }
         }
-        handleVariables(imported);
+        resolveDependencies(imported);
     }
 
-    private void handleVariables(MoreBlockCollectionBean moreBlock) {
+    private void resolveDependencies(MoreBlockCollectionBean moreBlock) {
+        var resources = CollectionResources.fromBlocks(moreBlock.blocks);
+        var project = ProjectDataManager.getResourceManager(sc_id);
+        resources.images().removeIf(project::hasImage);
+        if (resources.images().isEmpty()) {
+            handleVariables(moreBlock, resources);
+            return;
+        }
+        // Custom drawables live outside the project image list.
+        BackgroundTasks.runIoIfAlive(
+                TaskHost.of(activity),
+                "MoreblockImporter",
+                () ->
+                        ImageCollectionManager.getInstance()
+                                .excludeProjectVectors(sc_id, resources.images()),
+                () -> {
+                    if (activity instanceof LifecycleOwner owner
+                            && !owner.getLifecycle()
+                                    .getCurrentState()
+                                    .isAtLeast(Lifecycle.State.STARTED)) return;
+                    handleVariables(moreBlock, resources);
+                },
+                error -> showImportError(CollectionDialogs.resourceErrorMessage(error)));
+    }
+
+    private void handleVariables(MoreBlockCollectionBean moreBlock, CollectionResources resources) {
         toBeAddedVariables = new ArrayList<>();
         toBeAddedLists = new ArrayList<>();
-        toBeAddedImages = new ArrayList<>();
-        toBeAddedSounds = new ArrayList<>();
-        toBeAddedFonts = new ArrayList<>();
         missingResources = new LinkedHashSet<>();
+        var project = ProjectDataManager.getResourceManager(sc_id);
+        toBeAddedImages =
+                pendingResources(
+                        resources.images(), project::hasImage, ImageCollectionManager::getInstance);
+        toBeAddedSounds =
+                pendingResources(
+                        resources.sounds(), project::hasSound, SoundCollectionManager::getInstance);
+        toBeAddedFonts =
+                pendingResources(
+                        resources.fonts(), project::hasFont, FontCollectionManager::getInstance);
         for (BlockBean next : moreBlock.blocks) {
             if (next.opCode.equals("getVar")) {
                 switch (next.type) {
@@ -126,10 +162,13 @@ public class MoreblockImporter {
             }
             ArrayList<ClassInfo> paramClassInfo = next.getParamClassInfo();
             if (!paramClassInfo.isEmpty()) {
-                for (int i = 0; i < paramClassInfo.size(); i++) {
+                for (int i = 0; i < paramClassInfo.size() && i < next.parameters.size(); i++) {
                     ClassInfo classInfo = paramClassInfo.get(i);
                     String paramValue = next.parameters.get(i);
-                    if (!paramValue.isEmpty() && paramValue.charAt(0) != '@') {
+                    if (classInfo != null
+                            && paramValue != null
+                            && !paramValue.isEmpty()
+                            && paramValue.charAt(0) != '@') {
                         if (classInfo.isExactType("boolean.SelectBoolean")) {
                             maybeAddVariable(0, paramValue);
                         } else if (classInfo.isExactType("double.SelectDouble")) {
@@ -144,13 +183,6 @@ public class MoreblockImporter {
                             maybeAddList(2, paramValue);
                         } else if (classInfo.isExactType("ListMap")) {
                             maybeAddList(3, paramValue);
-                        } else if (classInfo.isExactType("Image")
-                                || classInfo.isExactType("BackgroundImage")) {
-                            maybeAddImage(paramValue);
-                        } else if (classInfo.isExactType("sound")) {
-                            maybeAddSound(paramValue);
-                        } else if (classInfo.isExactType("font")) {
-                            maybeAddFont(paramValue);
                         }
                     }
                 }
@@ -172,7 +204,7 @@ public class MoreblockImporter {
                 addMoreBlock(moreBlock, ProjectDataManager.getProjectDataManager(sc_id));
             } catch (RuntimeException failure) {
                 Log.e("MoreblockImporter", "Could not add MoreBlock", failure);
-                showImportError(resourceErrorMessage(failure));
+                showImportError(CollectionDialogs.resourceErrorMessage(failure));
                 return;
             }
             notifyImportComplete();
@@ -297,7 +329,8 @@ public class MoreblockImporter {
         private void copyResources() throws IOException {
             List<Path> created;
             try {
-                created = MoreblockResourceFiles.copyAll(resourceCopies(resources), cancelled::get);
+                created =
+                        CollectionResourceFiles.copyAll(resourceCopies(resources), cancelled::get);
             } catch (CancellationException cancellation) {
                 if (cancellation.getSuppressed().length > 0) {
                     Log.e("MoreblockImporter", "Failed to clean cancelled import", cancellation);
@@ -337,9 +370,12 @@ public class MoreblockImporter {
                 for (Pair<Integer, String> list : toBeAddedLists) {
                     data.addListVariable(activityJavaName, list.first, list.second);
                 }
-                resources.images.addAll(toBeAddedImages);
-                resources.sounds.addAll(toBeAddedSounds);
-                resources.fonts.addAll(toBeAddedFonts);
+                for (var image : toBeAddedImages)
+                    resources.images.add(ResourceCollectionManager.forProject(image));
+                for (var sound : toBeAddedSounds)
+                    resources.sounds.add(ResourceCollectionManager.forProject(sound));
+                for (var font : toBeAddedFonts)
+                    resources.fonts.add(ResourceCollectionManager.forProject(font));
                 addMoreBlock(moreBlock, data);
             } catch (RuntimeException failure) {
                 undoChanges(failure, undoVariables, undoLists, undoImages, undoSounds, undoFonts);
@@ -353,7 +389,7 @@ public class MoreblockImporter {
                     "MoreblockImporter",
                     () -> {
                         try {
-                            MoreblockResourceFiles.rollback(created);
+                            CollectionResourceFiles.rollback(created);
                         } catch (IOException cleanupFailure) {
                             if (failure == null) throw cleanupFailure;
                             failure.addSuppressed(cleanupFailure);
@@ -368,28 +404,8 @@ public class MoreblockImporter {
             if (!canContinue()) return;
             popup.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             popup.getButton(AlertDialog.BUTTON_POSITIVE).setText(R.string.common_word_continue);
-            showImportError(resourceErrorMessage(error));
+            showImportError(CollectionDialogs.resourceErrorMessage(error));
         }
-    }
-
-    private String resourceErrorMessage(Throwable error) {
-        if (error instanceof FileAlreadyExistsException existing) {
-            return Helper.getResString(
-                    R.string.moreblock_import_file_exists, new File(existing.getFile()).getName());
-        }
-        if (error instanceof NoSuchFileException missing) {
-            return Helper.getResString(
-                    R.string.moreblock_import_file_missing, new File(missing.getFile()).getName());
-        }
-        if (error instanceof InvalidPathException invalid) {
-            return Helper.getResString(
-                    R.string.moreblock_import_invalid_filename,
-                    new File(invalid.getInput()).getName());
-        }
-        return Helper.getResString(
-                error instanceof IOException
-                        ? R.string.moreblock_import_resource_failed
-                        : R.string.common_error_an_error_occurred);
     }
 
     private void showEditMoreBlockNameDialog(MoreBlockCollectionBean moreBlock, String blockName) {
@@ -430,7 +446,7 @@ public class MoreblockImporter {
                                 Helper.getText(newName)
                                         + moreBlock.spec.substring(blockName.length());
 
-                        handleVariables(moreBlock);
+                        resolveDependencies(moreBlock);
                         UIHelper.hideKeyboard(activity, newName);
                         v.dismiss();
                     }
@@ -444,35 +460,32 @@ public class MoreblockImporter {
         dialog.show();
     }
 
-    private List<MoreblockResourceFiles.Copy> resourceCopies(ResourceManager resources)
+    private List<CollectionResourceFiles.Copy> resourceCopies(ResourceManager resources)
             throws IOException {
-        ArrayList<MoreblockResourceFiles.Copy> copies = new ArrayList<>();
-        addResourceCopies(copies, toBeAddedImages, "image", resources.getImageDirPath());
+        ArrayList<CollectionResourceFiles.Copy> copies = new ArrayList<>();
+        for (var image : toBeAddedImages) {
+            copies.add(ImageCollectionManager.getInstance().imageCopy(resources, image));
+        }
         addResourceCopies(copies, toBeAddedSounds, "sound", resources.getSoundDirPath());
         addResourceCopies(copies, toBeAddedFonts, "font", resources.getFontDirPath());
         return copies;
     }
 
     private void addResourceCopies(
-            List<MoreblockResourceFiles.Copy> copies,
+            List<CollectionResourceFiles.Copy> copies,
             List<ProjectResourceBean> resources,
             String collection,
             String directory)
             throws IOException {
         for (ProjectResourceBean resource : resources) {
-            String name = resource.resFullName;
-            if (name == null
-                    || name.isEmpty()
-                    || name.equals(".")
-                    || name.equals("..")
-                    || !new File(name).getName().equals(name)) {
-                throw new InvalidPathException(resource.resName, "Invalid resource file name");
-            }
+            ProjectResourceBean targetResource = ResourceCollectionManager.forProject(resource);
             Path source =
-                    new File(SketchwarePaths.getCollectionPath(), collection + "/data/" + name)
+                    new File(
+                                    SketchwarePaths.getCollectionPath(),
+                                    collection + "/data/" + resource.resFullName)
                             .toPath();
-            Path target = new File(directory, name).toPath();
-            copies.add(new MoreblockResourceFiles.Copy(source, target));
+            Path target = new File(directory, targetResource.resFullName).toPath();
+            copies.add(new CollectionResourceFiles.Copy(source, target));
         }
     }
 
@@ -531,91 +544,18 @@ public class MoreblockImporter {
         }
     }
 
-    private void maybeAddSound(String soundName) {
-        if (toBeAddedSounds == null) {
-            toBeAddedSounds = new ArrayList<>();
+    private ArrayList<ProjectResourceBean> pendingResources(
+            Set<String> names,
+            Predicate<String> inProject,
+            Supplier<ResourceCollectionManager> collection) {
+        var pending = new ArrayList<ProjectResourceBean>();
+        for (var name : names) {
+            if (inProject.test(name)) continue;
+            var stored = collection.get().getResourceByName(name);
+            if (stored == null) missingResources.add(name);
+            else pending.add(stored);
         }
-        for (String soundInProjectName :
-                ProjectDataManager.getResourceManager(sc_id).getSoundNames()) {
-            if (soundInProjectName.equals(soundName)) {
-                return;
-            }
-        }
-        ProjectResourceBean sound =
-                SoundCollectionManager.getInstance().getResourceByName(soundName);
-        if (sound != null) {
-            boolean alreadyToBeAdded = false;
-            for (ProjectResourceBean toBeAddedSound : toBeAddedSounds) {
-                if (toBeAddedSound.resName.equals(soundName)) {
-                    alreadyToBeAdded = true;
-                    break;
-                }
-            }
-            if (!alreadyToBeAdded) {
-                toBeAddedSounds.add(sound);
-            }
-        } else {
-            missingResources.add(soundName);
-        }
-    }
-
-    private void maybeAddFont(String fontName) {
-        if (fontName.equals("default_font")) return;
-        if (toBeAddedFonts == null) {
-            toBeAddedFonts = new ArrayList<>();
-        }
-        for (String fontInProjectName :
-                ProjectDataManager.getResourceManager(sc_id).getFontNames()) {
-            if (fontInProjectName.equals(fontName)) {
-                return;
-            }
-        }
-        ProjectResourceBean font = FontCollectionManager.getInstance().getResourceByName(fontName);
-        if (font != null) {
-            boolean alreadyToBeAdded = false;
-            for (ProjectResourceBean toBeAddedFont : toBeAddedFonts) {
-                if (toBeAddedFont.resName.equals(fontName)) {
-                    alreadyToBeAdded = true;
-                    break;
-                }
-            }
-            if (!alreadyToBeAdded) {
-                toBeAddedFonts.add(font);
-            }
-        } else {
-            missingResources.add(fontName);
-        }
-    }
-
-    private void maybeAddImage(String imageName) {
-        if (imageName.equals("app_icon")
-                || imageName.equals("default_image")
-                || imageName.equals("NONE")) return;
-        if (toBeAddedImages == null) {
-            toBeAddedImages = new ArrayList<>();
-        }
-        for (String imageInProjectName :
-                ProjectDataManager.getResourceManager(sc_id).getImageNames()) {
-            if (imageInProjectName.equals(imageName)) {
-                return;
-            }
-        }
-        ProjectResourceBean image =
-                ImageCollectionManager.getInstance().getResourceByName(imageName);
-        if (image != null) {
-            boolean alreadyToBeAdded = false;
-            for (ProjectResourceBean toBeAddedImage : toBeAddedImages) {
-                if (toBeAddedImage.resName.equals(imageName)) {
-                    alreadyToBeAdded = true;
-                    break;
-                }
-            }
-            if (!alreadyToBeAdded) {
-                toBeAddedImages.add(image);
-            }
-        } else {
-            missingResources.add(imageName);
-        }
+        return pending;
     }
 
     public interface Callback {
