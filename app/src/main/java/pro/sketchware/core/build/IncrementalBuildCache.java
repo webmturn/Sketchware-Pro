@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,11 +28,12 @@ public class IncrementalBuildCache {
 
     private static final String TAG = "IncrementalBuildCache";
     private static final String CACHE_FILE_NAME = "build_hashes.json";
-    private static final int CACHE_FORMAT_VERSION = 2;
+    private static final int CACHE_FORMAT_VERSION = 3;
 
     private final String cacheFilePath;
 
     private Map<String, Long> fileHashes = new HashMap<>();
+    private Map<String, Long> kotlinHashes = new HashMap<>();
     private Map<String, String> compiledClassBasePaths = new HashMap<>();
     private long classpathHash = 0L;
     private long rJavaHash = 0L;
@@ -40,6 +43,7 @@ public class IncrementalBuildCache {
     private static class CacheData {
         int cacheFormatVersion = 0;
         Map<String, Long> fileHashes = new HashMap<>();
+        Map<String, Long> kotlinHashes = new HashMap<>();
         Map<String, String> compiledClassBasePaths = new HashMap<>();
         long classpathHash = 0L;
         long rJavaHash = 0L;
@@ -58,6 +62,7 @@ public class IncrementalBuildCache {
     /** Loads stored hashes from the cache file. No-op if the file doesn't exist. */
     public void load() {
         fileHashes = new HashMap<>();
+        kotlinHashes = new HashMap<>();
         compiledClassBasePaths = new HashMap<>();
         classpathHash = 0L;
         rJavaHash = 0L;
@@ -74,6 +79,7 @@ public class IncrementalBuildCache {
                         data.compiledClassBasePaths != null
                                 ? data.compiledClassBasePaths
                                 : new HashMap<>();
+                kotlinHashes = data.kotlinHashes != null ? data.kotlinHashes : new HashMap<>();
                 classpathHash = data.classpathHash;
                 rJavaHash = data.rJavaHash;
                 rJavaFileHashes =
@@ -98,6 +104,7 @@ public class IncrementalBuildCache {
         CacheData data = new CacheData();
         data.cacheFormatVersion = CACHE_FORMAT_VERSION;
         data.fileHashes = fileHashes;
+        data.kotlinHashes = kotlinHashes;
         data.compiledClassBasePaths = compiledClassBasePaths;
         data.classpathHash = classpathHash;
         data.rJavaHash = rJavaHash;
@@ -110,6 +117,7 @@ public class IncrementalBuildCache {
     public void invalidate() {
         FileUtil.deleteFile(cacheFilePath);
         fileHashes.clear();
+        kotlinHashes.clear();
         compiledClassBasePaths.clear();
         classpathHash = 0L;
         rJavaHash = 0L;
@@ -172,6 +180,21 @@ public class IncrementalBuildCache {
         return !fileHashes.isEmpty()
                 && (cacheFormatVersion != CACHE_FORMAT_VERSION
                         || compiledClassBasePaths.size() < fileHashes.size());
+    }
+
+    // A Kotlin file can produce several classes whose names do not match its filename.
+    boolean updateKotlinInputs(List<File> inputs) {
+        var previous = kotlinHashes;
+        kotlinHashes = new HashMap<>();
+        for (File input : inputs) {
+            kotlinHashes.put(input.getAbsolutePath(), computeFileCRC32(input));
+        }
+        return kotlinHashes.containsValue(-1L) || !kotlinHashes.equals(previous);
+    }
+
+    void beginCompilation() throws IOException {
+        // Keep the old hashes in memory, but don't reuse them after an interrupted build.
+        Files.deleteIfExists(Paths.get(cacheFilePath));
     }
 
     /** Returns true if the classpath has changed since the last successful build. */

@@ -7,11 +7,11 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
-import android.util.Pair;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 import pro.sketchware.SketchApplication;
 import pro.sketchware.beans.BlockBean;
@@ -1081,190 +1082,29 @@ public class ProjectFilePaths {
                 }
             }
 
-            // Code generation cache: skip regeneration if inputs haven't changed
-            File codegenCacheDir =
+            File cacheDir =
                     new File(
                             SketchApplication.getAppContext().getCacheDir(),
                             "codegenCache/" + sc_id);
             String cacheKey =
                     computeCodeGenCacheKey(
                             projectFileManager, projectDataManager, projectLibraryManager);
-            String cacheKeyHash = Integer.toHexString(cacheKey.hashCode());
-            boolean cacheHit = false;
-            String codegenCacheDecision = "cacheKeyFileMissing";
-            int cachedActivitiesLoaded = 0;
-            int missingCachedFiles = 0;
-            long codegenCacheLookupStarted = System.currentTimeMillis();
-
-            File cacheKeyFile = new File(codegenCacheDir, "cache.key");
-            if (cacheKeyFile.exists()) {
-                try {
-                    String cachedKey = FileUtil.readFile(cacheKeyFile.getAbsolutePath());
-                    if (cacheKey.equals(cachedKey)) {
-                        // Try to load all activities from cache
-                        boolean allCached = true;
-                        ArrayList<SrcCodeBean> cachedBeans = new ArrayList<>();
-                        for (ProjectFileBean activity : activitiesToGenerate) {
-                            File cachedFile =
-                                    new File(codegenCacheDir, activity.getJavaName() + ".code");
-                            if (cachedFile.exists()) {
-                                String cachedCode = FileUtil.readFile(cachedFile.getAbsolutePath());
-                                cachedBeans.add(
-                                        new SrcCodeBean(
-                                                activity.getJavaName(),
-                                                ActivityCodeGenerator.applyCommands(cachedCode)));
-                            } else {
-                                allCached = false;
-                                missingCachedFiles =
-                                        activitiesToGenerate.size() - cachedBeans.size();
-                                break;
-                            }
-                        }
-                        if (allCached) {
-                            srcCodeBeans.addAll(cachedBeans);
-                            cacheHit = true;
-                            codegenCacheDecision = "hit";
-                            cachedActivitiesLoaded = cachedBeans.size();
-                        } else {
-                            codegenCacheDecision = "keyMatchedButMissingCachedFiles";
-                            cachedActivitiesLoaded = cachedBeans.size();
-                        }
-                    } else {
-                        codegenCacheDecision = "cacheKeyChanged";
-                    }
-                } catch (RuntimeException e) {
-                    codegenCacheDecision = "cacheReadFailed";
-                    Log.e(
-                            "ProjectFilePaths",
-                            "Failed to read code generation cache for project "
-                                    + sc_id
-                                    + " from "
-                                    + cacheKeyFile.getAbsolutePath(),
-                            e);
-                }
-            }
-
+            // A user-supplied .java file temporarily replaces the generated activity.
+            cacheKey +=
+                    activitiesToGenerate.stream()
+                            .map(ProjectFileBean::getJavaName)
+                            .collect(Collectors.joining("|", "|", ""));
+            File cacheKeyFile = new File(cacheDir, "cache.key");
+            boolean cacheHit =
+                    loadCachedActivities(
+                            activitiesToGenerate, cacheKeyFile, cacheKey, srcCodeBeans);
             if (!cacheHit) {
-                CommandBlock.clearTempCommands();
-            }
-
-            long codegenCacheLookupDuration =
-                    System.currentTimeMillis() - codegenCacheLookupStarted;
-            int threadCount = 0;
-            long codeGenerationDuration = 0;
-            if (!cacheHit) {
-                long codeGenerationStarted = System.currentTimeMillis();
-                // Cache miss: generate code and save to cache
-                codegenCacheDir.mkdirs();
-
-                // Pre-build shared objects once for all Activities (optimization)
-                ManageLocalLibrary sharedMll = new ManageLocalLibrary(projectDataManager.projectId);
-
-                // Pre-warm BlockLoader caches to avoid race conditions during parallel execution
-                BlockLoader.getBlockFromProject(sc_id, "");
-
-                threadCount =
-                        activitiesToGenerate.isEmpty()
-                                ? 0
-                                : Math.min(
-                                        Runtime.getRuntime().availableProcessors(),
-                                        activitiesToGenerate.size());
-                if (threadCount <= 1) {
-                    for (ProjectFileBean activity : activitiesToGenerate) {
-                        String phase1Code =
-                                new ActivityCodeGenerator(
-                                                buildConfig,
-                                                activity,
-                                                projectDataManager,
-                                                sharedMll,
-                                                projectSettings)
-                                        .generateCode(isAndroidStudioExport, sc_id, false);
-                        srcCodeBeans.add(
-                                new SrcCodeBean(
-                                        activity.getJavaName(),
-                                        ActivityCodeGenerator.applyCommands(phase1Code)));
-                        FileUtil.writeFile(
-                                new File(codegenCacheDir, activity.getJavaName() + ".code")
-                                        .getAbsolutePath(),
-                                phase1Code);
-                    }
-                } else {
-                    ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-                    try {
-                        List<Future<Pair<String, String>>> futures = new ArrayList<>();
-
-                        for (ProjectFileBean activity : activitiesToGenerate) {
-                            futures.add(
-                                    executor.submit(
-                                            () -> {
-                                                String rawCode =
-                                                        new ActivityCodeGenerator(
-                                                                        buildConfig,
-                                                                        activity,
-                                                                        projectDataManager,
-                                                                        sharedMll,
-                                                                        projectSettings)
-                                                                .generateCode(
-                                                                        isAndroidStudioExport,
-                                                                        sc_id,
-                                                                        false);
-                                                return new Pair<>(activity.getJavaName(), rawCode);
-                                            }));
-                        }
-
-                        // Phase 2: Apply command blocks serially (CommandBlock is not thread-safe)
-                        for (int i = 0; i < futures.size(); i++) {
-                            try {
-                                Pair<String, String> result = futures.get(i).get();
-                                srcCodeBeans.add(
-                                        new SrcCodeBean(
-                                                result.first,
-                                                ActivityCodeGenerator.applyCommands(
-                                                        result.second)));
-                                FileUtil.writeFile(
-                                        new File(codegenCacheDir, result.first + ".code")
-                                                .getAbsolutePath(),
-                                        result.second);
-                            } catch (InterruptedException
-                                    | ExecutionException
-                                    | RuntimeException e) {
-                                if (e instanceof InterruptedException) {
-                                    Thread.currentThread().interrupt();
-                                }
-                                ProjectFileBean activity = activitiesToGenerate.get(i);
-                                Log.e(
-                                        "ProjectFilePaths",
-                                        "Parallel code generation failed for "
-                                                + activity.getJavaName()
-                                                + " in project "
-                                                + sc_id
-                                                + "; falling back to serial generation",
-                                        e);
-                                String phase1Code =
-                                        new ActivityCodeGenerator(
-                                                        buildConfig,
-                                                        activity,
-                                                        projectDataManager,
-                                                        sharedMll,
-                                                        projectSettings)
-                                                .generateCode(isAndroidStudioExport, sc_id, false);
-                                srcCodeBeans.add(
-                                        new SrcCodeBean(
-                                                activity.getJavaName(),
-                                                ActivityCodeGenerator.applyCommands(phase1Code)));
-                                FileUtil.writeFile(
-                                        new File(codegenCacheDir, activity.getJavaName() + ".code")
-                                                .getAbsolutePath(),
-                                        phase1Code);
-                            }
-                        }
-                    } finally {
-                        executor.shutdownNow();
-                    }
-                }
-                // Save cache key after successful generation
-                FileUtil.writeFile(cacheKeyFile.getAbsolutePath(), cacheKey);
-                codeGenerationDuration = System.currentTimeMillis() - codeGenerationStarted;
+                generateActivities(
+                        activitiesToGenerate,
+                        projectDataManager,
+                        cacheKeyFile,
+                        cacheKey,
+                        srcCodeBeans);
             }
 
             var path = SketchwarePaths.getProjectCommandPath(sc_id);
@@ -1389,35 +1229,100 @@ public class ProjectFilePaths {
             srcCodeBeans.add(new SrcCodeBean("strings.xml", getXMLString()));
             Log.d(
                     "ProjectFilePaths",
-                    "generateSourceCodeBeans: activitiesToGenerate="
-                            + activitiesToGenerate.size()
-                            + ", cache="
-                            + codegenCacheDecision
-                            + ", cachedActivitiesLoaded="
-                            + cachedActivitiesLoaded
-                            + ", missingCachedFiles="
-                            + missingCachedFiles
-                            + ", cacheLookup="
-                            + codegenCacheLookupDuration
-                            + " ms"
-                            + ", codeGeneration="
-                            + codeGenerationDuration
-                            + " ms"
-                            + ", threadCount="
-                            + threadCount
-                            + ", viewBindingEnabled="
-                            + viewBindingEnabled
-                            + ", cacheKeyHash="
-                            + cacheKeyHash
-                            + ", totalBeans="
+                    "Generated "
                             + srcCodeBeans.size()
-                            + ", total="
+                            + " files in "
                             + (System.currentTimeMillis() - generateSourceCodeBeansStarted)
-                            + " ms");
+                            + " ms (activity cache "
+                            + (cacheHit ? "hit" : "miss")
+                            + ")");
             return srcCodeBeans;
         } finally {
             CommandBlock.clearTempCommands();
         }
+    }
+
+    private static boolean loadCachedActivities(
+            List<ProjectFileBean> activities, File keyFile, String key, List<SrcCodeBean> output) {
+        if (!keyFile.isFile() || !key.equals(FileUtil.readFile(keyFile.getPath()))) return false;
+        try {
+            for (ProjectFileBean activity : activities) {
+                String name = activity.getJavaName();
+                File file = new File(keyFile.getParentFile(), name + ".code");
+                String code = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+                if (code.isEmpty()) throw new IOException("Empty cached source: " + name);
+                output.add(new SrcCodeBean(name, ActivityCodeGenerator.applyCommands(code)));
+            }
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Log.w("ProjectFilePaths", "Regenerating activities after a cache read failure", e);
+            output.clear();
+            CommandBlock.clearTempCommands();
+            return false;
+        }
+    }
+
+    private void generateActivities(
+            List<ProjectFileBean> activities,
+            ProjectDataStore data,
+            File keyFile,
+            String key,
+            List<SrcCodeBean> output) {
+        ManageLocalLibrary libraries = new ManageLocalLibrary(data.projectId);
+        // Load project blocks before starting parallel readers.
+        BlockLoader.getBlockFromProject(sc_id, "");
+        int threads = Math.min(Runtime.getRuntime().availableProcessors(), activities.size());
+        ExecutorService pool = threads > 1 ? Executors.newFixedThreadPool(threads) : null;
+        List<Future<String>> tasks = new ArrayList<>();
+        File directory = keyFile.getParentFile();
+        // An interrupted rewrite must not leave the old key pointing to a mix of builds.
+        boolean cacheable =
+                (directory.isDirectory() || directory.mkdirs())
+                        && (!keyFile.exists() || keyFile.delete());
+        try {
+            if (pool != null) {
+                for (ProjectFileBean activity : activities) {
+                    tasks.add(pool.submit(() -> generateActivity(activity, data, libraries)));
+                }
+            }
+            for (int i = 0; i < activities.size(); i++) {
+                ProjectFileBean activity = activities.get(i);
+                String name = activity.getJavaName();
+                String code = null;
+                if (pool != null) {
+                    try {
+                        code = tasks.get(i).get();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException e) {
+                        Log.w("ProjectFilePaths", "Retrying " + name + " on the build thread", e);
+                    }
+                }
+                if (code == null) code = generateActivity(activity, data, libraries);
+
+                // Command blocks share mutable state and must run in project order.
+                output.add(new SrcCodeBean(name, ActivityCodeGenerator.applyCommands(code)));
+                if (cacheable) {
+                    try {
+                        Files.write(
+                                new File(directory, name + ".code").toPath(),
+                                code.getBytes(StandardCharsets.UTF_8));
+                    } catch (IOException e) {
+                        Log.w("ProjectFilePaths", "Could not cache " + name, e);
+                        cacheable = false;
+                    }
+                }
+            }
+            if (cacheable) fileUtil.writeText(keyFile.getPath(), key);
+        } finally {
+            if (pool != null) pool.shutdownNow();
+        }
+    }
+
+    private String generateActivity(
+            ProjectFileBean activity, ProjectDataStore data, ManageLocalLibrary libraries) {
+        return new ActivityCodeGenerator(buildConfig, activity, data, libraries, projectSettings)
+                .generateCode(isAndroidStudioExport, sc_id, false);
     }
 
     private boolean isViewBindingEnable() {
@@ -1716,10 +1621,6 @@ public class ProjectFilePaths {
         return applyStoredXmlCommandsIfNeeded("AndroidManifest.xml", manifest);
     }
 
-    /**
-     * Computes a cache key for code generation based on all input data files and settings. If any
-     * input changes, the key changes and cached code is invalidated.
-     */
     private String computeCodeGenCacheKey(
             ProjectFileManager projectFileManager,
             ProjectDataStore projectDataManager,
@@ -1824,7 +1725,7 @@ public class ProjectFilePaths {
                 key,
                 new File(SketchwarePaths.getAbsolutePathOf(SketchwarePaths.CUSTOM_COMPONENT_FILE)));
 
-        key.append(isAndroidStudioExport ? '1' : '0');
+        key.append(isAndroidStudioExport).append('|').append(buildConfig.isDebugBuild).append('|');
         appendTextInfo(key, packageName);
 
         try {

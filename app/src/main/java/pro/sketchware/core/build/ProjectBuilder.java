@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -64,6 +65,7 @@ import pro.sketchware.SketchApplication;
 import pro.sketchware.core.build.compiler.DexCompiler;
 import pro.sketchware.core.build.compiler.JarBuilder;
 import pro.sketchware.core.build.compiler.KotlinCompilerBridge;
+import pro.sketchware.core.build.compiler.KotlinCompilerUtil;
 import pro.sketchware.core.build.compiler.R8Compiler;
 import pro.sketchware.core.build.compiler.ResourceCompiler;
 import pro.sketchware.core.build.dependency.LocalLibraryDex;
@@ -80,6 +82,7 @@ import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ProguardHandler;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.project.StringfogHandler;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
@@ -132,11 +135,9 @@ public class ProjectBuilder {
     private boolean buildAppBundle = false;
     private ArrayList<File> dexesToAddButNotMerge = new ArrayList<>();
 
-    /**
-     * Pre-loaded cache set by the caller to avoid a redundant JSON read in {@link
-     * #compileJavaCode()}.
-     */
-    public IncrementalBuildCache preloadedBuildCache = null;
+    private final boolean stringFogEnabled;
+    private IncrementalBuildCache buildCache;
+    private boolean incremental;
 
     /** Set to false by {@link #compileJavaCode()} when incremental build detects no changes. */
     private boolean classFilesChanged = true;
@@ -196,6 +197,7 @@ public class ProjectBuilder {
                         BuildSettings.SETTING_ANDROID_JAR_PATH,
                         defaultAndroidJar.getAbsolutePath());
         proguard = new ProguardHandler(projectFilePaths.sc_id);
+        stringFogEnabled = new StringfogHandler(projectFilePaths.sc_id).isStringfogEnabled();
         settings = new ProjectSettings(projectFilePaths.sc_id);
     }
 
@@ -343,31 +345,26 @@ public class ProjectBuilder {
      */
     public void createDexFilesFromClasses()
             throws CompilationFailedException, ReflectiveOperationException, IOException {
-        FileUtil.makeDir(projectFilePaths.binDirectoryPath + File.separator + "dex");
         var shrinking = proguard.readConfig();
         if (shrinking.enabled() && shrinking.r8()) return;
         File dexOutputDir = new File(projectFilePaths.binDirectoryPath, "dex");
-        File[] existingDexFiles =
-                dexOutputDir.exists()
-                        ? dexOutputDir.listFiles((dir, name) -> name.endsWith(".dex"))
-                        : null;
-
-        if (isD8Enabled()) {
-            long savedTimeMillis = System.currentTimeMillis();
-            if (!classFilesChanged && existingDexFiles != null && existingDexFiles.length > 0) {
-                Log.d(
-                        TAG,
-                        "Skipping D8: no .class files changed (incremental). Saved ~"
-                                + (System.currentTimeMillis() - savedTimeMillis)
-                                + " ms");
-                if (progressReceiver != null) {
-                    progressReceiver.onProgress(
-                            Helper.getResString(
-                                    R.string.build_progress_dex_is_up_to_date__no_changes),
-                            BuildStage.COMPILE_DEX);
-                }
-                return;
+        Files.createDirectories(dexOutputDir.toPath());
+        if (!classFilesChanged && new File(dexOutputDir, "classes.dex").isFile()) {
+            if (progressReceiver != null) {
+                progressReceiver.onProgress(
+                        Helper.getResString(R.string.build_progress_dex_is_up_to_date__no_changes),
+                        BuildStage.COMPILE_DEX);
             }
+        } else {
+            compileDex(shrinking.enabled());
+        }
+        if (buildCache != null) buildCache.save();
+    }
+
+    private void compileDex(boolean shrinking)
+            throws CompilationFailedException, ReflectiveOperationException, IOException {
+        long savedTimeMillis = System.currentTimeMillis();
+        if (isD8Enabled()) {
             try {
                 DexCompiler.compileDexFiles(this);
                 Log.d(TAG, "D8 took " + (System.currentTimeMillis() - savedTimeMillis) + " ms");
@@ -376,21 +373,6 @@ public class ProjectBuilder {
                 throw e;
             }
         } else {
-            long savedTimeMillis = System.currentTimeMillis();
-            if (!classFilesChanged && existingDexFiles != null && existingDexFiles.length > 0) {
-                Log.d(
-                        TAG,
-                        "Skipping Dx: no .class files changed (incremental). Saved ~"
-                                + (System.currentTimeMillis() - savedTimeMillis)
-                                + " ms");
-                if (progressReceiver != null) {
-                    progressReceiver.onProgress(
-                            Helper.getResString(
-                                    R.string.build_progress_dex_is_up_to_date__no_changes),
-                            BuildStage.COMPILE_DEX);
-                }
-                return;
-            }
             List<String> args =
                     Arrays.asList(
                             "--debug",
@@ -400,7 +382,7 @@ public class ProjectBuilder {
                                     + projectFilePaths.binDirectoryPath
                                     + File.separator
                                     + "dex",
-                            shrinking.enabled()
+                            shrinking
                                     ? projectFilePaths.proguardClassesPath
                                     : projectFilePaths.compiledClassesPath);
 
@@ -414,7 +396,8 @@ public class ProjectBuilder {
                 parseMethod.setAccessible(true);
                 parseMethod.invoke(arguments, (Object) args.toArray(new String[0]));
 
-                Main.run(arguments);
+                int result = Main.run(arguments);
+                if (result != 0) throw new IOException("Dx failed with exit code " + result);
                 Log.d(TAG, "Dx took " + (System.currentTimeMillis() - savedTimeMillis) + " ms");
             } catch (ReflectiveOperationException | IOException | RuntimeException e) {
                 LogUtil.e(TAG, "Dx failed to process .class files", e);
@@ -690,6 +673,45 @@ public class ProjectBuilder {
         return extraPackages + localLibraryManager.getPackageNameLocalLibrary();
     }
 
+    public boolean prepareIncrementalBuild() {
+        // Both passes transform compiler output in place. Never cache transformed classes.
+        if (stringFogEnabled || proguard.isShrinkingEnabled()) return false;
+
+        buildCache = new IncrementalBuildCache(projectFilePaths.binDirectoryPath);
+        buildCache.load();
+        boolean kotlinChanged =
+                buildCache.updateKotlinInputs(KotlinCompilerUtil.getKotlinInputs(projectFilePaths));
+        incremental =
+                !kotlinChanged
+                        && buildCache.hasCacheFile()
+                        && !buildCache.requiresFullRebuildMigration()
+                        && !buildCache.isClasspathChanged(getClasspath())
+                        && hasCompiledClasses();
+        return incremental;
+    }
+
+    private boolean hasCompiledClasses() {
+        var directory = Paths.get(projectFilePaths.compiledClassesPath);
+        if (!Files.isDirectory(directory)) return false;
+        for (String source : buildCache.getAllCachedFilePaths()) {
+            if (!isPathWithin(source, projectFilePaths.javaFilesPath)) continue;
+            String base = buildCache.getStoredCompiledClassBasePath(source);
+            if (base == null || !Files.isRegularFile(directory.resolve(base + ".class")))
+                return false;
+        }
+        try (var classes =
+                Files.find(
+                        directory,
+                        Integer.MAX_VALUE,
+                        (path, attrs) ->
+                                attrs.isRegularFile() && path.toString().endsWith(".class"))) {
+            return classes.findAny().isPresent();
+        } catch (IOException | UncheckedIOException e) {
+            Log.w(TAG, "Could not inspect compiled classes, rebuilding", e);
+            return false;
+        }
+    }
+
     /**
      * Compiles the project's Java sources using Eclipse JDT (ECJ).
      *
@@ -705,66 +727,14 @@ public class ProjectBuilder {
     public void compileJavaCode() throws SimpleException, IOException {
         long savedTimeMillis = System.currentTimeMillis();
 
-        IncrementalBuildCache cache =
-                preloadedBuildCache != null
-                        ? preloadedBuildCache
-                        : new IncrementalBuildCache(projectFilePaths.binDirectoryPath);
-        if (preloadedBuildCache == null) cache.load();
-
+        var cache = buildCache;
         String currentClasspath = getClasspath();
-        boolean classesExist =
-                new File(projectFilePaths.compiledClassesPath).exists()
-                        && !FileUtil.listFilesRecursively(
-                                        new File(projectFilePaths.compiledClassesPath), ".class")
-                                .isEmpty();
-        boolean cacheFileExists = cache.hasCacheFile();
-        boolean proguardShrinkingEnabled = proguard.isShrinkingEnabled();
-        boolean classpathChanged = cache.isClasspathChanged(currentClasspath);
-        boolean cacheMigrationRequired = cache.requiresFullRebuildMigration();
-
-        boolean canIncremental =
-                classesExist
-                        && cacheFileExists
-                        && !proguardShrinkingEnabled
-                        && !classpathChanged
-                        && !cacheMigrationRequired;
-
-        Log.d(
-                TAG,
-                "Incremental compile precheck: canIncremental="
-                        + canIncremental
-                        + ", classesExist="
-                        + classesExist
-                        + ", cacheFileExists="
-                        + cacheFileExists
-                        + ", proguardShrinkingEnabled="
-                        + proguardShrinkingEnabled
-                        + ", classpathChanged="
-                        + classpathChanged
-                        + ", cacheMigrationRequired="
-                        + cacheMigrationRequired
-                        + ", classpathHash="
-                        + Integer.toHexString(currentClasspath.hashCode())
-                        + ", classpathLength="
-                        + currentClasspath.length());
-
-        if (!canIncremental) {
-            Log.d(
-                    TAG,
-                    "Incremental build not possible, doing full ECJ recompile"
-                            + " (classesExist="
-                            + classesExist
-                            + ", cacheFileExists="
-                            + cacheFileExists
-                            + ", proguardShrinkingEnabled="
-                            + proguardShrinkingEnabled
-                            + ", classpathChanged="
-                            + classpathChanged
-                            + ", cacheMigrationRequired="
-                            + cacheMigrationRequired
-                            + ")");
+        classFilesChanged = true;
+        if (cache != null) cache.beginCompilation();
+        if (!incremental || cache.isClasspathChanged(currentClasspath)) {
+            Log.d(TAG, "Full Java rebuild");
             runEclipseCompiler(collectAllSourcePaths(), currentClasspath, savedTimeMillis);
-            updateCacheAfterSuccessfulBuild(cache, currentClasspath);
+            if (cache != null) recordCompiledSources(cache, currentClasspath);
             return;
         }
 
@@ -864,7 +834,7 @@ public class ProjectBuilder {
                 deleteOldClassFiles(dirtyCustomJavaFile.getAbsolutePath(), cache);
             }
             runEclipseCompiler(collectAllSourcePaths(), currentClasspath, savedTimeMillis);
-            updateCacheAfterSuccessfulBuild(cache, currentClasspath);
+            recordCompiledSources(cache, currentClasspath);
             return;
         }
 
@@ -905,7 +875,7 @@ public class ProjectBuilder {
         dirtyFilePaths.add(projectFilePaths.rJavaDirectoryPath);
         String incrementalClasspath = projectFilePaths.compiledClassesPath + ":" + currentClasspath;
         runEclipseCompiler(dirtyFilePaths, incrementalClasspath, savedTimeMillis);
-        updateCacheAfterSuccessfulBuild(cache, currentClasspath);
+        recordCompiledSources(cache, currentClasspath);
     }
 
     /**
@@ -1007,7 +977,7 @@ public class ProjectBuilder {
         return paths;
     }
 
-    private void updateCacheAfterSuccessfulBuild(IncrementalBuildCache cache, String classpath) {
+    private void recordCompiledSources(IncrementalBuildCache cache, String classpath) {
         cache.clearTrackedJavaSources();
         for (File f :
                 FileUtil.listFilesRecursively(new File(projectFilePaths.javaFilesPath), ".java")) {
@@ -1022,7 +992,6 @@ public class ProjectBuilder {
         }
         cache.storeClasspath(classpath);
         cache.storeRJavaHash(projectFilePaths.rJavaDirectoryPath);
-        cache.save();
     }
 
     private List<String> getCustomJavaDirectories() {
@@ -1744,7 +1713,13 @@ public class ProjectBuilder {
      * classes and encrypts string constants using XOR-based obfuscation. Generates a mapping file
      * for debugging.
      */
-    public void runStringfog() {
+    public void runStringfog() throws IOException {
+        if (!stringFogEnabled) return;
+        if (progressReceiver != null) {
+            progressReceiver.onProgress(
+                    Helper.getResString(R.string.build_progress_running_stringfog),
+                    BuildStage.OBFUSCATE_STRINGS);
+        }
         try {
             StringFogMappingPrinter stringFogMappingPrinter =
                     new StringFogMappingPrinter(
@@ -1763,7 +1738,7 @@ public class ProjectBuilder {
             ZipUtil.extractAssetZip(
                     context, "stringfog/stringfog.zip", projectFilePaths.compiledClassesPath);
         } catch (Exception e) {
-            LogUtil.e("StringFog", "Failed to run StringFog", e);
+            throw new IOException("Failed to run StringFog", e);
         }
     }
 

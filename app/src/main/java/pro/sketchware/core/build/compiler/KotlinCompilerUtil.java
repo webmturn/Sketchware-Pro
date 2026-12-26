@@ -50,6 +50,13 @@ public class KotlinCompilerUtil {
         return mFilesToCompile;
     }
 
+    public static List<File> getKotlinInputs(ProjectFilePaths workspace) {
+        List<File> files = getFilesToCompile(workspace);
+        files.removeIf(file -> !file.getName().endsWith(".kt"));
+        if (!files.isEmpty()) files.addAll(getCompilerPlugins(workspace));
+        return files;
+    }
+
     /**
      * Returns a list of available kotlin compiler plugins (.jar) found in
      * `/.sketchware/data/xxx/files/kt_plugins` dir.

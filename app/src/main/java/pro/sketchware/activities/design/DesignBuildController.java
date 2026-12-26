@@ -37,7 +37,6 @@ import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.project.StringfogHandler;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
@@ -188,50 +187,7 @@ final class DesignBuildController implements BuildProgressReceiver {
                     "Step 2 timing: generateProjectFiles took "
                             + generateProjectFilesDuration
                             + " ms");
-            long incrementalPrecheckStarted = System.currentTimeMillis();
-            pro.sketchware.core.build.IncrementalBuildCache buildCache =
-                    new pro.sketchware.core.build.IncrementalBuildCache(q.binDirectoryPath);
-            buildCache.load();
-            String buildClasspath = builder.getClasspath();
-            boolean compiledClassesAvailable =
-                    new File(q.compiledClassesPath).exists()
-                            && !FileUtil.listFilesRecursively(
-                                            new File(q.compiledClassesPath), ".class")
-                                    .isEmpty();
-            boolean cacheFileExists = buildCache.hasCacheFile();
-            boolean proguardShrinkingEnabled = builder.proguard.isShrinkingEnabled();
-            boolean classpathChanged = buildCache.isClasspathChanged(buildClasspath);
-            boolean cacheMigrationRequired = buildCache.requiresFullRebuildMigration();
-            boolean incrementalMode =
-                    compiledClassesAvailable
-                            && cacheFileExists
-                            && !proguardShrinkingEnabled
-                            && !classpathChanged
-                            && !cacheMigrationRequired;
-            Log.d(
-                    "DesignBuildController",
-                    "Incremental build precheck: mode="
-                            + incrementalMode
-                            + ", compiledClassesAvailable="
-                            + compiledClassesAvailable
-                            + ", cacheFileExists="
-                            + cacheFileExists
-                            + ", proguardShrinkingEnabled="
-                            + proguardShrinkingEnabled
-                            + ", classpathChanged="
-                            + classpathChanged
-                            + ", cacheMigrationRequired="
-                            + cacheMigrationRequired
-                            + ", classpathHash="
-                            + Integer.toHexString(buildClasspath.hashCode())
-                            + ", classpathLength="
-                            + buildClasspath.length());
-            Log.d(
-                    "DesignBuildController",
-                    "Step 2 timing: build cache load + classpath + incremental precheck took "
-                            + (System.currentTimeMillis() - incrementalPrecheckStarted)
-                            + " ms");
-            builder.preloadedBuildCache = buildCache;
+            boolean incrementalMode = builder.prepareIncrementalBuild();
             long prepareBuildDirectoriesStarted = System.currentTimeMillis();
             if (incrementalMode) {
                 Log.d(
@@ -297,8 +253,7 @@ final class DesignBuildController implements BuildProgressReceiver {
                 return;
             }
 
-            StringfogHandler stringfogHandler = new StringfogHandler(sc_id);
-            stringfogHandler.start(this, builder);
+            builder.runStringfog();
             if (canceled) {
                 return;
             }

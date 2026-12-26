@@ -38,7 +38,6 @@ import pro.sketchware.core.project.ProjectFileManager;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.project.StringfogHandler;
 import pro.sketchware.core.resources.GradleResourceStyles;
 import pro.sketchware.core.validation.VersionCodeValidator;
 import pro.sketchware.third_party.kellinwood.security.zipsigner.optional.LoadKeystoreException;
@@ -572,9 +571,7 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     return;
                 }
 
-                /* Encrypt Strings in classes if enabled */
-                StringfogHandler stringfogHandler = new StringfogHandler(project_metadata.sc_id);
-                stringfogHandler.start(this, builder);
+                builder.runStringfog();
                 if (canceled) {
                     return;
                 }
