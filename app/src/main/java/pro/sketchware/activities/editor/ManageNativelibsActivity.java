@@ -10,13 +10,11 @@ import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.PopupMenu;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -40,10 +38,8 @@ import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.SketchwareUtil;
-import pro.sketchware.util.UI;
 
-public class ManageNativelibsActivity extends BaseAppCompatActivity
-        implements View.OnClickListener {
+public class ManageNativelibsActivity extends BaseAppCompatActivity {
     private FilePickerDialogFragment filePicker;
     private FileResConfig frc;
     private String numProj;
@@ -186,12 +182,7 @@ public class ManageNativelibsActivity extends BaseAppCompatActivity
         binding.topAppBar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         binding.topAppBar.setTitle(R.string.manager_nativelibs_title);
 
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(
-                v -> {
-                    createNewDialog();
-                    hideShowOptionsButton(true);
-                });
+        binding.optionsLayout.setVisibility(View.GONE);
         binding.showOptionsButton.setOnClickListener(
                 v -> {
                     if (isInMainDirectory()) {
@@ -200,35 +191,6 @@ public class ManageNativelibsActivity extends BaseAppCompatActivity
                         filePicker.show(getSupportFragmentManager(), "filePicker");
                     }
                 });
-
-        UI.addWindowInsetToMargin(
-                binding.createNewButton,
-                WindowInsetsCompat.Type.navigationBars(),
-                true,
-                true,
-                true,
-                true);
-    }
-
-    private void hideShowOptionsButton(boolean isHide) {
-        binding.optionsLayout
-                .animate()
-                .translationY(isHide ? 300 : 0)
-                .alpha(isHide ? 0 : 1)
-                .setInterpolator(new OvershootInterpolator());
-
-        binding.showOptionsButton
-                .animate()
-                .translationY(isHide ? 0 : 300)
-                .alpha(isHide ? 1 : 0)
-                .setInterpolator(new OvershootInterpolator());
-    }
-
-    @Override
-    public void onClick(View v) {
-        if (v == binding.showOptionsButton) {
-            createNewDialog();
-        }
     }
 
     private void createNewDialog() {

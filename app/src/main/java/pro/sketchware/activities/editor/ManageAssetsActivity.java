@@ -9,7 +9,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.PopupMenu;
 import androidx.activity.OnBackPressedCallback;
@@ -140,32 +139,9 @@ public class ManageAssetsActivity extends BaseAppCompatActivity {
 
     private void setupUI() {
         binding.topAppBar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
-        binding.showOptionsButton.setOnClickListener(view -> hideShowOptionsButton(false));
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(
-                v -> {
-                    showCreateDialog();
-                    hideShowOptionsButton(true);
-                });
-        binding.importNewButton.setOnClickListener(
-                v -> {
-                    showImportDialog();
-                    hideShowOptionsButton(true);
-                });
-    }
-
-    private void hideShowOptionsButton(boolean isHide) {
-        binding.optionsLayout
-                .animate()
-                .translationY(isHide ? 300 : 0)
-                .alpha(isHide ? 0 : 1)
-                .setInterpolator(new OvershootInterpolator());
-
-        binding.showOptionsButton
-                .animate()
-                .translationY(isHide ? 0 : 300)
-                .alpha(isHide ? 1 : 0)
-                .setInterpolator(new OvershootInterpolator());
+        binding.showOptionsButton.setOnClickListener(
+                v -> FileOptionsMenu.setExpanded(binding, true));
+        FileOptionsMenu.bind(binding, this::showCreateDialog, this::showImportDialog);
     }
 
     @SuppressLint("SetTextI18n")

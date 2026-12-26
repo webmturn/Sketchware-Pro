@@ -9,7 +9,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.PopupMenu;
 import androidx.activity.OnBackPressedCallback;
@@ -190,7 +189,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         var optionsButton = binding.showOptionsButton;
         if (isInMainDirectory()) {
             optionsButton.setText(Helper.getResString(R.string.resource_create_new));
-            hideShowOptionsButton(true);
+            FileOptionsMenu.setExpanded(binding, false);
         } else {
             optionsButton.setText(Helper.getResString(R.string.resource_create_or_import));
         }
@@ -206,33 +205,12 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                         createNewDialog(true);
                         return;
                     }
-                    hideShowOptionsButton(false);
+                    FileOptionsMenu.setExpanded(binding, true);
                 });
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(
-                v -> {
-                    createNewDialog(isInMainDirectory());
-                    hideShowOptionsButton(true);
-                });
-        binding.importNewButton.setOnClickListener(
-                v -> {
-                    dialog.show(getSupportFragmentManager(), "filePicker");
-                    hideShowOptionsButton(true);
-                });
-    }
-
-    private void hideShowOptionsButton(boolean isHide) {
-        binding.optionsLayout
-                .animate()
-                .translationY(isHide ? 300 : 0)
-                .alpha(isHide ? 0 : 1)
-                .setInterpolator(new OvershootInterpolator());
-
-        binding.showOptionsButton
-                .animate()
-                .translationY(isHide ? 0 : 300)
-                .alpha(isHide ? 1 : 0)
-                .setInterpolator(new OvershootInterpolator());
+        FileOptionsMenu.bind(
+                binding,
+                () -> createNewDialog(isInMainDirectory()),
+                () -> dialog.show(getSupportFragmentManager(), "filePicker"));
     }
 
     @Override

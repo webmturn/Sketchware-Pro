@@ -408,7 +408,8 @@ public class ManageResourceImportTest {
         void select(File... files) {
             scenario.onActivity(
                     current -> {
-                        binding(current).importNewButton.performClick();
+                        assertTrue(binding(current).showOptionsButton.performClick());
+                        assertTrue(binding(current).importNewButton.performClick());
                         current.getSupportFragmentManager().executePendingTransactions();
                         FilePickerDialogFragment picker =
                                 (FilePickerDialogFragment)
