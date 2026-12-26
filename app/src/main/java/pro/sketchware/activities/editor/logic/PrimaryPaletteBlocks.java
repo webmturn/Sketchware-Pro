@@ -1,27 +1,24 @@
 package pro.sketchware.activities.editor.logic;
 
-import pro.sketchware.core.settings.ApplicationSettings;
-
-import androidx.annotation.ColorInt;
-
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
-import pro.sketchware.util.Helper;
-import pro.sketchware.util.ThemeUtils;
+import pro.sketchware.core.settings.ApplicationSettings;
 
 public final class PrimaryPaletteBlocks {
 
-    private PrimaryPaletteBlocks() {
-    }
+    private PrimaryPaletteBlocks() {}
 
     private static boolean showAll() {
         return ApplicationSettings.isSettingEnabled(ApplicationSettings.SETTING_ALWAYS_SHOW_BLOCKS)
-                || ApplicationSettings.isSettingEnabled(ApplicationSettings.SETTING_SHOW_EVERY_SINGLE_BLOCK);
+                || ApplicationSettings.isSettingEnabled(
+                        ApplicationSettings.SETTING_SHOW_EVERY_SINGLE_BLOCK);
     }
 
     private static boolean showBuiltIn() {
-        return ApplicationSettings.isSettingEnabled(ApplicationSettings.SETTING_SHOW_BUILT_IN_BLOCKS)
-                || ApplicationSettings.isSettingEnabled(ApplicationSettings.SETTING_SHOW_EVERY_SINGLE_BLOCK);
+        return ApplicationSettings.isSettingEnabled(
+                        ApplicationSettings.SETTING_SHOW_BUILT_IN_BLOCKS)
+                || ApplicationSettings.isSettingEnabled(
+                        ApplicationSettings.SETTING_SHOW_EVERY_SINGLE_BLOCK);
     }
 
     public static void primaryBlocksA(
@@ -30,24 +27,29 @@ public final class PrimaryPaletteBlocks {
             boolean isIntUsed,
             boolean isStrUsed,
             boolean isMapUsed) {
-        logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_blocks), getTitleBgColor(logicEditorActivity));
-        if (showAll() || isBoolUsed) {
+        boolean all = showAll();
+        if (!all && !isBoolUsed && !isIntUsed && !isStrUsed && !isMapUsed) {
+            return;
+        }
+
+        logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_blocks);
+        if (all || isBoolUsed) {
             logicEditorActivity.createPaletteBlock(" ", "setVarBoolean");
         }
-        if (showAll() || isIntUsed) {
+        if (all || isIntUsed) {
             logicEditorActivity.createPaletteBlock(" ", "setVarInt");
             logicEditorActivity.createPaletteBlock(" ", "increaseInt");
             logicEditorActivity.createPaletteBlock(" ", "decreaseInt");
         }
-        if (showAll() || isStrUsed) {
+        if (all || isStrUsed) {
             logicEditorActivity.createPaletteBlock(" ", "setVarString");
         }
-        if (showAll() || isMapUsed) {
+        if (all || isMapUsed) {
             logicEditorActivity.createPaletteBlock(" ", "mapCreateNew");
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_map_put_values), getTitleBgColor(logicEditorActivity));
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_map_put_values);
             logicEditorActivity.createPaletteBlock(" ", "mapPut");
         }
-        if (showBuiltIn() && (showAll() || isMapUsed)) {
+        if (showBuiltIn() && (all || isMapUsed)) {
             logicEditorActivity.createPaletteBlock(" ", "hashmapPutNumber");
             logicEditorActivity.createPaletteBlock(" ", "hashmapPutNumber2");
             logicEditorActivity.createPaletteBlock(" ", "hashmapPutBoolean");
@@ -55,19 +57,21 @@ public final class PrimaryPaletteBlocks {
             logicEditorActivity.createPaletteBlock(" ", "hashmapPutListstr");
             logicEditorActivity.createPaletteBlock(" ", "hashmapPutListmap");
         }
-        if (showAll() || isMapUsed) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_map_get_values), getTitleBgColor(logicEditorActivity));
+        if (all || isMapUsed) {
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_map_get_values);
             logicEditorActivity.createPaletteBlock("s", "mapGet");
         }
-        if (showBuiltIn() && (showAll() || isMapUsed)) {
+        if (showBuiltIn() && (all || isMapUsed)) {
             logicEditorActivity.createPaletteBlock("d", "hashmapGetNumber");
             logicEditorActivity.createPaletteBlock("b", "hashmapGetBoolean");
             logicEditorActivity.createPaletteBlock("a", "hashmapGetMap");
-            logicEditorActivity.createPaletteBlockWithComponent("", "l", "List String", "hashmapListstr");
-            logicEditorActivity.createPaletteBlockWithComponent("", "l", "List Map", "hashmapGetListmap");
+            logicEditorActivity.createPaletteBlockWithComponent(
+                    "", "l", "List String", "hashmapListstr");
+            logicEditorActivity.createPaletteBlockWithComponent(
+                    "", "l", "List Map", "hashmapGetListmap");
         }
-        if (showAll() || isMapUsed) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_map_general), getTitleBgColor(logicEditorActivity));
+        if (all || isMapUsed) {
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_map_general);
             logicEditorActivity.createPaletteBlock("b", "mapIsEmpty");
             logicEditorActivity.createPaletteBlock("b", "mapContainKey");
             logicEditorActivity.createPaletteBlock("b", "mapContainValue");
@@ -87,7 +91,7 @@ public final class PrimaryPaletteBlocks {
         boolean inOnBindCustomViewEvent = eventName.equals("onBindCustomView");
         boolean inOnFilesPickedEvent = eventName.equals("onFilesPicked");
         if (showAll() || isListNumUsed) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_list_number), getTitleBgColor(logicEditorActivity));
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_list_number);
             logicEditorActivity.createPaletteBlock("b", "containListInt");
             logicEditorActivity.createPaletteBlock("d", "getAtListInt");
             logicEditorActivity.createPaletteBlock("d", "indexListInt");
@@ -101,7 +105,7 @@ public final class PrimaryPaletteBlocks {
             logicEditorActivity.createPaletteBlock(" ", "sortListnum");
         }
         if (showAll() || isListStrUsed || inOnFilesPickedEvent) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_list_string), getTitleBgColor(logicEditorActivity));
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_list_string);
             logicEditorActivity.createPaletteBlock("b", "containListStr");
             logicEditorActivity.createPaletteBlock("d", "indexListStr");
             logicEditorActivity.createPaletteBlock("s", "getAtListStr");
@@ -115,7 +119,7 @@ public final class PrimaryPaletteBlocks {
             logicEditorActivity.createPaletteBlock(" ", "sortList");
         }
         if (showAll() || isListMapUsed || inOnBindCustomViewEvent) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_list_map), getTitleBgColor(logicEditorActivity));
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_list_map);
             logicEditorActivity.createPaletteBlock("b", "containListMap");
             logicEditorActivity.createPaletteBlock("s", "getAtListMap");
             if (showBuiltIn()) {
@@ -139,7 +143,7 @@ public final class PrimaryPaletteBlocks {
                 || isListNumUsed
                 || inOnBindCustomViewEvent
                 || inOnFilesPickedEvent) {
-            logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_general), getTitleBgColor(logicEditorActivity));
+            logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_general);
             logicEditorActivity.createPaletteBlock(" ", "listAddAll");
             logicEditorActivity.createPaletteBlock("d", "lengthList");
             logicEditorActivity.createPaletteBlock(" ", "deleteList");
@@ -252,14 +256,10 @@ public final class PrimaryPaletteBlocks {
             logicEditorActivity.createPaletteBlock("s", "GsonListTojsonString");
             logicEditorActivity.createPaletteBlock(" ", "stringSplitToList");
         }
-        logicEditorActivity.addPaletteCategory(Helper.getResString(R.string.logic_editor_category_add_source_directly), getTitleBgColor(logicEditorActivity));
+        logicEditorActivity.addPaletteCategory(R.string.logic_editor_category_add_source_directly);
         logicEditorActivity.createPaletteBlock(" ", "addSourceDirectly");
         logicEditorActivity.createPaletteBlock("b", "asdBoolean");
         logicEditorActivity.createPaletteBlock("d", "asdNumber");
         logicEditorActivity.createPaletteBlock("s", "asdString");
-    }
-
-    private static @ColorInt int getTitleBgColor(LogicEditorActivity logicEditorActivity) {
-        return ThemeUtils.getColor(logicEditorActivity, ThemeUtils.isDarkThemeEnabled(logicEditorActivity) ? R.attr.colorSurfaceContainerHigh : R.attr.colorSurfaceInverse);
     }
 }

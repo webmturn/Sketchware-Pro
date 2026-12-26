@@ -24,8 +24,8 @@
         <pro.sketchware.activities.editor.view.ViewLogicEditor
             android:id="@+id/editor"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_margin="4dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:forceDarkAllowed="false"
             tools:ignore="UnusedAttribute" />
     </LinearLayout>
@@ -44,13 +44,52 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/fab_toggle_palette"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/palette_controls"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="@dimen/action_button_margin"
-            android:src="@drawable/block_flled_white"
-            tools:ignore="ContentDescription" />
+            android:layout_gravity="bottom"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/action_button_margin"
+                android:layout_weight="1"
+                android:clipChildren="false">
+
+                <pro.sketchware.activities.editor.logic.PaletteActions
+                    android:id="@+id/actions_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_gravity="end"
+                    android:background="@drawable/bg_palette_actions"
+                    android:elevation="4dp"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/palette_overflow"
+                        android:layout_width="48dp"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/abc_action_menu_overflow_description"
+                        android:src="@drawable/ic_mtrl_more_vertical" />
+                </pro.sketchware.activities.editor.logic.PaletteActions>
+            </FrameLayout>
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/fab_toggle_palette"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginVertical="@dimen/action_button_margin"
+                android:layout_marginEnd="@dimen/action_button_margin"
+                android:contentDescription="@string/logic_editor_category_blocks"
+                android:src="@drawable/block_flled_white" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/area_palette"

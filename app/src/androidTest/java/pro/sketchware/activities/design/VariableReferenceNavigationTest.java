@@ -2,6 +2,7 @@ package pro.sketchware.activities.design;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.waitUntil;
 
@@ -410,6 +411,83 @@ public class VariableReferenceNavigationTest {
     }
 
     @Test
+    public void returningFromAReferenceRefreshesTheOpenVariablePalette() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = ProjectDataManager.getFileManager(fixture.id).getFileByXmlName("main.xml");
+            String file = page.getJavaName();
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_NUMBER, "counter");
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_NUMBER, "spare");
+            data.putBlocks(
+                    file,
+                    "onCreate_initializeLogic",
+                    stack("11", "addSourceDirectly", "add source %s.inputOnly", "counter++;"));
+            var resume = new EventBean(EventBean.EVENT_TYPE_ACTIVITY, 0, "onResume", "onResume");
+            var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            var intent = LogicEditorActivity.eventIntent(context, fixture.id, page, resume);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitForBlocks(editor);
+                openSearch(editor, false);
+                editor.onActivity(a -> assertNotNull(a.paletteBlock.findViewWithTag("spare")));
+                clickRow("counter");
+                followReference(
+                        "counter++;",
+                        "onCreate",
+                        "initializeLogic",
+                        "11",
+                        activity -> {
+                            activity.removeVariable("spare");
+                            activity.addVariable(ExtraMenuBean.VARIABLE_TYPE_NUMBER, "total");
+                        });
+                clickView(R.id.reference_close);
+                waitUntil(() -> activeNodes(R.id.reference_title).isEmpty());
+                editor.onActivity(
+                        activity -> {
+                            assertNull(activity.paletteBlock.findViewWithTag("spare"));
+                            assertNotNull(activity.paletteBlock.findViewWithTag("total"));
+                        });
+            }
+        }
+    }
+
+    @Test
+    public void overflowOpensTheEmptyListPickerWithoutAFilterOrReferenceCount() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var page = ProjectDataManager.getFileManager(fixture.id).getFileByXmlName("main.xml");
+            var event =
+                    new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
+            var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            var intent = LogicEditorActivity.eventIntent(context, fixture.id, page, event);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitForBlocks(editor);
+                editor.onActivity(
+                        activity -> {
+                            activity.togglePaletteVisibility(true);
+                            activity.paletteSelector.performClickPalette(1);
+                            View actions = activity.findViewById(R.id.actions_container);
+                            View menu = actions.findViewById(R.id.palette_overflow);
+                            var params = actions.getLayoutParams();
+                            params.width =
+                                    menu.getLayoutParams().width
+                                            + actions.getPaddingLeft()
+                                            + actions.getPaddingRight();
+                            actions.setLayoutParams(params);
+                        });
+                clickView(R.id.palette_overflow);
+                clickRow(editorString(editor, R.string.logic_editor_panel_button_find_refs_list));
+                waitForText(editorString(editor, R.string.logic_editor_message_no_lists));
+                waitForView(R.id.reference_close);
+                assertTrue(activeNodes(R.id.reference_search).isEmpty());
+                assertTrue(activeNodes(R.id.reference_count).isEmpty());
+            }
+        }
+    }
+
+    @Test
     public void referencesOpenInitializationAndMoreBlocksIncludingDirectSource() throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
@@ -625,11 +703,11 @@ public class VariableReferenceNavigationTest {
     }
 
     private static void openSearch(LogicEditorActivity activity, boolean isList) {
-        activity.onBlockSizeChanged(
-                isList ? 1 : 0,
-                activity.getColor(isList ? R.color.palette_list : R.color.palette_variable));
+        activity.togglePaletteVisibility(true);
+        activity.paletteSelector.performClickPalette(isList ? 1 : 0);
         View search =
-                activity.paletteBlock.findViewWithTag(isList ? "listFindRefs" : "variableFindRefs");
+                activity.findViewById(R.id.actions_container)
+                        .findViewWithTag(isList ? "listFindRefs" : "variableFindRefs");
         assertNotNull(search);
         search.performClick();
     }
@@ -644,7 +722,8 @@ public class VariableReferenceNavigationTest {
                         if (node.getText() == null || !text.contentEquals(node.getText())) continue;
                         String id = node.getViewIdResourceName();
                         if (id == null
-                                || (!id.endsWith(":id/reference_row_title")
+                                || (!id.endsWith(":id/title")
+                                        && !id.endsWith(":id/reference_row_title")
                                         && !id.endsWith(":id/reference_row_detail"))) {
                             continue;
                         }

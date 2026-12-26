@@ -1,8 +1,7 @@
 package pro.sketchware.activities.editor;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -45,16 +44,16 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.AttrRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.StringRes;
 import androidx.appcompat.widget.Toolbar;
-import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
@@ -79,6 +78,7 @@ import pro.sketchware.activities.editor.logic.ExtraMenuBean;
 import pro.sketchware.activities.editor.logic.ExtraPaletteBlock;
 import pro.sketchware.activities.editor.logic.FieldValueSetter;
 import pro.sketchware.activities.editor.logic.LogicTopMenu;
+import pro.sketchware.activities.editor.logic.PaletteActions;
 import pro.sketchware.activities.editor.logic.PaletteBlock;
 import pro.sketchware.activities.editor.logic.PaletteSelector;
 import pro.sketchware.activities.editor.makeblock.MakeBlockActivity;
@@ -107,7 +107,6 @@ import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.block.view.DefinitionBlockView;
 import pro.sketchware.core.block.view.FieldBlockView;
 import pro.sketchware.core.build.ProjectFilePaths;
-import pro.sketchware.core.callback.BlockSizeListener;
 import pro.sketchware.core.codegen.BlockInterpreter;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.codegen.LayoutGenerator;
@@ -131,7 +130,6 @@ import pro.sketchware.databinding.ImagePickerItemBinding;
 import pro.sketchware.databinding.SearchWithRecyclerViewBinding;
 import pro.sketchware.graphics.SvgUtils;
 import pro.sketchware.graphics.VectorDrawableLoader;
-import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.FontPreview;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
@@ -146,7 +144,6 @@ import pro.sketchware.widgets.ColorPickerDialog;
 @SuppressLint({"ClickableViewAccessibility", "RtlHardcoded", "SetTextI18n", "DefaultLocale"})
 public class LogicEditorActivity extends BaseAppCompatActivity
         implements View.OnClickListener,
-                BlockSizeListener,
                 View.OnTouchListener,
                 MoreblockImporterDialog.CallBack,
                 FieldValueSetter {
@@ -170,12 +167,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private String pendingScrollBlockId = null;
     private Vibrator vibrator;
     private LinearLayout paletteLayout, paletteArea;
-    private FloatingActionButton openBlocksMenuButton;
+    private PaletteActions paletteActions;
     private LogicTopMenu logicTopMenu;
     private LogicEditorDrawer editorDrawer;
-    private ObjectAnimator paletteShowAnimator,
-            paletteHideAnimator,
-            topMenuShowAnimator,
+    private final ValueAnimator paletteAnimator = new ValueAnimator();
+    private float paletteOffset = 1f;
+    private ObjectAnimator topMenuShowAnimator,
             topMenuHideAnimator,
             drawerShowAnimator,
             drawerHideAnimator;
@@ -195,13 +192,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private int dummyOffsetY = -30;
     private boolean isVibrationEnabled,
             isDragged,
-            paletteAnimatorsInitialized,
             isPaletteVisible,
+            paletteActionsHidden,
             topMenuAnimatorsInitialized,
             isTopMenuVisible,
             drawerAnimatorsInitialized,
             isDrawerVisible;
-    private boolean paletteBlocksInitialized = false;
     private static final Set<LogicEditorActivity> OPEN_EDITORS =
             Collections.newSetFromMap(new WeakHashMap<>());
     private final ArrayList<VariableRename> renamesWhileLoading = new ArrayList<>();
@@ -215,11 +211,20 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     private SvgUtils svgUtils;
     private EditText blockSearchField;
-    private int lastSelectedPaletteId = 0;
-    private int lastSelectedPaletteColor;
-    private boolean isBlockSearchActive = false;
-    private boolean suppressSearchTextChange = false;
-    private Runnable pendingSearchRunnable;
+    private int lastSelectedPaletteId = PaletteSelector.VARIABLES;
+    private boolean restoringPalette;
+    private String blockSearchQuery = "";
+    private final Runnable runBlockSearch =
+            () -> {
+                String query = blockSearchField.getText().toString().trim();
+                if (query.equals(blockSearchQuery)) return;
+                blockSearchQuery = query;
+                if (query.isEmpty()) {
+                    extraPaletteBlock.setBlock(lastSelectedPaletteId);
+                } else {
+                    extraPaletteBlock.searchAllBlocks(query);
+                }
+            };
     private View canvasSearchBar;
     private EditText canvasSearchInput;
     private TextView canvasSearchCount;
@@ -231,16 +236,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public interface PaletteBuildInterceptor {
         void addDeprecatedBlock(String message, String type, String opCode);
 
-        void addPaletteCategory(String categoryName, int color);
+        void addPaletteCategory(String categoryName, @AttrRes int textColor);
 
-        void addPaletteLabel(String label, String tag, View.OnClickListener onClickListener);
-
-        View createPaletteBlock(String blockType, String opCode);
-
-        View createPaletteBlockWithSpec(String blockType, String spec, String opCode);
+        View createPaletteBlockWithSpec(String spec, String blockType, String opCode);
 
         View createPaletteBlockWithComponent(
-                String blockType, String spec, String opCode, String componentType);
+                String spec, String blockType, String componentType, String opCode);
     }
 
     public static ArrayList<String> getAllJavaFileNames(String projectScId) {
@@ -520,39 +521,32 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         paletteBlock.addDeprecatedBlock(message, type, opCode);
     }
 
-    public View createPaletteBlock(String spec, String opCode) {
-        if (paletteBuildInterceptor != null) {
-            return paletteBuildInterceptor.createPaletteBlock(spec, opCode);
-        }
-        BaseBlockView paletteBlockView = paletteBlock.addBlock("", spec, opCode);
-        paletteBlockView.setTag(opCode);
-        paletteBlockView.setClickable(true);
-        paletteBlockView.setOnTouchListener(this);
-        return paletteBlockView;
+    public View createPaletteBlock(String blockType, String opCode) {
+        return createPaletteBlockWithSpec("", blockType, opCode);
     }
 
-    public final View createPaletteBlockWithSpec(String type, String spec, String opCode) {
+    public final View createPaletteBlockWithSpec(String spec, String blockType, String opCode) {
         if (paletteBuildInterceptor != null) {
-            return paletteBuildInterceptor.createPaletteBlockWithSpec(type, spec, opCode);
+            return paletteBuildInterceptor.createPaletteBlockWithSpec(spec, blockType, opCode);
         }
-        BaseBlockView paletteBlockView = paletteBlock.addBlock(type, spec, opCode);
-        paletteBlockView.setTag(opCode);
-        paletteBlockView.setClickable(true);
-        paletteBlockView.setOnTouchListener(this);
-        return paletteBlockView;
+        return bindPaletteBlock(paletteBlock.addBlock(spec, blockType, opCode), opCode);
     }
 
     public final View createPaletteBlockWithComponent(
-            String type, String spec, String opCode, String componentType) {
+            String spec, String blockType, String componentType, String opCode) {
         if (paletteBuildInterceptor != null) {
             return paletteBuildInterceptor.createPaletteBlockWithComponent(
-                    type, spec, opCode, componentType);
+                    spec, blockType, componentType, opCode);
         }
-        BaseBlockView paletteBlockView = paletteBlock.addBlock(type, spec, opCode, componentType);
-        paletteBlockView.setTag(componentType);
-        paletteBlockView.setClickable(true);
-        paletteBlockView.setOnTouchListener(this);
-        return paletteBlockView;
+        return bindPaletteBlock(
+                paletteBlock.addBlock(spec, blockType, componentType, opCode), opCode);
+    }
+
+    private View bindPaletteBlock(View block, String opCode) {
+        block.setTag(opCode);
+        block.setClickable(true);
+        block.setOnTouchListener(this);
+        return block;
     }
 
     private ImageView setImageViewContent(String name) {
@@ -646,17 +640,28 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         return clonedBlocks;
     }
 
-    @Override
-    public void onBlockSizeChanged(int width, int height) {
-        lastSelectedPaletteId = width;
-        lastSelectedPaletteColor = height;
-        if (isBlockSearchActive && blockSearchField != null) {
-            isBlockSearchActive = false;
-            suppressSearchTextChange = true;
-            blockSearchField.setText("");
-            suppressSearchTextChange = false;
+    private void showPaletteCategory(int paletteId) {
+        lastSelectedPaletteId = paletteId;
+        if (restoringPalette) {
+            restoringPalette = false;
+            // EditText restores its text before the category list is ready.
+            if (!blockSearchField.getText().toString().trim().isEmpty()) {
+                handler.removeCallbacks(runBlockSearch);
+                runBlockSearch.run();
+                return;
+            }
+        } else {
+            blockSearchQuery = "";
+            if (blockSearchField.length() > 0) blockSearchField.getText().clear();
+            if (isPaletteVisible) hideBlockSearchKeyboard();
         }
-        extraPaletteBlock.setBlock(width, height);
+        extraPaletteBlock.setBlock(paletteId);
+    }
+
+    private void hideBlockSearchKeyboard() {
+        // The category list can take focus before its click listener runs.
+        UIHelper.hideKeyboard(this, blockSearchField);
+        blockSearchField.clearFocus();
     }
 
     private void scheduleSearch(CharSequence text, Runnable search) {
@@ -668,7 +673,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void addListVariable(int i, String variableName) {
         ProjectDataManager.getProjectDataManager(scId)
                 .addListVariable(projectFile.getJavaName(), i, variableName);
-        onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
+        refreshPalettesAfterEdit(PaletteSelector.LISTS);
     }
 
     private void restoreDraggedBlock(BlockView block) {
@@ -897,12 +902,16 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         dialog.show();
     }
 
-    public void addPaletteCategory(String categoryName, int i) {
+    public void addPaletteCategory(@StringRes int title) {
+        addPaletteCategory(Helper.getResString(title), R.attr.colorOnSurfaceVariant);
+    }
+
+    public void addPaletteCategory(String categoryName, @AttrRes int textColor) {
         if (paletteBuildInterceptor != null) {
-            paletteBuildInterceptor.addPaletteCategory(categoryName, i);
+            paletteBuildInterceptor.addPaletteCategory(categoryName, textColor);
             return;
         }
-        paletteBlock.addCategoryHeader(categoryName, i);
+        paletteBlock.addCategoryHeader(categoryName, textColor);
     }
 
     private static ArrayList<BlockBean> copyBranch(BlockView block) {
@@ -970,7 +979,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void addVariable(int i, String variableName) {
         ProjectDataManager.getProjectDataManager(scId)
                 .addVariable(projectFile.getJavaName(), i, variableName);
-        onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
+        refreshPalettesAfterEdit(PaletteSelector.VARIABLES);
     }
 
     public void deleteBlock(BlockView rs) {
@@ -1011,27 +1020,25 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         colorPickerDialog.showAtLocation(fieldBlock, Gravity.CENTER, 0, 0);
     }
 
-    public void addPaletteLabel(String label, String tag) {
-        if (paletteBuildInterceptor != null) {
-            paletteBuildInterceptor.addPaletteLabel(label, tag, this);
-            return;
-        }
-        TextView textView = paletteBlock.addActionLabel(label);
-        textView.setTag(tag);
-        textView.setSoundEffectsEnabled(true);
-        textView.setOnClickListener(this);
+    public void clearPalette() {
+        paletteBlock.clearAll();
+        paletteActions.clear();
     }
 
-    public void addPaletteLabelWithListener(
-            String label, String tag, View.OnClickListener onClickListener) {
-        if (paletteBuildInterceptor != null) {
-            paletteBuildInterceptor.addPaletteLabel(label, tag, onClickListener);
-            return;
-        }
-        TextView textView = paletteBlock.addActionLabel(label);
-        textView.setTag(tag);
-        textView.setSoundEffectsEnabled(true);
-        textView.setOnClickListener(onClickListener);
+    public void addPaletteLabel(@StringRes int title, String tag) {
+        if (paletteBuildInterceptor != null) return;
+        paletteActions.addAction(title, tag, this);
+        updatePaletteActions();
+    }
+
+    public void addVariableActions(boolean list, View.OnClickListener listener) {
+        if (paletteBuildInterceptor != null) return;
+        paletteActions.addVariableActions(list, this, listener);
+        updatePaletteActions();
+    }
+
+    private void updatePaletteActions() {
+        paletteActions.setAvailable(isPaletteVisible && !isDragged && !paletteActionsHidden);
     }
 
     public void setPaletteBuildInterceptor(PaletteBuildInterceptor paletteBuildInterceptor) {
@@ -1075,7 +1082,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void addMoreBlock(String name, String spec) {
         ProjectDataManager.getProjectDataManager(scId)
                 .addMoreBlock(projectFile.getJavaName(), name, spec);
-        onBlockSizeChanged(8, ContextCompat.getColor(this, R.color.palette_more_block));
+        refreshPalettesAfterEdit(PaletteSelector.MORE_BLOCKS);
     }
 
     private LinearLayout getFontPreview(String fontName) {
@@ -1210,62 +1217,45 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public void togglePaletteVisibility(boolean visible) {
-        ObjectAnimator objectAnimator;
-        if (!paletteAnimatorsInitialized) {
-            setupPaletteAnimators(getResources().getConfiguration().orientation);
-        }
-        if (isPaletteVisible == visible) {
-            return;
-        }
+        if (isPaletteVisible == visible) return;
         isPaletteVisible = visible;
-        if (visible && isCanvasSearchActive) {
-            closeCanvasSearch();
-        }
-        cancelPaletteAnimations();
+        fitPaletteControls(findViewById(R.id.layout).getHeight());
+        updatePaletteActions();
         if (visible) {
+            if (isCanvasSearchActive) closeCanvasSearch();
             toggleDrawerVisibility(false);
-            objectAnimator = paletteShowAnimator;
-            if (!paletteBlocksInitialized) {
-                paletteBlocksInitialized = true;
-                paletteBlock.post(
-                        () ->
-                                onBlockSizeChanged(
-                                        0, ContextCompat.getColor(this, R.color.palette_variable)));
-            }
-        } else {
-            objectAnimator = paletteHideAnimator;
+        } else if (!isCanvasSearchActive) {
+            hideBlockSearchKeyboard();
         }
-        // Keep the canvas behind the moving palette; reserve its space only once it is open.
-        // On close (or a reversed animation), restore the canvas before exposing it.
-        layoutEditorForOrientation(getResources().getConfiguration().orientation, false);
-        boolean landscape =
-                getResources().getConfiguration().orientation
-                        == Configuration.ORIENTATION_LANDSCAPE;
-        float currentPosition =
-                landscape ? paletteLayout.getTranslationX() : paletteLayout.getTranslationY();
-        float targetPosition = visible ? 0.0f : ViewUtil.dpToPx(this, landscape ? 320.0f : 240.0f);
-        // A reused ObjectAnimator otherwise retains the starting value of its first run.
-        objectAnimator.setFloatValues(currentPosition, targetPosition);
-        objectAnimator.start();
+
+        // Keep the canvas behind the sliding palette until it is fully open.
+        reservePaletteSpace(false);
+        paletteAnimator.cancel();
+        paletteAnimator.setFloatValues(paletteOffset, visible ? 0f : 1f);
+        paletteAnimator.setDuration(visible ? 500 : 300);
+        paletteAnimator.start();
     }
 
-    public void layoutEditorForOrientation(int i) {
-        layoutEditorForOrientation(i, isPaletteVisible);
+    private boolean hasSidePalette() {
+        return paletteLayout.getOrientation() == LinearLayout.HORIZONTAL;
     }
 
-    private void layoutEditorForOrientation(int orientation, boolean reservePaletteSpace) {
-        // Weight uses the parent's available size, including toolbar/search changes and insets.
-        // Subtracting from the current editor height repeatedly could shrink the canvas again.
-        LinearLayout.LayoutParams layoutParams =
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f);
-        if (reservePaletteSpace) {
-            if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                layoutParams.rightMargin = paletteArea.getWidth();
-            } else {
-                layoutParams.bottomMargin = paletteArea.getHeight();
-            }
-        }
-        viewLogicEditor.setLayoutParams(layoutParams);
+    private void positionPalette() {
+        // The keyboard can change the slide distance while the panel is closing.
+        boolean side = hasSidePalette();
+        paletteLayout.setTranslationX(side ? paletteOffset * paletteArea.getWidth() : 0);
+        paletteLayout.setTranslationY(side ? 0 : paletteOffset * paletteArea.getHeight());
+    }
+
+    private void reservePaletteSpace(boolean reserve) {
+        var params = (LinearLayout.LayoutParams) viewLogicEditor.getLayoutParams();
+        boolean side = hasSidePalette();
+        int right = reserve && side ? paletteArea.getWidth() : 0;
+        int bottom = reserve && !side ? paletteArea.getHeight() : 0;
+        if (params.rightMargin == right && params.bottomMargin == bottom) return;
+        params.rightMargin = right;
+        params.bottomMargin = bottom;
+        viewLogicEditor.setLayoutParams(params);
     }
 
     public String viewSelectorLayout() {
@@ -1348,55 +1338,61 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         return this;
     }
 
-    public void handleOrientationChange(int i) {
-        RelativeLayout.LayoutParams layoutParams;
-        int orientation;
-        if (2 == i) {
-            paletteArea.setLayoutParams(
-                    new LinearLayout.LayoutParams(
-                            (int) ViewUtil.dpToPx(this, 320.0f),
-                            ViewGroup.LayoutParams.MATCH_PARENT));
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.gravity = Gravity.CENTER | Gravity.BOTTOM;
-            int dimension = (int) getResources().getDimension(R.dimen.action_button_margin);
-            params.setMargins(dimension, dimension, dimension, dimension);
-            openBlocksMenuButton.setLayoutParams(params);
-            layoutParams =
-                    new RelativeLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT);
-            layoutParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            layoutParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-            layoutParams.topMargin = DeviceUtil.getToolbarHeight(getContext());
-            orientation = LinearLayout.HORIZONTAL;
-        } else {
-            paletteArea.setLayoutParams(
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (int) ViewUtil.dpToPx(this, 240.0f)));
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.gravity = Gravity.CENTER | Gravity.RIGHT;
-            int buttonMargin = (int) getResources().getDimension(R.dimen.action_button_margin);
-            params.setMargins(buttonMargin, buttonMargin, buttonMargin, buttonMargin);
-            openBlocksMenuButton.setLayoutParams(params);
-            layoutParams =
-                    new RelativeLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            layoutParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            layoutParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            orientation = LinearLayout.VERTICAL;
+    public void layoutEditorForOrientation(int orientation) {
+        View toolbar = findViewById(R.id.toolbar);
+        int width = findViewById(R.id.layout).getWidth();
+        if (width == 0) return;
+        // A side panel needs room for both the category list and the blocks.
+        int controlsWidth = Math.round(ViewUtil.dpToPx(this, 160));
+        boolean side =
+                orientation == Configuration.ORIENTATION_LANDSCAPE
+                        && width - controlsWidth >= ViewUtil.dpToPx(this, 240);
+        int match = ViewGroup.LayoutParams.MATCH_PARENT;
+        int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+        paletteLayout.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        var controls = new LinearLayout.LayoutParams(side ? 0 : match, wrap, side ? 1 : 0);
+        controls.gravity = Gravity.BOTTOM;
+        findViewById(R.id.palette_controls).setLayoutParams(controls);
+        int panelWidth = Math.min(Math.round(ViewUtil.dpToPx(this, 320)), width - controlsWidth);
+        paletteArea.setLayoutParams(
+                new LinearLayout.LayoutParams(
+                        side ? panelWidth : match,
+                        side ? match : Math.round(ViewUtil.dpToPx(this, 240)),
+                        side ? 0 : 1));
+        var layout = new RelativeLayout.LayoutParams(match, side ? match : wrap);
+        layout.topMargin = toolbar.getHeight();
+        if (!side) layout.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        paletteLayout.setLayoutParams(layout);
+        fitPaletteControls(findViewById(R.id.layout).getHeight());
+        positionPalette();
+        reservePaletteSpace(paletteOffset == 0f && isPaletteVisible);
+    }
+
+    private void fitPaletteControls(int height) {
+        View toggle = findViewById(R.id.fab_toggle_palette);
+        View controls = findViewById(R.id.palette_controls);
+        var margins = (LinearLayout.LayoutParams) toggle.getLayoutParams();
+        int margin = getResources().getDimensionPixelSize(R.dimen.action_button_margin);
+        int rowHeight = ViewGroup.LayoutParams.WRAP_CONTENT;
+        if (isPaletteVisible && !hasSidePalette()) {
+            // Leave the search field a full line even in a short window above the IME.
+            int room =
+                    height
+                            - findViewById(R.id.toolbar).getHeight()
+                            - blockSearchField.getMinimumHeight();
+            int buttons = Math.max(toggle.getHeight(), paletteActions.getLayoutParams().height);
+            margin = Math.max(0, Math.min(margin, (room - buttons) / 2));
+            if (room < buttons) rowHeight = Math.max(0, room);
         }
-        paletteLayout.setOrientation(orientation);
-        paletteLayout.setLayoutParams(layoutParams);
-        setupPaletteAnimators(i);
-        layoutEditorForOrientation(i);
+        if (margins.topMargin != margin) {
+            margins.topMargin = margins.bottomMargin = margin;
+            toggle.setLayoutParams(margins);
+        }
+        var params = controls.getLayoutParams();
+        if (params.height != rowHeight) {
+            params.height = rowHeight;
+            controls.setLayoutParams(params);
+        }
     }
 
     public void toggleDrawerVisibility(boolean visible) {
@@ -1411,69 +1407,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                     editorDrawer.getTranslationX(), visible ? 0.0f : editorDrawer.getWidth());
             animator.start();
         }
-    }
-
-    public void setupPaletteAnimators(int i) {
-        if (paletteAnimatorsInitialized) {
-            cancelPaletteAnimations();
-        }
-        boolean wasPaletteVisible = isPaletteVisible;
-        if (i == 2) {
-            if (!wasPaletteVisible) {
-                paletteLayout.setTranslationX(ViewUtil.dpToPx(this, 320.0F));
-            } else {
-                paletteLayout.setTranslationX(0.0F);
-            }
-            paletteLayout.setTranslationY(0.0F);
-        } else {
-            if (!wasPaletteVisible) {
-                paletteLayout.setTranslationX(0.0F);
-                paletteLayout.setTranslationY(ViewUtil.dpToPx(this, 240.0F));
-            } else {
-                paletteLayout.setTranslationX(0.0F);
-                paletteLayout.setTranslationY(0.0F);
-            }
-        }
-
-        if (i == 2) {
-            paletteShowAnimator = ObjectAnimator.ofFloat(paletteLayout, View.TRANSLATION_X, 0.0F);
-            paletteHideAnimator =
-                    ObjectAnimator.ofFloat(
-                            paletteLayout, View.TRANSLATION_X, ViewUtil.dpToPx(this, 320.0F));
-        } else {
-            paletteShowAnimator = ObjectAnimator.ofFloat(paletteLayout, View.TRANSLATION_Y, 0.0F);
-            paletteHideAnimator =
-                    ObjectAnimator.ofFloat(
-                            paletteLayout, View.TRANSLATION_Y, ViewUtil.dpToPx(this, 240.0F));
-        }
-
-        paletteShowAnimator.setDuration(500L);
-        paletteShowAnimator.setInterpolator(new DecelerateInterpolator());
-        paletteShowAnimator.addListener(
-                new AnimatorListenerAdapter() {
-                    private boolean cancelled;
-
-                    @Override
-                    public void onAnimationStart(Animator animation) {
-                        cancelled = false;
-                    }
-
-                    @Override
-                    public void onAnimationCancel(Animator animation) {
-                        cancelled = true;
-                    }
-
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (!cancelled && isPaletteVisible) {
-                            layoutEditorForOrientation(
-                                    getResources().getConfiguration().orientation);
-                        }
-                    }
-                });
-        paletteHideAnimator.setDuration(300L);
-        paletteHideAnimator.setInterpolator(new DecelerateInterpolator());
-        paletteAnimatorsInitialized = true;
     }
 
     public void showSoundPicker(FieldBlockView fieldBlock) {
@@ -1587,7 +1520,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void removeListVariable(String variableName) {
         ProjectDataManager.getProjectDataManager(scId)
                 .removeListVariable(projectFile.getJavaName(), variableName);
-        onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
+        refreshPalettesAfterEdit(PaletteSelector.LISTS);
     }
 
     public void cancelTopMenuAnimations() {
@@ -1602,7 +1535,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public void removeVariable(String variableName) {
         ProjectDataManager.getProjectDataManager(scId)
                 .removeVariable(projectFile.getJavaName(), variableName);
-        onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
+        refreshPalettesAfterEdit(PaletteSelector.VARIABLES);
     }
 
     public ArrayList<ProjectDataStore.VariableReference> findVariableReferences(
@@ -1628,20 +1561,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             if (isOtherEditorForFile(editor)) editor.applyVariableRename(rename);
         }
         saveBlocks();
-        if (variable.isList()) {
-            onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
-        } else {
-            onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
-        }
+        refreshPalettesAfterEdit(
+                variable.isList() ? PaletteSelector.LISTS : PaletteSelector.VARIABLES);
     }
 
     private void applyVariableRename(VariableRename rename) {
         if (blocksLoaded) {
             blockPane.renameVariable(rename.variable(), rename.newName());
             onCanvasChanged();
-            if (lastSelectedPaletteId == (rename.variable().isList() ? 1 : 0)) {
-                extraPaletteBlock.setBlock(lastSelectedPaletteId, lastSelectedPaletteColor);
-            }
         } else {
             renamesWhileLoading.add(rename);
         }
@@ -1653,12 +1580,26 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 && projectFile.getJavaName().equals(editor.projectFile.getJavaName());
     }
 
-    public void cancelPaletteAnimations() {
-        if (paletteShowAnimator.isRunning()) {
-            paletteShowAnimator.cancel();
+    private void refreshPalettesAfterEdit(int category) {
+        paletteSelector.performClickPalette(category);
+        for (LogicEditorActivity editor : OPEN_EDITORS) {
+            if (isOtherEditorForFile(editor)) editor.refreshOpenPalette(category);
         }
-        if (paletteHideAnimator.isRunning()) {
-            paletteHideAnimator.cancel();
+    }
+
+    private void refreshOpenPalette(int changedCategory) {
+        if (!blockSearchQuery.isEmpty()) {
+            extraPaletteBlock.cancelPendingWork();
+            extraPaletteBlock.searchAllBlocks(blockSearchQuery);
+            return;
+        }
+        // An imported MoreBlock can bring its own variables and lists.
+        boolean mayHaveNewVariables =
+                changedCategory == PaletteSelector.MORE_BLOCKS
+                        && (lastSelectedPaletteId == PaletteSelector.VARIABLES
+                                || lastSelectedPaletteId == PaletteSelector.LISTS);
+        if (lastSelectedPaletteId == changedCategory || mayHaveNewVariables) {
+            extraPaletteBlock.setBlock(lastSelectedPaletteId);
         }
     }
 
@@ -1700,7 +1641,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
         if (resultCode == Activity.RESULT_OK) {
             if (requestCode == 224) {
-                onBlockSizeChanged(7, ContextCompat.getColor(this, R.color.palette_component));
+                paletteSelector.performClickPalette(7);
             }
         }
     }
@@ -1744,14 +1685,13 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     @Override
     public void onConfigurationChanged(@NonNull Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        handleOrientationChange(configuration.orientation);
+        layoutEditorForOrientation(configuration.orientation);
     }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         getSupportFragmentManager().setFragmentFactory(new EditorFragmentFactory());
         super.onCreate(savedInstanceState);
-        lastSelectedPaletteColor = ContextCompat.getColor(this, R.color.palette_variable);
         getOnBackPressedDispatcher()
                 .addCallback(
                         this,
@@ -1817,6 +1757,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             eventType = savedInstanceState.getInt("event_type", EventBean.EVENT_TYPE_VIEW);
             pendingScrollBlockId = savedInstanceState.getString("scroll_to_block_id");
             parcelable = savedInstanceState.getParcelable("project_file");
+            lastSelectedPaletteId =
+                    savedInstanceState.getInt("palette_category", PaletteSelector.VARIABLES);
+            paletteActionsHidden = savedInstanceState.getBoolean("palette_actions_hidden");
+            isPaletteVisible = savedInstanceState.getBoolean("palette_visible");
+            paletteOffset = isPaletteVisible ? 0f : 1f;
+            restoringPalette = true;
         }
         if (parcelable == null || scId == null || scId.isEmpty()) {
             finish();
@@ -1858,58 +1804,74 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                         ? MoreblockSpecUtils.getMbTypeList(id)
                         : EventRegistry.getEventName(eventName));
         paletteSelector = findViewById(R.id.palette_selector);
-        paletteSelector.setOnBlockCategorySelectListener(this);
-        paletteSelector.post(() -> paletteBlocksInitialized = true);
+        paletteSelector.initialize(lastSelectedPaletteId, this::showPaletteCategory);
         paletteBlock = findViewById(R.id.palette_block);
         dummy = findViewById(R.id.dummy);
         viewLogicEditor = findViewById(R.id.editor);
         blockPane = viewLogicEditor.getBlockPane();
         paletteLayout = findViewById(R.id.layout_palette);
         paletteArea = findViewById(R.id.area_palette);
+        findViewById(R.id.layout)
+                .addOnLayoutChangeListener(
+                        (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                            if (right - left != oldRight - oldLeft) {
+                                layoutEditorForOrientation(
+                                        getResources().getConfiguration().orientation);
+                            } else if (bottom - top != oldBottom - oldTop) {
+                                fitPaletteControls(bottom - top);
+                            }
+                        });
+        paletteAnimator.setInterpolator(new DecelerateInterpolator());
+        paletteAnimator.addUpdateListener(
+                animation -> {
+                    paletteOffset = (float) animation.getAnimatedValue();
+                    positionPalette();
+                    if (paletteOffset == 0f && isPaletteVisible) reservePaletteSpace(true);
+                });
         paletteArea.addOnLayoutChangeListener(
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                        layoutEditorForOrientation(
-                                getResources().getConfiguration().orientation,
-                                isPaletteVisible && !paletteShowAnimator.isRunning());
+                    boolean resized =
+                            hasSidePalette()
+                                    ? right - left != oldRight - oldLeft
+                                    : bottom - top != oldBottom - oldTop;
+                    if (resized) {
+                        positionPalette();
+                        reservePaletteSpace(paletteOffset == 0f && isPaletteVisible);
                     }
                 });
-        openBlocksMenuButton = findViewById(R.id.fab_toggle_palette);
-        openBlocksMenuButton.setOnClickListener(v -> togglePaletteVisibility(!isPaletteVisible));
+        paletteActions = findViewById(R.id.actions_container);
+        viewLogicEditor.setOnScrollChangeListener(
+                (view, x, y, oldX, oldY) -> paletteActions.onCanvasScrolled());
+        findViewById(R.id.palette_controls)
+                .addOnLayoutChangeListener(
+                        (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                                blockPane.ensureBottomSpace(bottom - top));
+        View paletteToggle = findViewById(R.id.fab_toggle_palette);
+        paletteToggle.setOnClickListener(v -> togglePaletteVisibility(!isPaletteVisible));
+        paletteToggle.setOnLongClickListener(
+                v -> {
+                    boolean canToggle =
+                            isPaletteVisible && !isDragged && paletteActions.hasActions();
+                    v.setHapticFeedbackEnabled(canToggle && isVibrationEnabled);
+                    if (canToggle) {
+                        paletteActionsHidden = !paletteActionsHidden;
+                        updatePaletteActions();
+                    }
+                    // Consume the long press even when there is no action row to toggle.
+                    return true;
+                });
         logicTopMenu = findViewById(R.id.top_menu);
         editorDrawer = findViewById(R.id.right_drawer);
         blockSearchField = findViewById(R.id.search_header);
         blockSearchField.addTextChangedListener(
-                new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(
-                            CharSequence s, int start, int count, int after) {}
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        if (suppressSearchTextChange) return;
-                        if (pendingSearchRunnable != null) {
-                            handler.removeCallbacks(pendingSearchRunnable);
-                        }
-                        String query = s.toString().trim();
-                        if (query.isEmpty()) {
-                            if (isBlockSearchActive) {
-                                isBlockSearchActive = false;
-                                extraPaletteBlock.setBlock(
-                                        lastSelectedPaletteId, lastSelectedPaletteColor);
-                            }
-                        } else {
-                            pendingSearchRunnable =
-                                    () -> {
-                                        isBlockSearchActive = true;
-                                        extraPaletteBlock.searchAllBlocks(query);
-                                    };
-                            handler.postDelayed(pendingSearchRunnable, 300);
-                        }
-                    }
+                new PaletteSelector.SimpleTextWatcher(
+                        text -> scheduleSearch(text, runBlockSearch)));
+        blockSearchField.setOnEditorActionListener(
+                (view, actionId, event) -> {
+                    handler.removeCallbacks(runBlockSearch);
+                    runBlockSearch.run();
+                    hideBlockSearchKeyboard();
+                    return true;
                 });
         canvasSearchBar = findViewById(R.id.canvas_search_bar);
         canvasSearchInput = findViewById(R.id.canvas_search_input);
@@ -1934,8 +1896,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                                     .equals(
                                             result.getString(
                                                     AddComponentBottomSheet.RESULT_JAVA_FILE))) {
-                                onBlockSizeChanged(
-                                        7, ContextCompat.getColor(this, R.color.palette_component));
+                                paletteSelector.performClickPalette(7);
                             }
                         });
 
@@ -1985,8 +1946,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             }
         }
         blockPane.getRoot().layoutChain();
-
-        handleOrientationChange(getResources().getConfiguration().orientation);
 
         // A reference can open the same event again. Keep the older editor's loose
         // blocks, but let only the new canvas write the event until we return.
@@ -2068,7 +2027,10 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     @Override
     public void onDestroy() {
+        paletteAnimator.cancel();
+        handler.removeCallbacks(runBlockSearch);
         handler.removeCallbacks(runCanvasSearch);
+        if (extraPaletteBlock != null) extraPaletteBlock.cancelPendingWork();
         OPEN_EDITORS.remove(this);
         super.onDestroy();
     }
@@ -2081,6 +2043,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         bundle.putInt("event_type", eventType);
         bundle.putString("scroll_to_block_id", pendingScrollBlockId);
         bundle.putParcelable("project_file", projectFile);
+        bundle.putInt("palette_category", lastSelectedPaletteId);
+        bundle.putBoolean("palette_visible", isPaletteVisible);
+        bundle.putBoolean("palette_actions_hidden", paletteActionsHidden);
         super.onSaveInstanceState(bundle);
         if (!blocksLoaded || reloadEventOnReturn) return;
         saveBlocks();
@@ -2132,10 +2097,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         new MoreblockImporter(this, scId, projectFile)
                 .importMoreblock(
                         moreBlockCollectionBean,
-                        () ->
-                                onBlockSizeChanged(
-                                        8,
-                                        ContextCompat.getColor(this, R.color.palette_more_block)));
+                        () -> refreshPalettesAfterEdit(PaletteSelector.MORE_BLOCKS));
     }
 
     @Override
@@ -2247,6 +2209,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         dragSourceParent = null;
         parentBeforeDrag = null;
         isDragged = false;
+        updatePaletteActions();
         onCanvasChanged();
     }
 
@@ -2355,6 +2318,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         if (isVibrationEnabled) vibrator.vibrate(100L);
 
         isDragged = true;
+        updatePaletteActions();
         if (block.getBlockType() == 0) {
             dragSourceParent = block.parentBlock;
             if (dragSourceParent != null) {

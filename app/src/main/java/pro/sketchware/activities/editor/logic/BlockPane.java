@@ -44,6 +44,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     public float densityScale = ViewUtil.dpToPx(getContext(), 1.0F);
 
     private final HashMap<Integer, BlockView> blockIndex = new HashMap<>();
+    private int bottomSpace = 150;
 
     @Override
     public BlockView getBlockByTag(int id) {
@@ -444,6 +445,12 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         return false;
     }
 
+    public void ensureBottomSpace(int height) {
+        if (height <= bottomSpace) return;
+        bottomSpace = height;
+        updatePaneSize();
+    }
+
     public void updatePaneSize() {
         ViewGroup.LayoutParams lp = getLayoutParams();
         int maxWidth = lp.width;
@@ -451,7 +458,8 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         for (int i = 0; i < getChildCount(); i++) {
             if (!(getChildAt(i) instanceof BlockView block) || block.parentBlock != null) continue;
             maxWidth = Math.max(maxWidth, (int) (block.getX() + block.getWidthSum()) + 150);
-            maxHeight = Math.max(maxHeight, (int) (block.getY() + block.getHeightSum()) + 150);
+            maxHeight =
+                    Math.max(maxHeight, (int) (block.getY() + block.getHeightSum()) + bottomSpace);
         }
         if (lp.width != maxWidth || lp.height != maxHeight) {
             lp.width = maxWidth;

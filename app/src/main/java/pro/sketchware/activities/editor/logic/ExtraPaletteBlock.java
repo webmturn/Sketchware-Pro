@@ -1,30 +1,28 @@
 package pro.sketchware.activities.editor.logic;
 
-import static pro.sketchware.util.ThemeUtils.getColor;
-import static pro.sketchware.util.ThemeUtils.isDarkThemeEnabled;
-
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Pair;
 import android.view.View;
-import androidx.annotation.ColorInt;
+import androidx.annotation.AttrRes;
+import androidx.annotation.StringRes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.function.IntConsumer;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.core.block.BlockSpecParser;
 import pro.sketchware.core.block.BlockTypeUtils;
-import pro.sketchware.core.block.ExtraBlockInfo;
+import pro.sketchware.core.block.view.BlockAppearance;
 import pro.sketchware.core.block.view.BlockColorMapper;
-import pro.sketchware.core.codegen.BlockLoader;
 import pro.sketchware.core.codegen.BuiltinBlockLocalization;
 import pro.sketchware.core.codegen.ExtraBlockFile;
 import pro.sketchware.core.codegen.LayoutGenerator;
-import pro.sketchware.core.codegen.StringResource;
 import pro.sketchware.core.project.FileResConfig;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -34,6 +32,7 @@ import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.locale.LocalizedDisplayNames;
 
 /**
  * Populates the logic editor's palette with blocks for each category.
@@ -55,13 +54,11 @@ import pro.sketchware.util.SketchwareUtil;
  * @see ExtraBlocks
  */
 public class ExtraPaletteBlock {
-    private static final int MIN_BLOCK_SEARCH_QUERY_LENGTH = 2;
     private static final int MAX_BLOCK_SEARCH_RESULTS = 120;
     private static final int ASYNC_EXTRA_PALETTE_THRESHOLD = 120;
-    private static final int ASYNC_EXTRA_PALETTE_BATCH_SIZE = 24;
+    private static final int RENDER_BATCH_SIZE = 24;
     private static final int SEARCH_INDEX_EXTRA_PALETTE_BATCH_SIZE = 48;
     private static final int ASYNC_SEARCH_RESULTS_THRESHOLD = 80;
-    private static final int ASYNC_SEARCH_RESULTS_BATCH_SIZE = 24;
 
     private final String eventName;
     private final String javaName;
@@ -77,85 +74,49 @@ public class ExtraPaletteBlock {
     private ArrayList<HashMap<String, Object>> cachedStringsListMap;
     private final Handler searchIndexHandler = new Handler(Looper.getMainLooper());
     private final Runnable searchIndexStepRunnable = this::buildNextSearchIndexChunk;
-    private final Runnable extraPaletteRenderRunnable = this::renderNextExtraPaletteChunk;
-    private final Runnable searchResultsRenderRunnable = this::renderNextSearchResultsChunk;
-    private final HashMap<String, String> cachedPaletteSearchTexts = new HashMap<>();
-    private final HashMap<String, String> cachedResolvedSpecs = new HashMap<>();
+    private Runnable pendingRender;
     private final ArrayList<SearchPaletteEntry> searchPaletteEntries = new ArrayList<>();
-    private final ArrayList<PaletteSelector.paletteSelectorRecord> searchPalettesToBuild =
-            new ArrayList<>();
     private final ArrayList<HashMap<String, Object>> pendingSearchExtraPaletteBlocks =
             new ArrayList<>();
-    private final ArrayList<HashMap<String, Object>> pendingExtraPaletteBlocks = new ArrayList<>();
-    private final ArrayList<SearchPaletteEntry> pendingSearchResultEntries = new ArrayList<>();
-    private boolean skipClear = false;
     private boolean isSearchIndexBuilt = false;
     private boolean isSearchIndexBuilding = false;
-    private boolean isExtraPaletteRendering = false;
-    private boolean isSearchResultsRendering = false;
     private int nextSearchPaletteIndex = 0;
     private int nextSearchExtraPaletteBlockIndex = 0;
-    private int nextExtraPaletteBlockIndex = 0;
-    private int nextSearchResultEntryIndex = 0;
     private String pendingSearchQuery = "";
 
-    private interface SearchPaletteEntry {}
+    private interface SearchPaletteEntry {
+        void render(LogicEditorActivity logicEditor);
+    }
 
-    private static final class SearchCategoryEntry implements SearchPaletteEntry {
-        private final String title;
-        private final int color;
-
-        private SearchCategoryEntry(String title, int color) {
-            this.title = title;
-            this.color = color;
-        }
-
-        private void render(LogicEditorActivity logicEditor) {
-            logicEditor.addPaletteCategory(title, color);
+    private record SearchCategoryEntry(String title, @AttrRes int textColor)
+            implements SearchPaletteEntry {
+        @Override
+        public void render(LogicEditorActivity logicEditor) {
+            logicEditor.addPaletteCategory(title, textColor);
         }
     }
 
     private enum SearchBlockKind {
-        SIMPLE,
         SPEC,
         COMPONENT,
         DEPRECATED
     }
 
-    private static final class SearchBlockEntry implements SearchPaletteEntry {
-        private final SearchBlockKind kind;
-        private final String spec;
-        private final String blockType;
-        private final String componentType;
-        private final String opCode;
-        private final String searchText;
-
-        private SearchBlockEntry(
-                SearchBlockKind kind,
-                String spec,
-                String blockType,
-                String componentType,
-                String opCode,
-                String searchText) {
-            this.kind = kind;
-            this.spec = spec;
-            this.blockType = blockType;
-            this.componentType = componentType;
-            this.opCode = opCode;
-            this.searchText = searchText;
-        }
-
-        private boolean matches(String lowerQuery) {
-            return !lowerQuery.isEmpty() && searchText.contains(lowerQuery);
-        }
-
-        private void render(LogicEditorActivity logicEditor) {
+    private record SearchBlockEntry(
+            SearchBlockKind kind,
+            String spec,
+            String blockType,
+            String componentType,
+            String opCode,
+            String searchText)
+            implements SearchPaletteEntry {
+        @Override
+        public void render(LogicEditorActivity logicEditor) {
             switch (kind) {
-                case SIMPLE -> logicEditor.createPaletteBlock(blockType, opCode);
-                case SPEC -> logicEditor.createPaletteBlockWithSpec(blockType, spec, opCode);
+                case SPEC -> logicEditor.createPaletteBlockWithSpec(spec, blockType, opCode);
                 case COMPONENT ->
                         logicEditor.createPaletteBlockWithComponent(
-                                blockType, spec, opCode, componentType);
+                                spec, blockType, componentType, opCode);
                 case DEPRECATED -> logicEditor.addDeprecatedBlock("", blockType, opCode);
             }
         }
@@ -169,68 +130,43 @@ public class ExtraPaletteBlock {
         public void addDeprecatedBlock(String message, String type, String opCode) {
             if (message != null && !message.isEmpty()) {
                 searchPaletteEntries.add(
-                        new SearchCategoryEntry(message, getDeprecatedHeaderColor()));
+                        new SearchCategoryEntry(message, R.attr.colorOnSurfaceVariant));
             }
-            searchPaletteEntries.add(
-                    new SearchBlockEntry(
-                            SearchBlockKind.DEPRECATED,
-                            "",
-                            type,
-                            null,
-                            opCode,
-                            buildPaletteSearchText("", type, null, opCode)));
+            addBlock(SearchBlockKind.DEPRECATED, "", type, null, opCode);
         }
 
         @Override
-        public void addPaletteCategory(String categoryName, int color) {
-            searchPaletteEntries.add(new SearchCategoryEntry(categoryName, color));
+        public void addPaletteCategory(String categoryName, @AttrRes int textColor) {
+            searchPaletteEntries.add(new SearchCategoryEntry(categoryName, textColor));
         }
 
         @Override
-        public void addPaletteLabel(
-                String label, String tag, View.OnClickListener onClickListener) {
-            // Search results intentionally hide palette action buttons.
-        }
-
-        @Override
-        public View createPaletteBlock(String blockType, String opCode) {
-            searchPaletteEntries.add(
-                    new SearchBlockEntry(
-                            SearchBlockKind.SIMPLE,
-                            "",
-                            blockType,
-                            null,
-                            opCode,
-                            buildPaletteSearchText("", blockType, null, opCode)));
-            return placeholderView;
-        }
-
-        @Override
-        public View createPaletteBlockWithSpec(String blockType, String spec, String opCode) {
-            searchPaletteEntries.add(
-                    new SearchBlockEntry(
-                            SearchBlockKind.SPEC,
-                            spec,
-                            blockType,
-                            null,
-                            opCode,
-                            buildSearchTextForSpecBlock(blockType, spec, opCode)));
+        public View createPaletteBlockWithSpec(String spec, String blockType, String opCode) {
+            addBlock(SearchBlockKind.SPEC, spec, blockType, null, opCode);
             return placeholderView;
         }
 
         @Override
         public View createPaletteBlockWithComponent(
-                String blockType, String spec, String opCode, String componentType) {
+                String spec, String blockType, String componentType, String opCode) {
+            addBlock(SearchBlockKind.COMPONENT, spec, blockType, componentType, opCode);
+            return placeholderView;
+        }
+
+        private void addBlock(
+                SearchBlockKind kind,
+                String spec,
+                String blockType,
+                String componentType,
+                String opCode) {
             searchPaletteEntries.add(
                     new SearchBlockEntry(
-                            SearchBlockKind.COMPONENT,
+                            kind,
                             spec,
                             blockType,
                             componentType,
                             opCode,
-                            buildSearchTextForComponentBlock(
-                                    blockType, spec, opCode, componentType)));
-            return placeholderView;
+                            buildPaletteSearchText(spec, blockType, componentType, opCode)));
         }
     }
 
@@ -284,61 +220,38 @@ public class ExtraPaletteBlock {
                 logicEditor);
     }
 
+    private boolean addVariableGroup(int variableType, String blockType, @StringRes int title) {
+        var names =
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .getVariableNamesByType(javaName, variableType);
+        if (names.isEmpty()) return false;
+
+        logicEditor.addPaletteCategory(title);
+        for (String name : names) {
+            logicEditor.createPaletteBlockWithSpec(name, blockType, "getVar").setTag(name);
+        }
+        return true;
+    }
+
     private void variables() {
-        ArrayList<String> booleanVariables =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getVariableNamesByType(javaName, ExtraMenuBean.VARIABLE_TYPE_BOOLEAN);
-        for (int i = 0; i < booleanVariables.size(); i++) {
-            if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_boolean),
-                        getTitleBgColor());
-
-            logicEditor
-                    .createPaletteBlockWithSpec(booleanVariables.get(i), "b", "getVar")
-                    .setTag(booleanVariables.get(i));
-        }
-
-        ArrayList<String> numberVariables =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getVariableNamesByType(javaName, ExtraMenuBean.VARIABLE_TYPE_NUMBER);
-        for (int i = 0; i < numberVariables.size(); i++) {
-            if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_number),
-                        getTitleBgColor());
-
-            logicEditor
-                    .createPaletteBlockWithSpec(numberVariables.get(i), "d", "getVar")
-                    .setTag(numberVariables.get(i));
-        }
-
-        ArrayList<String> stringVariables =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getVariableNamesByType(javaName, ExtraMenuBean.VARIABLE_TYPE_STRING);
-        for (int i = 0; i < stringVariables.size(); i++) {
-            if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_string),
-                        getTitleBgColor());
-
-            logicEditor
-                    .createPaletteBlockWithSpec(stringVariables.get(i), "s", "getVar")
-                    .setTag(stringVariables.get(i));
-        }
-
-        ArrayList<String> mapVariables =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getVariableNamesByType(javaName, ExtraMenuBean.VARIABLE_TYPE_MAP);
-        for (int i = 0; i < mapVariables.size(); i++) {
-            if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_map), getTitleBgColor());
-
-            logicEditor
-                    .createPaletteBlockWithSpec(mapVariables.get(i), "a", "getVar")
-                    .setTag(mapVariables.get(i));
-        }
+        boolean hasBooleans =
+                addVariableGroup(
+                        ExtraMenuBean.VARIABLE_TYPE_BOOLEAN,
+                        "b",
+                        R.string.logic_editor_category_boolean);
+        boolean hasNumbers =
+                addVariableGroup(
+                        ExtraMenuBean.VARIABLE_TYPE_NUMBER,
+                        "d",
+                        R.string.logic_editor_category_number);
+        boolean hasStrings =
+                addVariableGroup(
+                        ExtraMenuBean.VARIABLE_TYPE_STRING,
+                        "s",
+                        R.string.logic_editor_category_string);
+        boolean hasMaps =
+                addVariableGroup(
+                        ExtraMenuBean.VARIABLE_TYPE_MAP, "a", R.string.logic_editor_category_map);
 
         ArrayList<String> customVariables =
                 ProjectDataManager.getProjectDataManager(sc_id)
@@ -346,9 +259,7 @@ public class ExtraPaletteBlock {
                                 javaName, ExtraMenuBean.VARIABLE_TYPE_CUSTOM_LEGACY);
         for (int i = 0; i < customVariables.size(); i++) {
             if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_custom_variable),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_custom_variable);
 
             String[] split = customVariables.get(i).split(" ");
             if (split.length > 1) {
@@ -370,9 +281,7 @@ public class ExtraPaletteBlock {
                                 javaName, ExtraMenuBean.VARIABLE_TYPE_CUSTOM_DECLARATION);
         for (int i = 0; i < customVariables2.size(); i++) {
             if (i == 0)
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_custom_variable),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_custom_variable);
 
             String variable = customVariables2.get(i);
             String variableType = CustomVariableUtil.getVariableType(variable);
@@ -402,15 +311,11 @@ public class ExtraPaletteBlock {
                 logicEditor.addPaletteCategory(
                         String.format(
                                 Helper.getResString(R.string.logic_editor_invalid_label), variable),
-                        getColor(logicEditor, R.attr.colorError));
+                        R.attr.colorError);
             }
         }
         PrimaryPaletteBlocks.primaryBlocksA(
-                logicEditor,
-                extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_BOOLEAN),
-                extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_NUMBER),
-                extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_STRING),
-                extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_MAP));
+                logicEditor, hasBooleans, hasNumbers, hasStrings, hasMaps);
         blockViews();
         blockEvents();
         extraBlocks.eventBlocks();
@@ -420,24 +325,20 @@ public class ExtraPaletteBlock {
     private void blockComponents() {
         ArrayList<ComponentBean> components =
                 ProjectDataManager.getProjectDataManager(sc_id).getComponents(javaName);
-        for (int i = 0, componentsSize = components.size(); i < componentsSize; i++) {
-            ComponentBean component = components.get(i);
-
-            if (i == 0) {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_components),
-                        getTitleBgColor());
+        boolean first = true;
+        for (ComponentBean component : components) {
+            if (component.type == ComponentBean.COMPONENT_TYPE_FRAGMENT_ADAPTER) continue;
+            if (first) {
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_components);
+                first = false;
             }
-
-            if (component.type != ComponentBean.COMPONENT_TYPE_FRAGMENT_ADAPTER) {
-                logicEditor
-                        .createPaletteBlockWithComponent(
-                                component.componentId,
-                                "p",
-                                ComponentBean.getComponentTypeName(component.type),
-                                "getVar")
-                        .setTag(component.componentId);
-            }
+            logicEditor
+                    .createPaletteBlockWithComponent(
+                            component.componentId,
+                            "p",
+                            ComponentBean.getComponentTypeName(component.type),
+                            "getVar")
+                    .setTag(component.componentId);
         }
     }
 
@@ -470,7 +371,7 @@ public class ExtraPaletteBlock {
         for (var view : views) {
             if (!LayoutGenerator.hasViewId(view)) continue;
             if (first) {
-                logicEditor.addPaletteCategory(Helper.getResString(title), getTitleBgColor());
+                logicEditor.addPaletteCategory(title);
                 first = false;
             }
             String id = ViewReferences.name(view.id, drawer, isViewBindingEnabled);
@@ -483,40 +384,28 @@ public class ExtraPaletteBlock {
     private void blockEvents() {
         switch (eventName) {
             case "onTabAdded", "onTabLayoutNewTabAdded" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_fragment_tablayout),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_fragment_tablayout);
                 logicEditor.createPaletteBlock("f", "returnTitle");
             }
             case "onFragmentAdded" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_fragment_tablayout),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_fragment_tablayout);
                 logicEditor.createPaletteBlock("f", "returnFragment");
             }
             case "onScrollChanged" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_listview),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_listview);
                 logicEditor.createPaletteBlock("d", "listscrollparam");
                 logicEditor.createPaletteBlock("d", "getLastVisiblePosition");
             }
             case "onScrollChanged2" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_recyclerview),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_recyclerview);
                 logicEditor.createPaletteBlock("d", "recyclerscrollparam");
             }
             case "onPageChanged" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_viewpager),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_viewpager);
                 logicEditor.createPaletteBlock("d", "pagerscrollparam");
             }
             case "onCreateOptionsMenu" -> {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_menu),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_menu);
                 logicEditor.createPaletteBlock(" ", "menuInflater");
                 logicEditor.createPaletteBlock(" ", "menuAddItem");
                 logicEditor.createPaletteBlock(" ", "menuAddMenuItem");
@@ -553,7 +442,7 @@ public class ExtraPaletteBlock {
                                 String.format(
                                         Helper.getResString(R.string.logic_editor_invalid_label),
                                         name),
-                                getColor(logicEditor, R.attr.colorError));
+                                R.attr.colorError);
                     }
                 }
             }
@@ -568,18 +457,12 @@ public class ExtraPaletteBlock {
 
     public void invalidateStringsCache() {
         cachedStringsListMap = null;
-        invalidateSearchCache();
+        cancelPendingWork();
     }
 
     public void searchAllBlocks(String query) {
-        cancelPendingExtraPaletteRender();
-        cancelPendingSearchResultsRender();
+        cancelPendingRender();
         pendingSearchQuery = query;
-        if (query.length() < MIN_BLOCK_SEARCH_QUERY_LENGTH) {
-            cancelSearchIndexBuild();
-            showSearchShortQueryState();
-            return;
-        }
         if (!isSearchIndexBuilt) {
             if (!isSearchIndexBuilding) {
                 showSearchLoadingState();
@@ -594,74 +477,64 @@ public class ExtraPaletteBlock {
         ArrayList<SearchPaletteEntry> matchedEntries = new ArrayList<>();
         int count = collectSearchResults(query, matchedEntries);
         if (count == 0) {
-            logicEditor.paletteBlock.clearAll();
-            logicEditor.addPaletteCategory(
-                    Helper.getResString(R.string.search_blocks_no_results), getTitleBgColor());
+            logicEditor.clearPalette();
+            logicEditor.paletteBlock.showMessageIfEmpty(R.string.search_blocks_no_results);
             return;
         }
-        if (count > ASYNC_SEARCH_RESULTS_THRESHOLD) {
-            startAsyncSearchResultsRender(matchedEntries);
-            return;
-        }
-        renderSearchEntries(matchedEntries);
+        renderRows(
+                matchedEntries.size(),
+                count > ASYNC_SEARCH_RESULTS_THRESHOLD,
+                i -> matchedEntries.get(i).render(logicEditor));
     }
 
-    private void showSearchShortQueryState() {
+    public void setBlock(int paletteId) {
+        cancelPendingWork();
+        extraBlocks.invalidateCustomVarCache();
+        if (paletteId > PaletteSelector.MORE_BLOCKS && !eventName.equals("Import")) {
+            var blocks = ExtraBlockFile.getExtraBlockData(String.valueOf(paletteId));
+            renderRows(
+                    blocks.size(),
+                    blocks.size() > ASYNC_EXTRA_PALETTE_THRESHOLD,
+                    i -> renderExtraPaletteBlock(blocks.get(i), i + 1));
+            return;
+        }
         logicEditor.paletteBlock.runBulkUpdate(
                 () -> {
-                    logicEditor.paletteBlock.clearAll();
-                    logicEditor.paletteBlock.addCategoryHeader(
-                            logicEditor.getString(
-                                    R.string.search_blocks_min_length,
-                                    MIN_BLOCK_SEARCH_QUERY_LENGTH),
-                            getTitleBgColor());
+                    logicEditor.clearPalette();
+                    populatePalette(paletteId);
+                });
+        logicEditor.paletteBlock.showMessageIfEmpty(
+                switch (paletteId) {
+                    case PaletteSelector.VARIABLES -> R.string.logic_editor_message_no_variables;
+                    case PaletteSelector.LISTS -> R.string.logic_editor_message_no_lists;
+                    default -> R.string.logic_palette_empty;
                 });
     }
 
-    public void setBlock(int paletteId, int paletteColor) {
-        invalidateSearchCache();
-        cancelPendingExtraPaletteRender();
-        if (paletteId > 8) {
-            ArrayList<HashMap<String, Object>> extraBlockData =
-                    ExtraBlockFile.getExtraBlockData(String.valueOf(paletteId));
-            if (extraBlockData.size() > ASYNC_EXTRA_PALETTE_THRESHOLD) {
-                startAsyncExtraPaletteRender(extraBlockData);
-                return;
-            }
-        }
-        logicEditor.paletteBlock.runBulkUpdate(() -> populatePalette(paletteId, paletteColor));
-    }
-
-    private void invalidateSearchCache() {
-        cancelSearchIndexBuild();
-        cancelPendingSearchResultsRender();
-        cachedPaletteSearchTexts.clear();
-        cachedResolvedSpecs.clear();
+    public void cancelPendingWork() {
+        stopSearchIndexBuild();
+        cancelPendingRender();
         searchPaletteEntries.clear();
-        searchPalettesToBuild.clear();
         isSearchIndexBuilt = false;
         pendingSearchQuery = "";
     }
 
     private void startSearchIndexBuild() {
         searchPaletteEntries.clear();
-        searchPalettesToBuild.clear();
-        if (logicEditor.paletteSelector.getAllPalettes() != null) {
-            searchPalettesToBuild.addAll(logicEditor.paletteSelector.getAllPalettes());
-        }
-        if (searchPalettesToBuild.isEmpty()) {
-            isSearchIndexBuilt = true;
-            showSearchResults(pendingSearchQuery);
-            return;
-        }
-
         extraBlocks.invalidateCustomVarCache();
         nextSearchPaletteIndex = 0;
         nextSearchExtraPaletteBlockIndex = 0;
         pendingSearchExtraPaletteBlocks.clear();
         isSearchIndexBuilding = true;
-        skipClear = true;
         logicEditor.setPaletteBuildInterceptor(new SearchIndexCollector());
+        if (eventName.equals("Import")) {
+            // Only Operators differs from the shared Import palette.
+            populatePalette(PaletteSelector.VARIABLES);
+            logicEditor.addPaletteCategory(R.string.block_category_operator);
+            populatePalette(3);
+            finishSearchIndexBuild();
+            return;
+        }
         searchIndexHandler.post(searchIndexStepRunnable);
     }
 
@@ -675,16 +548,16 @@ public class ExtraPaletteBlock {
             return;
         }
 
-        if (nextSearchPaletteIndex >= searchPalettesToBuild.size()) {
+        var categories = logicEditor.paletteSelector.getAllPalettes();
+        if (nextSearchPaletteIndex >= categories.size()) {
             finishSearchIndexBuild();
             return;
         }
 
-        PaletteSelector.paletteSelectorRecord palette =
-                searchPalettesToBuild.get(nextSearchPaletteIndex++);
-        logicEditor.addPaletteCategory(palette.text(), getTitleBgColor());
+        var palette = categories.get(nextSearchPaletteIndex++);
+        logicEditor.addPaletteCategory(palette.text(), R.attr.colorOnSurfaceVariant);
 
-        if (palette.index() > 8) {
+        if (palette.index() > PaletteSelector.MORE_BLOCKS) {
             pendingSearchExtraPaletteBlocks.clear();
             pendingSearchExtraPaletteBlocks.addAll(
                     ExtraBlockFile.getExtraBlockData(String.valueOf(palette.index())));
@@ -693,16 +566,11 @@ public class ExtraPaletteBlock {
                 buildNextExtraPaletteSearchChunk();
                 return;
             }
+        } else {
+            populatePalette(palette.index());
         }
 
-        populatePalette(palette.index(), 0);
-
-        if (nextSearchPaletteIndex < searchPalettesToBuild.size()) {
-            searchIndexHandler.post(searchIndexStepRunnable);
-            return;
-        }
-
-        finishSearchIndexBuild();
+        searchIndexHandler.post(searchIndexStepRunnable);
     }
 
     private void buildNextExtraPaletteSearchChunk() {
@@ -715,19 +583,10 @@ public class ExtraPaletteBlock {
         }
 
         nextSearchExtraPaletteBlockIndex = endIndex;
-        if (nextSearchExtraPaletteBlockIndex < pendingSearchExtraPaletteBlocks.size()) {
-            searchIndexHandler.post(searchIndexStepRunnable);
-            return;
+        if (nextSearchExtraPaletteBlockIndex == pendingSearchExtraPaletteBlocks.size()) {
+            pendingSearchExtraPaletteBlocks.clear();
         }
-
-        pendingSearchExtraPaletteBlocks.clear();
-        nextSearchExtraPaletteBlockIndex = 0;
-        if (nextSearchPaletteIndex < searchPalettesToBuild.size()) {
-            searchIndexHandler.post(searchIndexStepRunnable);
-            return;
-        }
-
-        finishSearchIndexBuild();
+        searchIndexHandler.post(searchIndexStepRunnable);
     }
 
     private void finishSearchIndexBuild() {
@@ -735,290 +594,134 @@ public class ExtraPaletteBlock {
             return;
         }
 
-        searchIndexHandler.removeCallbacks(searchIndexStepRunnable);
-        isSearchIndexBuilding = false;
+        stopSearchIndexBuild();
         isSearchIndexBuilt = true;
-        nextSearchPaletteIndex = 0;
-        nextSearchExtraPaletteBlockIndex = 0;
-        searchPalettesToBuild.clear();
-        pendingSearchExtraPaletteBlocks.clear();
-        logicEditor.setPaletteBuildInterceptor(null);
-        skipClear = false;
 
         if (!pendingSearchQuery.isEmpty()) {
             showSearchResults(pendingSearchQuery);
         }
     }
 
-    private void cancelSearchIndexBuild() {
+    private void stopSearchIndexBuild() {
         searchIndexHandler.removeCallbacks(searchIndexStepRunnable);
         isSearchIndexBuilding = false;
         nextSearchPaletteIndex = 0;
         nextSearchExtraPaletteBlockIndex = 0;
         pendingSearchExtraPaletteBlocks.clear();
         logicEditor.setPaletteBuildInterceptor(null);
-        skipClear = false;
     }
 
     private void showSearchLoadingState() {
         logicEditor.paletteBlock.runBulkUpdate(
                 () -> {
-                    logicEditor.paletteBlock.clearAll();
+                    logicEditor.clearPalette();
                     logicEditor.paletteBlock.addCategoryHeader(
-                            Helper.getResString(R.string.searching), getTitleBgColor());
+                            Helper.getResString(R.string.searching), R.attr.colorOnSurfaceVariant);
                 });
     }
 
-    private void startAsyncExtraPaletteRender(ArrayList<HashMap<String, Object>> extraBlockData) {
-        pendingExtraPaletteBlocks.clear();
-        pendingExtraPaletteBlocks.addAll(extraBlockData);
-        nextExtraPaletteBlockIndex = 0;
-        isExtraPaletteRendering = true;
-        logicEditor.paletteBlock.runBulkUpdate(() -> logicEditor.paletteBlock.clearAll());
-        renderNextExtraPaletteChunk();
+    private void renderRows(int count, boolean inBatches, IntConsumer addRow) {
+        int batchSize = inBatches ? RENDER_BATCH_SIZE : count;
+        class PaletteRender implements Runnable {
+            int next;
+
+            @Override
+            public void run() {
+                int end = Math.min(next + batchSize, count);
+                logicEditor.paletteBlock.runBulkUpdate(
+                        () -> {
+                            if (next == 0) logicEditor.clearPalette();
+                            while (next < end) addRow.accept(next++);
+                        });
+                if (next < count) {
+                    searchIndexHandler.post(this);
+                } else {
+                    pendingRender = null;
+                    logicEditor.paletteBlock.showMessageIfEmpty(R.string.logic_palette_empty);
+                }
+            }
+        }
+        pendingRender = new PaletteRender();
+        pendingRender.run();
     }
 
-    private void renderNextExtraPaletteChunk() {
-        if (!isExtraPaletteRendering) {
-            return;
-        }
-
-        int endIndex =
-                Math.min(
-                        nextExtraPaletteBlockIndex + ASYNC_EXTRA_PALETTE_BATCH_SIZE,
-                        pendingExtraPaletteBlocks.size());
-        logicEditor.paletteBlock.runBulkUpdate(
-                () -> {
-                    for (int i = nextExtraPaletteBlockIndex; i < endIndex; i++) {
-                        renderExtraPaletteBlock(pendingExtraPaletteBlocks.get(i), i + 1);
-                    }
-                });
-
-        nextExtraPaletteBlockIndex = endIndex;
-        if (nextExtraPaletteBlockIndex < pendingExtraPaletteBlocks.size()) {
-            searchIndexHandler.post(extraPaletteRenderRunnable);
-            return;
-        }
-
-        cancelPendingExtraPaletteRender();
-    }
-
-    private void cancelPendingExtraPaletteRender() {
-        searchIndexHandler.removeCallbacks(extraPaletteRenderRunnable);
-        isExtraPaletteRendering = false;
-        nextExtraPaletteBlockIndex = 0;
-        pendingExtraPaletteBlocks.clear();
+    private void cancelPendingRender() {
+        if (pendingRender == null) return;
+        searchIndexHandler.removeCallbacks(pendingRender);
+        pendingRender = null;
     }
 
     private int collectSearchResults(String query, ArrayList<SearchPaletteEntry> matchedEntries) {
+        if (query.isEmpty()) return 0;
         String lowerQuery = query.toLowerCase(Locale.ROOT);
         int count = 0;
-        boolean limited = false;
         SearchCategoryEntry pendingCategory = null;
-        boolean pendingCategoryRendered = false;
 
         for (SearchPaletteEntry entry : searchPaletteEntries) {
             if (entry instanceof SearchCategoryEntry categoryEntry) {
                 pendingCategory = categoryEntry;
-                pendingCategoryRendered = false;
                 continue;
             }
 
             SearchBlockEntry blockEntry = (SearchBlockEntry) entry;
-            if (!blockEntry.matches(lowerQuery)) {
-                continue;
+            if (!blockEntry.searchText().contains(lowerQuery)) continue;
+            if (count == MAX_BLOCK_SEARCH_RESULTS) {
+                matchedEntries.add(
+                        0,
+                        new SearchCategoryEntry(
+                                logicEditor.getString(R.string.search_blocks_result_limit, count),
+                                R.attr.colorOnSurfaceVariant));
+                break;
             }
 
-            if (pendingCategory != null && !pendingCategoryRendered) {
+            if (pendingCategory != null) {
                 matchedEntries.add(pendingCategory);
-                pendingCategoryRendered = true;
+                pendingCategory = null;
             }
 
             matchedEntries.add(blockEntry);
             count++;
-            if (count >= MAX_BLOCK_SEARCH_RESULTS) {
-                limited = true;
-                break;
-            }
-        }
-
-        if (limited) {
-            matchedEntries.add(
-                    0,
-                    new SearchCategoryEntry(
-                            logicEditor.getString(
-                                    R.string.search_blocks_result_limit, MAX_BLOCK_SEARCH_RESULTS),
-                            getTitleBgColor()));
         }
 
         return count;
     }
 
-    private void renderSearchEntries(ArrayList<SearchPaletteEntry> entries) {
-        logicEditor.paletteBlock.runBulkUpdate(
-                () -> {
-                    logicEditor.paletteBlock.clearAll();
-                    for (SearchPaletteEntry entry : entries) {
-                        if (entry instanceof SearchCategoryEntry categoryEntry) {
-                            categoryEntry.render(logicEditor);
-                        } else {
-                            ((SearchBlockEntry) entry).render(logicEditor);
-                        }
-                    }
-                });
-    }
-
-    private void startAsyncSearchResultsRender(ArrayList<SearchPaletteEntry> entries) {
-        pendingSearchResultEntries.clear();
-        pendingSearchResultEntries.addAll(entries);
-        nextSearchResultEntryIndex = 0;
-        isSearchResultsRendering = true;
-        logicEditor.paletteBlock.runBulkUpdate(() -> logicEditor.paletteBlock.clearAll());
-        renderNextSearchResultsChunk();
-    }
-
-    private void renderNextSearchResultsChunk() {
-        if (!isSearchResultsRendering) {
-            return;
-        }
-
-        int endIndex =
-                Math.min(
-                        nextSearchResultEntryIndex + ASYNC_SEARCH_RESULTS_BATCH_SIZE,
-                        pendingSearchResultEntries.size());
-        logicEditor.paletteBlock.runBulkUpdate(
-                () -> {
-                    for (int i = nextSearchResultEntryIndex; i < endIndex; i++) {
-                        SearchPaletteEntry entry = pendingSearchResultEntries.get(i);
-                        if (entry instanceof SearchCategoryEntry categoryEntry) {
-                            categoryEntry.render(logicEditor);
-                        } else {
-                            ((SearchBlockEntry) entry).render(logicEditor);
-                        }
-                    }
-                });
-
-        nextSearchResultEntryIndex = endIndex;
-        if (nextSearchResultEntryIndex < pendingSearchResultEntries.size()) {
-            searchIndexHandler.post(searchResultsRenderRunnable);
-            return;
-        }
-
-        cancelPendingSearchResultsRender();
-    }
-
-    private void cancelPendingSearchResultsRender() {
-        searchIndexHandler.removeCallbacks(searchResultsRenderRunnable);
-        isSearchResultsRendering = false;
-        nextSearchResultEntryIndex = 0;
-        pendingSearchResultEntries.clear();
-    }
-
-    private int getDeprecatedHeaderColor() {
-        return getColor(
-                logicEditor,
-                isDarkThemeEnabled(logicEditor)
-                        ? R.attr.colorSurfaceContainerHigh
-                        : R.attr.colorSurfaceInverse);
-    }
-
     private String buildPaletteSearchText(
             String spec, String blockType, String componentType, String opCode) {
-        String cacheKey =
-                String.valueOf(spec) + '\n' + blockType + '\n' + componentType + '\n' + opCode;
-        String cachedSearchText = cachedPaletteSearchTexts.get(cacheKey);
-        if (cachedSearchText != null) {
-            return cachedSearchText;
+        var appearance = BlockAppearance.resolve(logicEditor, sc_id, spec, blockType, opCode);
+        String source = appearance.spec();
+        String display = BuiltinBlockLocalization.getSpec(logicEditor, opCode, source, false);
+        String caption = paletteLabel(display);
+        String visibleType = BlockSpecParser.componentType(componentType);
+        String text = BlockAppearance.label(logicEditor, caption, blockType, visibleType, opCode);
+        if (componentType != null && !componentType.equals(visibleType)) {
+            text +=
+                    '\n'
+                            + BlockAppearance.label(
+                                    logicEditor, caption, blockType, componentType, opCode);
         }
+        if (!display.equals(source)) text += '\n' + paletteLabel(source);
 
-        StringBuilder searchText = new StringBuilder();
-        appendSearchText(searchText, resolvePaletteDisplaySpec(spec, blockType, opCode));
-        appendSearchText(searchText, spec);
-        String resolvedSearchText = searchText.toString().toLowerCase(Locale.ROOT);
-        cachedPaletteSearchTexts.put(cacheKey, resolvedSearchText);
-        return resolvedSearchText;
+        String secondary = appearance.spec2();
+        if (!secondary.isEmpty()) {
+            String label = BuiltinBlockLocalization.getSpec(logicEditor, opCode, secondary, true);
+            text += '\n' + label;
+            if (!label.equals(secondary)) text += '\n' + secondary;
+        }
+        return text.toLowerCase(Locale.ROOT);
     }
 
-    private String buildSearchTextForSpecBlock(
-            String displaySpec, String actualBlockType, String opCode) {
-        return buildPaletteSearchText(displaySpec, actualBlockType, null, opCode);
+    private String paletteLabel(String spec) {
+        return BlockSpecParser.labelText(
+                spec, id -> LocalizedDisplayNames.getMenuDisplayName(logicEditor, id));
     }
 
-    private String buildSearchTextForComponentBlock(
-            String displaySpec,
-            String actualBlockType,
-            String actualComponentType,
-            String actualOpCode) {
-        return buildPaletteSearchText(
-                displaySpec, actualBlockType, actualComponentType, actualOpCode);
-    }
-
-    private void appendSearchText(StringBuilder searchText, String value) {
-        if (value == null) {
-            return;
-        }
-        String trimmedValue = value.trim();
-        if (trimmedValue.isEmpty()) {
-            return;
-        }
-        if (searchText.length() > 0) {
-            searchText.append('\n');
-        }
-        searchText.append(trimmedValue);
-    }
-
-    private String resolvePaletteDisplaySpec(String spec, String blockType, String opCode) {
-        int color = BlockColorMapper.getBlockColor(opCode, blockType);
-        boolean isDefinitionBlock = "h".equals(blockType);
-        if (!isDefinitionBlock
-                && !opCode.equals("definedFunc")
-                && !opCode.equals("getVar")
-                && !opCode.equals("getResStr")
-                && !opCode.equals("getArg")
-                && color != BlockColorMapper.CUSTOM_BLOCK_FALLBACK_COLOR) {
-            return StringResource.getInstance().getEventTranslation(logicEditor, opCode);
-        }
-
-        if (color == BlockColorMapper.CUSTOM_BLOCK_FALLBACK_COLOR) {
-            if (spec != null && !spec.isEmpty()) {
-                return BuiltinBlockLocalization.getSpec(logicEditor, opCode, spec, false);
-            }
-
-            String cachedSpec = cachedResolvedSpecs.get(opCode);
-            if (cachedSpec != null) {
-                return BuiltinBlockLocalization.getSpec(logicEditor, opCode, cachedSpec, false);
-            }
-
-            ExtraBlockInfo blockInfo = BlockLoader.getBlockInfo(opCode);
-            if (blockInfo != null && blockInfo.isMissing && !sc_id.isEmpty()) {
-                blockInfo = BlockLoader.getBlockFromProject(sc_id, opCode);
-            }
-
-            String extraSpec = blockInfo != null ? blockInfo.getSpec() : "";
-            if (extraSpec != null && !extraSpec.isEmpty()) {
-                cachedResolvedSpecs.put(opCode, extraSpec);
-                return BuiltinBlockLocalization.getSpec(logicEditor, opCode, extraSpec, false);
-            }
-            cachedResolvedSpecs.put(opCode, opCode);
-            return opCode;
-        }
-
-        return spec == null || spec.isEmpty() ? opCode : spec;
-    }
-
-    private void populatePalette(int paletteId, int paletteColor) {
-        if (!skipClear) {
-            // Remove previous palette's blocks
-            logicEditor.paletteBlock.clearAll();
-            extraBlocks.invalidateCustomVarCache();
-        }
-
+    private void populatePalette(int paletteId) {
         if (eventName.equals("Import")) {
             if (paletteId == 3) {
                 logicEditor.createPaletteBlock(" ", "addSourceDirectly");
             } else {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.extra_menu_import_hint), getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.extra_menu_import_hint);
                 logicEditor.createPaletteBlock(" ", "customImport");
                 logicEditor.createPaletteBlock(" ", "customImport2");
             }
@@ -1037,14 +740,11 @@ public class ExtraPaletteBlock {
                 }
 
                 logicEditor.addPaletteLabel(
-                        Helper.getResString(
-                                R.string.logic_editor_panel_button_open_resources_editor),
+                        R.string.logic_editor_panel_button_open_resources_editor,
                         "openResourcesEditor");
 
                 logicEditor.createPaletteBlock("s", "getResString");
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_saved_res_strings),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_saved_res_strings);
                 if (!stringResourceResolver.isXmlStringsExist(cachedStringsListMap, "app_name")) {
                     logicEditor
                             .createPaletteBlockWithSpec("app_name", "s", "getResStr")
@@ -1058,41 +758,13 @@ public class ExtraPaletteBlock {
                             .setTag("S98ZCS" + key);
                 }
                 return;
-            case 0:
-                logicEditor.addPaletteLabel(
-                        Helper.getResString(R.string.logic_editor_panel_button_add_variable),
-                        "variableAdd");
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_add_custom_variable),
-                        "variableAddNew",
-                        clickListener);
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_manage_variable),
-                        "variableManage",
-                        clickListener);
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_find_refs_variable),
-                        "variableFindRefs",
-                        clickListener);
+            case PaletteSelector.VARIABLES:
+                logicEditor.addVariableActions(false, clickListener);
                 variables();
                 return;
 
-            case 1:
-                logicEditor.addPaletteLabel(
-                        Helper.getResString(R.string.logic_editor_panel_button_add_list),
-                        "listAdd");
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_add_custom_list),
-                        "listAddCustom",
-                        clickListener);
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_manage_list),
-                        "listManage",
-                        clickListener);
-                logicEditor.addPaletteLabelWithListener(
-                        Helper.getResString(R.string.logic_editor_panel_button_find_refs_list),
-                        "listFindRefs",
-                        clickListener);
+            case PaletteSelector.LISTS:
+                logicEditor.addVariableActions(true, clickListener);
                 list();
                 return;
 
@@ -1133,9 +805,7 @@ public class ExtraPaletteBlock {
 
             case 5:
                 extraBlocks.fileBlocks();
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_fileutil_blocks),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_fileutil_blocks);
                 if (!frc.getAssetsFile().isEmpty()) {
                     logicEditor.createPaletteBlock(" ", "getAssetFile");
                     logicEditor.createPaletteBlock("s", "copyAssetFile");
@@ -1256,9 +926,7 @@ public class ExtraPaletteBlock {
                             || progressBarUsed
                             || videoViewUsed
                             || webViewUsed) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_widgets),
-                                getTitleBgColor());
+                        logicEditor.addPaletteCategory(R.string.logic_editor_category_widgets);
 
                         if (textViewUsed) {
                             logicEditor.createPaletteBlock(" ", "setText");
@@ -1368,9 +1036,7 @@ public class ExtraPaletteBlock {
                             || recyclerViewUsed
                             || gridViewUsed
                             || viewPagerUsed) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_list),
-                                getTitleBgColor());
+                        logicEditor.addPaletteCategory(R.string.logic_editor_category_list);
 
                         if (spinnerUsed) {
                             logicEditor.createPaletteBlock(" ", "spnSetData");
@@ -1454,9 +1120,7 @@ public class ExtraPaletteBlock {
                             || tabLayoutUsed
                             || textInputLayoutUsed) {
                         logicEditor.addPaletteCategory(
-                                Helper.getResString(
-                                        R.string.logic_editor_category_androidx_components),
-                                getTitleBgColor());
+                                R.string.logic_editor_category_androidx_components);
 
                         if (drawerUsed) {
                             logicEditor.createPaletteBlock("b", "isDrawerOpen");
@@ -1525,9 +1189,7 @@ public class ExtraPaletteBlock {
                             || patternLockViewUsed
                             || codeViewUsed
                             || lottieAnimationViewUsed) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_library),
-                                getTitleBgColor());
+                        logicEditor.addPaletteCategory(R.string.logic_editor_category_library);
 
                         if (otpViewUsed) {
                             logicEditor.createPaletteBlock(" ", "otpViewSetFieldCount");
@@ -1599,9 +1261,7 @@ public class ExtraPaletteBlock {
                     boolean mapViewUsed = isWidgetUsed("MapView");
 
                     if (signInButtonUsed || youtubePlayerViewUsed || adMobUsed || mapViewUsed) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_google),
-                                getTitleBgColor());
+                        logicEditor.addPaletteCategory(R.string.logic_editor_category_google);
 
                         if (signInButtonUsed) {
                             logicEditor.createPaletteBlock(" ", "signInButtonSetColorScheme");
@@ -1637,9 +1297,7 @@ public class ExtraPaletteBlock {
                     boolean calendarViewUsed = isWidgetUsed("CalendarView");
 
                     if (timePickerUsed || calendarViewUsed) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_date_time),
-                                getTitleBgColor());
+                        logicEditor.addPaletteCategory(R.string.logic_editor_category_date_time);
 
                         if (timePickerUsed) {
                             logicEditor.createPaletteBlock(" ", "timepickerSetHour");
@@ -1656,9 +1314,7 @@ public class ExtraPaletteBlock {
                         }
                     }
                 }
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_function),
-                        getTitleBgColor());
+                logicEditor.addPaletteCategory(R.string.logic_editor_category_function);
                 logicEditor.createPaletteBlock(" ", "performClick");
                 logicEditor.createPaletteBlock("c", "viewOnClick");
                 logicEditor.createPaletteBlock("c", "viewOnLongClick");
@@ -1668,8 +1324,7 @@ public class ExtraPaletteBlock {
 
             case 7:
                 logicEditor.addPaletteLabel(
-                        Helper.getResString(R.string.logic_editor_panel_button_add_component),
-                        "componentAdd");
+                        R.string.logic_editor_panel_button_add_component, "componentAdd");
                 logicEditor.createPaletteBlock(" ", "changeStatebarColour");
                 logicEditor.createPaletteBlock(" ", "LightStatusBar");
                 logicEditor.createPaletteBlock(" ", "showKeyboard");
@@ -1684,9 +1339,7 @@ public class ExtraPaletteBlock {
                 logicEditor.createPaletteBlock("f", "finishAffinity");
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_INTENT)
                         || extraBlocks.isCustomVarUsed("Intent")) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_intent),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_intent);
                     logicEditor.createPaletteBlock(" ", "intentSetAction");
                     logicEditor.createPaletteBlock(" ", "intentSetData");
                     logicEditor.createPaletteBlock(" ", "intentSetType");
@@ -1699,22 +1352,17 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "startActivityWithChooser");
                 }
                 if (!frc.getBroadcastFile().isEmpty()) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_broadcast),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_broadcast);
                     logicEditor.createPaletteBlock(" ", "sendBroadcast");
                 }
                 if (!frc.getServiceFile().isEmpty()) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_service),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_service);
                     logicEditor.createPaletteBlock(" ", "startService");
                     logicEditor.createPaletteBlock(" ", "stopService");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_SHAREDPREF)) {
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_shared_preferences),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_shared_preferences);
                     logicEditor.createPaletteBlock("b", "fileContainsData");
                     logicEditor.createPaletteBlock("s", "fileGetData");
                     logicEditor.createPaletteBlock(" ", "fileSetData");
@@ -1722,20 +1370,16 @@ public class ExtraPaletteBlock {
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_DATE_PICKER_DIALOG)) {
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_date_picker_dialog),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_date_picker_dialog);
                     logicEditor.createPaletteBlock(" ", "datePickerDialogShow");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_TIME_PICKER_DIALOG)) {
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_time_picker_dialog),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_time_picker_dialog);
                     logicEditor.createPaletteBlock(" ", "timePickerDialogShow");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_CALENDAR)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_calendar),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_calendar);
                     logicEditor.createPaletteBlock(" ", "calendarGetNow");
                     logicEditor.createPaletteBlock(" ", "calendarAdd");
                     logicEditor.createPaletteBlock(" ", "calendarSet");
@@ -1745,32 +1389,24 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "calendarSetTime");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_VIBRATOR)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_vibrator),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_vibrator);
                     logicEditor.createPaletteBlock(" ", "vibratorAction");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_TIMERTASK)
                         || extraBlocks.isCustomVarUsed("Timer")) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_timer),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_timer);
                     logicEditor.createPaletteBlock("c", "timerAfter");
                     logicEditor.createPaletteBlock("c", "timerEvery");
                     logicEditor.createPaletteBlock(" ", "timerCancel");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_ASYNC_TASK)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_async_task),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_async_task);
                     logicEditor.createPaletteBlock(" ", "AsyncTaskExecute");
                     logicEditor.createPaletteBlock(" ", "AsyncTaskPublishProgress");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_DIALOG)
                         || extraBlocks.isCustomVarUsed("Dialog")) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_dialog),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_dialog);
                     logicEditor.createPaletteBlock(" ", "dialogSetTitle");
                     logicEditor.createPaletteBlock(" ", "Dialog SetIcon");
                     logicEditor.createPaletteBlock(" ", "dialogSetMessage");
@@ -1781,9 +1417,7 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "dialogDismiss");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_MEDIAPLAYER)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_media_player),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_media_player);
                     logicEditor.createPaletteBlock(" ", "mediaplayerCreate");
                     logicEditor.createPaletteBlock(" ", "mediaplayerStart");
                     logicEditor.createPaletteBlock(" ", "mediaplayerPause");
@@ -1797,18 +1431,14 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "mediaplayerRelease");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_SOUNDPOOL)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_sound_pool),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_sound_pool);
                     logicEditor.createPaletteBlock(" ", "soundpoolCreate");
                     logicEditor.createPaletteBlock("d", "soundpoolLoad");
                     logicEditor.createPaletteBlock("d", "soundpoolStreamPlay");
                     logicEditor.createPaletteBlock(" ", "soundpoolStreamStop");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_OBJECTANIMATOR)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_object_animator),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_object_animator);
                     logicEditor.createPaletteBlock(" ", "objectanimatorSetTarget");
                     logicEditor.createPaletteBlock(" ", "objectanimatorSetProperty");
                     logicEditor.createPaletteBlock(" ", "objectanimatorSetValue");
@@ -1822,9 +1452,7 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock("b", "objectanimatorIsRunning");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_FIREBASE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_firebase),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_firebase);
                     logicEditor.createPaletteBlock(" ", "firebaseAdd");
                     logicEditor.createPaletteBlock(" ", "firebasePush");
                     logicEditor.createPaletteBlock("s", "firebaseGetPushKey");
@@ -1834,9 +1462,7 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "firebaseStopListen");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_firebase_auth),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_firebase_auth);
                     logicEditor.createPaletteBlock("b", "firebaseauthIsLoggedIn");
                     logicEditor.createPaletteBlock("s", "firebaseauthGetCurrentUser");
                     logicEditor.createPaletteBlock("s", "firebaseauthGetUid");
@@ -1847,52 +1473,40 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "firebaseauthSignOutUser");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_GYROSCOPE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_gyroscope),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_gyroscope);
                     logicEditor.createPaletteBlock(" ", "gyroscopeStartListen");
                     logicEditor.createPaletteBlock(" ", "gyroscopeStopListen");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_INTERSTITIAL_AD)) {
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_admob_interstitial),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_admob_interstitial);
                     logicEditor.createPaletteBlock(" ", "interstitialAdLoad");
                     logicEditor.createPaletteBlock(" ", "interstitialAdShow");
                     logicEditor.createPaletteBlock("b", "interstitialAdIsLoaded");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_REWARDED_VIDEO_AD)) {
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_rewarded_video_ad),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_rewarded_video_ad);
                     logicEditor.createPaletteBlock(" ", "rewardedVideoAdLoad");
                     logicEditor.createPaletteBlock(" ", "rewardedVideoAdShow");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_FIREBASE_STORAGE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_firebase_storage),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_firebase_storage);
                     logicEditor.createPaletteBlock(" ", "firebasestorageUploadFile");
                     logicEditor.createPaletteBlock(" ", "firebasestorageDownloadFile");
                     logicEditor.createPaletteBlock(" ", "firebasestorageDelete");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_CAMERA)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_camera),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_camera);
                     logicEditor.createPaletteBlock(" ", "camerastarttakepicture");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_FILE_PICKER)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_file_picker),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_file_picker);
                     logicEditor.createPaletteBlock(" ", "filepickerstartpickfiles");
                     logicEditor.createPaletteBlock(" ", "imageCrop");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_REQUEST_NETWORK)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_request_network),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_request_network);
                     logicEditor.createPaletteBlock("b", "isConnected");
                     logicEditor.createPaletteBlock(" ", "requestnetworkSetParams");
                     logicEditor.createPaletteBlock(" ", "requestnetworkSetHeaders");
@@ -1900,9 +1514,7 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "requestnetworkUploadFile");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_TEXT_TO_SPEECH)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_text_to_speech),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_text_to_speech);
                     logicEditor.createPaletteBlock("b", "textToSpeechIsSpeaking");
                     logicEditor.createPaletteBlock(" ", "textToSpeechSetPitch");
                     logicEditor.createPaletteBlock(" ", "textToSpeechSetSpeechRate");
@@ -1911,17 +1523,13 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "textToSpeechShutdown");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_SPEECH_TO_TEXT)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_speech_to_text),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_speech_to_text);
                     logicEditor.createPaletteBlock(" ", "speechToTextStartListening");
                     logicEditor.createPaletteBlock(" ", "speechToTextStopListening");
                     logicEditor.createPaletteBlock(" ", "speechToTextShutdown");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_BLUETOOTH_CONNECT)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_bluetooth),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_bluetooth);
                     logicEditor.createPaletteBlock("b", "bluetoothConnectIsBluetoothEnabled");
                     logicEditor.createPaletteBlock("b", "bluetoothConnectIsBluetoothActivated");
                     logicEditor.createPaletteBlock("s", "bluetoothConnectGetRandomUuid");
@@ -1935,42 +1543,32 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "bluetoothConnectGetPairedDevices");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_LOCATION_MANAGER)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_location_manager),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_location_manager);
                     logicEditor.createPaletteBlock(" ", "locationManagerRequestLocationUpdates");
                     logicEditor.createPaletteBlock(" ", "locationManagerRemoveUpdates");
                 }
                 if (extraBlocks.isComponentUsed(
                         ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_GOOGLE_LOGIN)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_google_sign_in),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_google_sign_in);
                     logicEditor.createPaletteBlock(" ", "googleSignInInit");
                     logicEditor.createPaletteBlock(" ", "googleSignInLaunch");
                     logicEditor.createPaletteBlock(" ", "googleSignOut");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_PHONE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_phone_auth),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_phone_auth);
                     logicEditor.createPaletteBlock(" ", "phoneAuthSendCode");
                     logicEditor.createPaletteBlock(" ", "phoneAuthResendCode");
                     logicEditor.createPaletteBlock(" ", "phoneAuthSignIn");
                 }
                 if (extraBlocks.isComponentUsed(
                         ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_cloud_message),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_cloud_message);
                     logicEditor.createPaletteBlock(" ", "fcmGetToken");
                     logicEditor.createPaletteBlock(" ", "fcmSubscribeTopic");
                     logicEditor.createPaletteBlock(" ", "fcmUnsubscribeTopic");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_NOTIFICATION)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_notification),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_notification);
                     logicEditor.createPaletteBlock(" ", "notifCreateChannel");
                     logicEditor.createPaletteBlock(" ", "notifSetChannel");
                     logicEditor.createPaletteBlock(" ", "notifSetTitle");
@@ -1983,9 +1581,7 @@ public class ExtraPaletteBlock {
                     logicEditor.createPaletteBlock(" ", "notifCancel");
                 }
                 if (extraBlocks.isComponentUsed(ComponentBean.COMPONENT_TYPE_SQLITE)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_sqlite),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_sqlite);
                     logicEditor.createPaletteBlock(" ", "sqliteOpen");
                     logicEditor.createPaletteBlock(" ", "sqliteClose");
                     logicEditor.createPaletteBlock(" ", "sqliteExecSQL");
@@ -2010,9 +1606,7 @@ public class ExtraPaletteBlock {
                         || eventName.equals("onPreExecute")
                         || eventName.equals("onProgressUpdate")
                         || eventName.equals("onPostExecute")) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_progress_dialog),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_progress_dialog);
                     logicEditor.createPaletteBlock(" ", "progressdialogCreate");
                     logicEditor.createPaletteBlock(" ", "progressdialogSetTitle");
                     logicEditor.createPaletteBlock(" ", "progressdialogSetMessage");
@@ -2027,13 +1621,11 @@ public class ExtraPaletteBlock {
                 }
                 return;
 
-            case 8:
+            case PaletteSelector.MORE_BLOCKS:
                 logicEditor.addPaletteLabel(
-                        Helper.getResString(R.string.logic_editor_panel_button_create_block),
-                        "blockAdd");
+                        R.string.logic_editor_panel_button_create_block, "blockAdd");
                 logicEditor.addPaletteLabel(
-                        Helper.getResString(R.string.logic_editor_panel_button_import_collection),
-                        "blockImport");
+                        R.string.logic_editor_panel_button_import_collection, "blockImport");
                 if (ApplicationSettings.isSettingEnabled(
                         ApplicationSettings.SETTING_SHOW_BUILT_IN_BLOCKS)) {
                     logicEditor.createPaletteBlock(" ", "customToast");
@@ -2042,39 +1634,23 @@ public class ExtraPaletteBlock {
                 moreBlocks();
                 if (ApplicationSettings.isSettingEnabled(
                         ApplicationSettings.SETTING_SHOW_BUILT_IN_BLOCKS)) {
-                    logicEditor.addPaletteCategory(
-                            Helper.getResString(R.string.logic_editor_category_command_blocks),
-                            getTitleBgColor());
+                    logicEditor.addPaletteCategory(R.string.logic_editor_category_command_blocks);
                     logicEditor.createPaletteBlock("c", "CommandBlockJava");
                     logicEditor.addDeprecatedBlock(
                             Helper.getResString(R.string.logic_editor_deprecated_xml_command),
                             "c",
                             "CommandBlockXML");
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(
-                                    R.string.logic_editor_category_permission_command_blocks),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_permission_command_blocks);
                     logicEditor.createPaletteBlock(" ", "addPermission");
                     logicEditor.createPaletteBlock(" ", "removePermission");
                     logicEditor.addPaletteCategory(
-                            Helper.getResString(
-                                    R.string.logic_editor_category_other_command_blocks),
-                            getTitleBgColor());
+                            R.string.logic_editor_category_other_command_blocks);
                     logicEditor.createPaletteBlock(" ", "addCustomVariable");
                     logicEditor.createPaletteBlock(" ", "addInitializer");
                     return;
                 }
                 return;
-
-            default:
-                ArrayList<HashMap<String, Object>> extraBlockData =
-                        ExtraBlockFile.getExtraBlockData(String.valueOf(paletteId));
-                for (int i = 0, extraBlockDataSize = extraBlockData.size();
-                        i < extraBlockDataSize;
-                        i++) {
-                    renderExtraPaletteBlock(extraBlockData.get(i), i + 1);
-                }
-                break;
         }
     }
 
@@ -2101,7 +1677,7 @@ public class ExtraPaletteBlock {
         if (typeString.equals("h")) {
             Object spec = map.get("spec");
             if (spec instanceof String specString) {
-                logicEditor.addPaletteCategory(specString, getTitleBgColor());
+                logicEditor.addPaletteCategory(specString, R.attr.colorOnSurfaceVariant);
             } else {
                 SketchwareUtil.toastError(
                         String.format(
@@ -2127,13 +1703,5 @@ public class ExtraPaletteBlock {
         }
 
         logicEditor.createPaletteBlockWithComponent("", typeString, "", nameString);
-    }
-
-    private @ColorInt int getTitleBgColor() {
-        return getColor(
-                logicEditor,
-                isDarkThemeEnabled(logicEditor)
-                        ? R.attr.colorSurfaceContainerHigh
-                        : R.attr.colorSurfaceInverse);
     }
 }

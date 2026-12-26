@@ -76,8 +76,6 @@ public class BlockView extends BaseBlockView {
 
     private String spec2 = "";
 
-    private String paletteSearchTextCache;
-
     public BlockView(Context context, int blockId, String spec, String blockType, String opCode) {
         super(context, blockType, false);
         setTag(Integer.valueOf(blockId));
@@ -339,12 +337,6 @@ public class BlockView extends BaseBlockView {
         }
 
         return false;
-    }
-
-    public boolean matchesPaletteSearchQuery(String lowerQuery) {
-        return lowerQuery != null
-                && !lowerQuery.isEmpty()
-                && getPaletteSearchText().contains(lowerQuery);
     }
 
     public int getBlockType() {
@@ -813,7 +805,6 @@ public class BlockView extends BaseBlockView {
 
     public void setSpec(String spec) {
         this.spec = spec;
-        invalidateSearchCaches();
         removeAllViews();
         parseSpec(
                 BuiltinBlockLocalization.getSpec(getContext(), opCode, this.spec, false),
@@ -827,36 +818,6 @@ public class BlockView extends BaseBlockView {
             addView(elseLabel);
         }
         layoutChain();
-    }
-
-    private String getPaletteSearchText() {
-        if (paletteSearchTextCache == null) {
-            StringBuilder searchText = new StringBuilder();
-            appendSearchValue(searchText, spec);
-            appendSearchValue(
-                    searchText,
-                    BuiltinBlockLocalization.getSpec(getContext(), opCode, spec, false));
-            paletteSearchTextCache = searchText.toString().toLowerCase(java.util.Locale.ROOT);
-        }
-        return paletteSearchTextCache;
-    }
-
-    private void appendSearchValue(StringBuilder searchText, Object value) {
-        if (value == null) {
-            return;
-        }
-        String text = value.toString().trim();
-        if (text.isEmpty()) {
-            return;
-        }
-        if (searchText.length() > 0) {
-            searchText.append('\n');
-        }
-        searchText.append(text);
-    }
-
-    private void invalidateSearchCaches() {
-        paletteSearchTextCache = null;
     }
 
     private boolean containsSearchQuery(String lowerQuery, Object value) {

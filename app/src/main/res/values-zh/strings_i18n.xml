@@ -578,7 +578,6 @@
     <string name="about_crash_logs_empty">没有找到崩溃日志</string>
     <string name="about_crash_logs_clear">全部清除</string>
     <string name="about_crash_logs_cleared">崩溃日志已清除</string>
-    <string name="search_blocks_min_length">请至少输入 %1$d 个字符</string>
     <string name="search_blocks_result_limit">显示前 %1$d 个匹配结果</string>
     <string name="builtin_block_commandblockjava" formatted="false">Java 命令积木：参照 %s 距离 %d 前方 %d 后方 %d 命令 %m.Command</string>
     <string name="builtin_block_commandblockxml" formatted="false">XML 命令积木：参照 %s 距离 %d 前方 %d 后方 %d 命令 %m.Command XML 名称 %s.inputOnly</string>

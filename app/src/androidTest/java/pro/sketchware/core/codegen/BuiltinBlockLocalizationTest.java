@@ -87,7 +87,7 @@ public class BuiltinBlockLocalizationTest {
     }
 
     @Test
-    public void blockViewRendersAndSearchesChineseWithoutChangingItsStoredSpec() {
+    public void blockViewRendersChineseWithoutChangingItsStoredSpec() {
         Context chinese =
                 new ContextThemeWrapper(
                         context(Locale.SIMPLIFIED_CHINESE), R.style.Theme_SketchwarePro);
@@ -98,8 +98,6 @@ public class BuiltinBlockLocalizationTest {
                             BlockView view =
                                     new BlockView(chinese, 1, original, "b", "intentHasExtra");
                             assertEquals(original, view.spec);
-                            assertTrue(view.matchesPaletteSearchQuery("附加数据"));
-                            assertTrue(view.matchesPaletteSearchQuery("hasextra"));
                             int fields = 0;
                             boolean translatedLabel = false;
                             for (View child : view.specViews) {

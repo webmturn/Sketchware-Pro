@@ -10,59 +10,64 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1">
-        <LinearLayout
+        <pro.sketchware.widgets.CustomHorizontalScrollView
+            android:id="@+id/scroll_horizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="wrap_content">
 
             <LinearLayout
-                android:id="@+id/actions_container"
-                android:layout_width="match_parent"
+                android:id="@+id/block_builder"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingStart="8dp"
-                android:paddingLeft="8dp" />
-
-            <pro.sketchware.widgets.CustomHorizontalScrollView
-                android:id="@+id/scroll_horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <LinearLayout
-                    android:id="@+id/block_builder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="8dp" />
-            </pro.sketchware.widgets.CustomHorizontalScrollView>
-        </LinearLayout>
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp" />
+        </pro.sketchware.widgets.CustomHorizontalScrollView>
     </pro.sketchware.widgets.CustomScrollView>
+
+    <TextView
+        android:id="@+id/empty_palette"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:drawableTop="@drawable/ic_mtrl_block"
+        android:drawablePadding="8dp"
+        android:drawableTint="?attr/colorOnSurfaceVariant"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="120dp"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingEnd="8dp">
 
         <EditText
             android:id="@+id/search_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="8dp"
-            android:paddingBottom="4dp"
-            android:paddingHorizontal="10dp"
-            android:hint="@string/search_blocks_hint"
-            android:textSize="12sp"
+            android:minHeight="32dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="18dp"
+            android:paddingEnd="8dp"
+            android:paddingVertical="3dp"
+            android:hint="@string/common_word_search"
+            android:contentDescription="@string/search_blocks_hint"
+            android:textColorHint="?attr/colorOnSurfaceVariant"
+            android:textSize="13sp"
             android:singleLine="true"
             android:imeOptions="actionSearch"
             android:inputType="text"
-            android:background="@android:color/transparent" />
+            android:background="@drawable/bg_palette_search" />
 
         <pro.sketchware.activities.editor.logic.PaletteSelector
             android:id="@+id/palette_selector"
-            android:layout_width="120dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingLeft="8dp"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"/>
 
     </LinearLayout>

@@ -1,19 +1,25 @@
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="24dp"
-    android:paddingTop="2dp"
-    android:paddingBottom="2dp">
+    android:layout_height="wrap_content"
+    android:layout_marginVertical="1dp"
+    android:background="@drawable/bg_palette_category"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="24dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="6dp">
 
     <View
         android:id="@+id/bg"
         android:layout_width="4dp"
-        android:layout_height="match_parent" />
+        android:layout_height="16dp"
+        android:background="@drawable/bg_palette_category" />
 
     <TextView
         android:id="@+id/tv_category"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_centerVertical="true"
-        android:layout_marginLeft="8dp"
+        android:layout_marginStart="8dp"
+        android:textColor="?attr/colorOnSurface"
         android:textSize="13sp" />
-</RelativeLayout>
+</LinearLayout>

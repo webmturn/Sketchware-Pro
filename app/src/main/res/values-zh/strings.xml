@@ -270,7 +270,6 @@
     <string name="myprojects_settings_context_menu_title_choose_gallery_with_crop">从图库选择（裁剪）</string>
 
     <!-- ========== 搜索 (Search) ========== -->
-    <string name="search_error_message">未找到结果，\n请尝试其他关键词</string>
     <string name="search_hint">搜索…</string>
     <string name="search_blocks_hint">搜索积木块…</string>
     <string name="search_blocks_no_results">未找到积木块</string>
@@ -288,7 +287,6 @@
     <string name="block_expand_if">展开 if</string>
     <string name="block_collapse_else">折叠 else</string>
     <string name="block_expand_else">展开 else</string>
-    <string name="search_in_palettes_dialog_title">搜索调色板</string>
     <string name="search_recent_button_delete_all_recent_keyword">全部删除</string>
     <string name="search_recent_message_delete_keyword_dialog_delete_all">是否删除所有关键词？</string>
     <string name="search_recent_message_delete_keyword_dialog_delete_one">是否删除此关键词？</string>
@@ -571,7 +569,6 @@
     <string name="make_block_select_type">选择 MoreBlock 类型</string>
     <string name="palette_hint_color">颜色十六进制代码</string>
     <string name="palette_hint_name">调色板名称</string>
-    <string name="palettes_hint_search">搜索…</string>
     <string name="used_custom_blocks">已使用的自定义积木块</string>
 
     <!-- ========== 分享积木块 ========== -->
@@ -1210,6 +1207,9 @@
     <string name="logic_editor_panel_button_add_variable">添加变量</string>
     <string name="logic_editor_panel_button_create_moreblock">创建</string>
     <string name="logic_editor_panel_button_manage_variable">管理变量</string>
+    <string name="logic_palette_manage">管理</string>
+    <string name="logic_palette_references">查找引用</string>
+    <string name="logic_palette_empty">暂无可用积木</string>
     <string name="logic_editor_panel_button_manage_list">管理列表</string>
     <string name="logic_editor_title_manage_variable">管理变量</string>
     <string name="logic_editor_title_manage_list">管理列表</string>

@@ -1,171 +1,96 @@
 package pro.sketchware.activities.editor.logic;
 
-import android.app.Activity;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.text.Editable;
 import android.util.AttributeSet;
-
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.TextInputLayout;
-
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
-
-import pro.sketchware.core.callback.BlockSizeListener;
-import pro.sketchware.util.Helper;
+import java.util.function.IntConsumer;
 import pro.sketchware.R;
-import pro.sketchware.databinding.PalettesSearchDialogBinding;
+import pro.sketchware.core.block.DynamicPaletteProvider;
+import pro.sketchware.util.Helper;
 
 public class PaletteSelector extends RecyclerView {
+    public static final int VARIABLES = 0;
+    public static final int LISTS = 1;
+    public static final int MORE_BLOCKS = 8;
 
-    private final Context context;
+    public record Category(int index, String text, int color) {}
 
-    private final String[] MainCategoriesNames = {
-            Helper.getResString(R.string.block_category_var),
-            Helper.getResString(R.string.block_category_list),
-            Helper.getResString(R.string.block_category_control),
-            Helper.getResString(R.string.block_category_operator),
-            Helper.getResString(R.string.block_category_math),
-            Helper.getResString(R.string.block_category_file),
-            Helper.getResString(R.string.block_category_view_func),
-            Helper.getResString(R.string.block_category_component_func),
-            Helper.getResString(R.string.xml_strings),
-            Helper.getResString(R.string.block_category_moreblock)
-    };
-
-    private final int[] MainCategoriesColors = {
-            0xffee7d16, 0xffcc5b22, 0xffe1a92a,
-            0xff5cb722, 0xff23b9a9, 0xffa1887f,
-            0xff4a6cd4, 0xff2ca5e2, 0xff7c83db,
-            0xff8a55d7
-    };
-
-    private final int[] MainCategoriesIds = {
-            0, 1, 2, 3, 4, 5, 6, 7, -1, 8
-    };
-
-    private String searchValue = "";
+    private final List<Category> categories = new ArrayList<>();
     private PaletteSelectorAdapter paletteAdapter;
-    private List<paletteSelectorRecord> allPalettes;
 
     public PaletteSelector(Context context, AttributeSet attrs) {
         super(context, attrs);
-        this.context = context;
     }
 
-    private void initialize(BlockSizeListener onBlockCategorySelectListener) {
-        paletteAdapter = new PaletteSelectorAdapter(this, onBlockCategorySelectListener);
+    public void initialize(int initialId, IntConsumer listener) {
+        paletteAdapter = new PaletteSelectorAdapter(categories, listener);
         setAdapter(paletteAdapter);
-
-        post(this::initializePalettes);
+        post(() -> initializePalettes(initialId));
     }
 
-    private void initializePalettes() {
-        allPalettes = new ArrayList<>();
-
-        for (int i = 0; i < MainCategoriesNames.length; i++) {
-            allPalettes.add(new paletteSelectorRecord(MainCategoriesIds[i], MainCategoriesNames[i], MainCategoriesColors[i]));
+    private void initializePalettes(int initialId) {
+        categories.add(
+                new Category(
+                        VARIABLES, Helper.getResString(R.string.block_category_var), 0xffee7d16));
+        categories.add(
+                new Category(LISTS, Helper.getResString(R.string.block_category_list), 0xffcc5b22));
+        categories.add(
+                new Category(2, Helper.getResString(R.string.block_category_control), 0xffe1a92a));
+        categories.add(
+                new Category(3, Helper.getResString(R.string.block_category_operator), 0xff5cb722));
+        categories.add(
+                new Category(4, Helper.getResString(R.string.block_category_math), 0xff23b9a9));
+        categories.add(
+                new Category(5, Helper.getResString(R.string.block_category_file), 0xffa1887f));
+        categories.add(
+                new Category(
+                        6, Helper.getResString(R.string.block_category_view_func), 0xff4a6cd4));
+        categories.add(
+                new Category(
+                        7,
+                        Helper.getResString(R.string.block_category_component_func),
+                        0xff2ca5e2));
+        categories.add(new Category(-1, Helper.getResString(R.string.xml_strings), 0xff7c83db));
+        categories.add(
+                new Category(
+                        MORE_BLOCKS,
+                        Helper.getResString(R.string.block_category_moreblock),
+                        0xff8a55d7));
+        for (var palette : new DynamicPaletteProvider().getPaletteSelector()) {
+            categories.add(
+                    new Category(
+                            (int) palette.get("index"),
+                            (String) palette.get("text"),
+                            (int) palette.get("color")));
         }
+        paletteAdapter.notifyItemRangeInserted(0, categories.size());
+        if (!paletteAdapter.selectPaletteById(initialId)) paletteAdapter.selectPosition(0);
+    }
 
-        new pro.sketchware.core.block.DynamicPaletteProvider()
-                .getPaletteSelector()
-                .forEach(this::addDynamicPalette);
-
-        paletteAdapter.setPalettes(allPalettes);
-
-        if (paletteAdapter.getItemCount() > 0) {
-            paletteAdapter.selectPosition(0);
+    public void performClickPalette(int id) {
+        if (categories.isEmpty()) {
+            // A restored component dialog can return a result before the first layout.
+            post(() -> paletteAdapter.selectPaletteById(id));
+        } else {
+            paletteAdapter.selectPaletteById(id);
         }
     }
 
-    public void performClickPalette(int tag) {
-        paletteAdapter.selectPaletteById(tag);
+    List<Category> getAllPalettes() {
+        return categories;
     }
 
-    private void addDynamicPalette(HashMap<String, Object> paletteMap) {
-        Object textValue = paletteMap.get("text");
-        String text = textValue != null ? textValue.toString() : "";
-        if (matchesSearch(text)) {
-            Object indexValue = paletteMap.get("index");
-            Object colorValue = paletteMap.get("color");
-            int index = indexValue instanceof Number ? ((Number) indexValue).intValue() : 0;
-            int color = colorValue instanceof Number ? ((Number) colorValue).intValue() : 0;
-            allPalettes.add(new paletteSelectorRecord(index, text, color));
-        }
-    }
-
-    public boolean matchesSearch(String title) {
-        return searchValue.isEmpty() || title.toLowerCase().contains(searchValue.toLowerCase());
-    }
-
-    public void showSearchDialog() {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(context);
-        if (!(context instanceof Activity activity)) return;
-        PalettesSearchDialogBinding binding = PalettesSearchDialogBinding.inflate(activity.getLayoutInflater());
-
-        dialog.setTitle(Helper.getResString(R.string.search_in_palettes_dialog_title));
-        dialog.setPositiveButton(Helper.getResString(R.string.search), (v1, which) -> {
-            if (binding.textInputLayoutSearch.getError() == null) {
-                startSearch(v1, Helper.getText(binding.edittextSearchValue).trim());
-            }
-            v1.dismiss();
-        });
-        dialog.setNegativeButton(Helper.getResString(R.string.cancel), (v1, which) -> v1.dismiss());
-        if (!searchValue.isEmpty()) {
-            dialog.setNeutralButton(Helper.getResString(R.string.restore), (v1, which) -> startSearch(v1, ""));
-        }
-        dialog.setView(binding.getRoot());
-        binding.edittextSearchValue.setText(searchValue);
-        binding.edittextSearchValue.addTextChangedListener(new SimpleTextWatcher(s -> validateSearch(s.toString(), binding.textInputLayoutSearch)));
-        dialog.show();
-    }
-
-    private boolean canSearch(String query) {
-        String trimmedQuery = query.trim().toLowerCase();
-        return allPalettes.stream().anyMatch(palette -> {
-            String title = palette.text().toLowerCase();
-            return title.contains(trimmedQuery);
-        });
-    }
-
-    private void validateSearch(String query, TextInputLayout layout) {
-        layout.setError(canSearch(query) ? null : Helper.getResString(R.string.search_error_message));
-    }
-
-    private void startSearch(DialogInterface dialog, String query) {
-        searchValue = query;
-        post(() -> {
-            initializePalettes();
-            dialog.dismiss();
-        });
-    }
-
-    public List<paletteSelectorRecord> getAllPalettes() {
-        return allPalettes;
-    }
-
-    public void setOnBlockCategorySelectListener(BlockSizeListener listener) {
-        initialize(listener);
-    }
-
-    public record paletteSelectorRecord(int index, String text, int color) {
-    }
-
-    public record SimpleTextWatcher(
-            java.util.function.Consumer<CharSequence> onTextChanged) implements android.text.TextWatcher {
+    public record SimpleTextWatcher(java.util.function.Consumer<CharSequence> onTextChanged)
+            implements android.text.TextWatcher {
 
         @Override
-        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-        }
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
         @Override
-        public void afterTextChanged(Editable s) {
-        }
+        public void afterTextChanged(Editable s) {}
 
         @Override
         public void onTextChanged(CharSequence s, int start, int before, int count) {
