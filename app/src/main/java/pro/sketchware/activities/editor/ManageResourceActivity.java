@@ -47,7 +47,6 @@ import pro.sketchware.util.SketchwareUtil;
 @SuppressLint("SetTextI18n")
 public class ManageResourceActivity extends BaseAppCompatActivity {
 
-    private CustomAdapter adapter;
     private FilePickerDialogFragment dialog;
     private FileResConfig frc;
     private String numProj;
@@ -175,9 +174,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         ArrayList<String> resourceFile = frc.getResourceFile(resourceType);
         //noinspection Java8ListSort
         Collections.sort(resourceFile, String.CASE_INSENSITIVE_ORDER);
-        adapter = new CustomAdapter(resourceFile);
-        binding.filesListRecyclerView.setAdapter(adapter);
-
+        binding.filesListRecyclerView.setAdapter(new CustomAdapter(resourceFile));
         binding.noContentLayout.setVisibility(resourceFile.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
@@ -385,62 +382,55 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
         inputText.requestFocus();
     }
 
-    private void showDeleteDialog(int position) {
+    private void showDeleteDialog(String path) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(
                         Helper.getResString(R.string.common_word_delete)
                                 + " "
-                                + new File(adapter.getItem(position)).getName()
+                                + new File(path).getName()
                                 + "?")
                 .setMessage(
                         Helper.getResString(
                                 R.string.delete_confirm_format,
                                 getString(
-                                        FileUtil.isDirectory(adapter.getItem(position))
+                                        FileUtil.isDirectory(path)
                                                 ? R.string.common_word_folder
                                                 : R.string.common_word_file),
                                 ""))
                 .setPositiveButton(
                         R.string.common_word_delete,
                         (dialog, which) -> {
-                            FileUtil.deleteFile(frc.listFileResource.get(position));
+                            FileUtil.deleteFile(path);
                             handleAdapter(temp);
                             SketchwareUtil.toast(
                                     Helper.getResString(R.string.nativelib_toast_deleted));
                         })
                 .setNegativeButton(R.string.common_word_cancel, null)
-                .create()
                 .show();
     }
 
-    private void goEdit(int position) {
-        if (frc.listFileResource.get(position).endsWith("xml")) {
-            Intent intent = new Intent();
-            intent.setClass(getApplicationContext(), SrcCodeEditor.class);
-            intent.putExtra(
-                    "title", Uri.parse(frc.listFileResource.get(position)).getLastPathSegment());
-            intent.putExtra("content", frc.listFileResource.get(position));
-            intent.putExtra("xml", "");
-            if (getIntent().hasExtra("sc_id")) {
-                intent.putExtra("sc_id", getIntent().getStringExtra("sc_id"));
-            }
-            startActivity(intent);
-        } else {
+    private void openXml(String path, boolean external) {
+        if (!path.endsWith(".xml")) {
             SketchwareUtil.toast(Helper.getResString(R.string.toast_only_xml_editable));
+            return;
         }
-    }
-
-    private void goEdit2(int position) {
-        if (frc.listFileResource.get(position).endsWith("xml")) {
-            Intent intent = new Intent();
-            intent.setClass(getApplicationContext(), SrcCodeEditor.class);
-            intent.putExtra(
-                    "title", Uri.parse(frc.listFileResource.get(position)).getLastPathSegment());
-            intent.putExtra("content", frc.listFileResource.get(position));
-            intent.putExtra("xml", "");
-            startActivity(intent);
-        } else {
-            SketchwareUtil.toast(Helper.getResString(R.string.toast_only_xml_editable));
+        File file = new File(path);
+        if (!external) {
+            startActivity(
+                    new Intent(this, SrcCodeEditor.class)
+                            .putExtra("title", file.getName())
+                            .putExtra("content", path)
+                            .putExtra("xml", "")
+                            .putExtra("sc_id", numProj));
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", file);
+        try {
+            startActivity(
+                    new Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(uri, "text/plain")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (android.content.ActivityNotFoundException ignored) {
         }
     }
 
@@ -473,8 +463,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             var binding = holder.binding;
 
             binding.more.setVisibility(FileUtil.isDirectory(path) ? View.GONE : View.VISIBLE);
-            binding.title.setText(Uri.parse(path).getLastPathSegment());
-
+            binding.title.setText(new File(path).getName());
             // Clear previous load to prevent stale images when views are recycled
             Glide.with(ManageResourceActivity.this).clear(binding.icon);
             SvgUtils.cancelLoad(binding.icon);
@@ -505,41 +494,16 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                     v -> {
                         PopupMenu popupMenu = new PopupMenu(ManageResourceActivity.this, v);
                         popupMenu.inflate(R.menu.popup_menu_double);
-                        popupMenu.getMenu().getItem(0).setVisible(false);
+                        popupMenu.getMenu().findItem(R.id.add).setVisible(false);
                         popupMenu.setOnMenuItemClickListener(
                                 item -> {
                                     int id = item.getItemId();
-                                    if (id == R.id.edit_with) {
-                                        if (frc.listFileResource.get(position).endsWith("xml")) {
-                                            try {
-                                                Intent intent = new Intent(Intent.ACTION_VIEW);
-                                                File file =
-                                                        new File(
-                                                                frc.listFileResource.get(position));
-                                                Uri uri =
-                                                        FileProvider.getUriForFile(
-                                                                getApplicationContext(),
-                                                                getPackageName() + ".provider",
-                                                                file);
-                                                intent.setDataAndType(uri, "text/plain");
-                                                intent.addFlags(
-                                                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                                startActivity(intent);
-                                            } catch (
-                                                    android.content.ActivityNotFoundException
-                                                            ignored) {
-                                            }
-                                        } else {
-                                            SketchwareUtil.toast(
-                                                    Helper.getResString(
-                                                            R.string.toast_only_xml_editable));
-                                        }
-                                    } else if (id == R.id.edit) {
-                                        goEdit2(position);
+                                    if (id == R.id.edit || id == R.id.edit_with) {
+                                        openXml(path, id == R.id.edit_with);
                                     } else if (id == R.id.delete) {
-                                        showDeleteDialog(position);
+                                        showDeleteDialog(path);
                                     } else if (id == R.id.rename) {
-                                        showRenameDialog(frc.listFileResource.get(position));
+                                        showRenameDialog(path);
                                     } else {
                                         return false;
                                     }
@@ -551,7 +515,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             binding.getRoot()
                     .setOnLongClickListener(
                             v -> {
-                                if (FileUtil.isDirectory(frc.listFileResource.get(position))) {
+                                if (FileUtil.isDirectory(path)) {
                                     PopupMenu popupMenu =
                                             new PopupMenu(
                                                     ManageResourceActivity.this, binding.more);
@@ -560,7 +524,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                                             .add(0, R.id.delete, 0, R.string.common_word_delete);
                                     popupMenu.setOnMenuItemClickListener(
                                             item -> {
-                                                showDeleteDialog(position);
+                                                showDeleteDialog(path);
                                                 return true;
                                             });
                                     popupMenu.show();
@@ -572,18 +536,14 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
             binding.getRoot()
                     .setOnClickListener(
                             view -> {
-                                if (FileUtil.isDirectory(frc.listFileResource.get(position))) {
-                                    temp = frc.listFileResource.get(position);
+                                if (FileUtil.isDirectory(path)) {
+                                    temp = path;
                                     handleAdapter(temp);
                                     handleFab();
                                     return;
                                 }
-                                goEdit(position);
+                                openXml(path, false);
                             });
-        }
-
-        public String getItem(int position) {
-            return data.get(position);
         }
 
         @Override

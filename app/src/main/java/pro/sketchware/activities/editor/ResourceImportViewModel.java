@@ -9,10 +9,10 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.project.AssetImporter;
@@ -39,11 +39,8 @@ public final class ResourceImportViewModel extends ViewModel {
                 "ResourceImport",
                 () -> {
                     ArrayList<String> failures = new ArrayList<>();
-                    Set<Path> converted = new HashSet<>();
                     AssetImporter.FileCopier copier =
-                            svg == null
-                                    ? AssetImporter::copyFile
-                                    : (file, target) -> copyDrawable(file, target, svg, converted);
+                            svg == null ? AssetImporter::copyFile : new DrawableImporter(svg);
                     for (File source : sources) {
                         try {
                             AssetImporter.importEntry(source, destination, copier);
@@ -63,31 +60,60 @@ public final class ResourceImportViewModel extends ViewModel {
         return name.toLowerCase(Locale.ROOT).endsWith(".svg");
     }
 
-    private static void copyDrawable(Path source, Path target, SvgUtils svg, Set<Path> converted)
-            throws IOException {
-        String name = target.getFileName().toString();
-        int dot = name.indexOf('.');
-        String stem = dot < 0 ? name : name.substring(0, dot);
-        Path key = target.resolveSibling(stem);
-        // An SVG and a bitmap with the same stem define the same Android resource.
-        if (converted.contains(key)) throw new FileAlreadyExistsException(name);
-        if (!isSvg(name)) {
-            AssetImporter.copyFile(source, target);
-            return;
+    private static final class DrawableImporter implements AssetImporter.FileCopier {
+        private final SvgUtils svg;
+        private final Map<Path, Map<String, String>> folders = new HashMap<>();
+
+        DrawableImporter(SvgUtils svg) {
+            this.svg = svg;
         }
-        if (!stem.matches("[a-z_][a-z0-9_]*") || dot != name.length() - 4) {
-            throw new IOException("Invalid drawable name: " + name);
+
+        private static String stem(String name) {
+            int dot = name.indexOf('.');
+            return dot < 0 ? name : name.substring(0, dot);
         }
-        try (var matches = Files.newDirectoryStream(target.getParent(), stem + ".*")) {
-            if (matches.iterator().hasNext()) throw new FileAlreadyExistsException(name);
+
+        private Map<String, String> drawables(Path directory) throws IOException {
+            Map<String, String> names = folders.get(directory);
+            if (names != null) return names;
+            names = new HashMap<>();
+            try (var entries = Files.newDirectoryStream(directory)) {
+                for (Path entry : entries) {
+                    String name = entry.getFileName().toString();
+                    // Older imports may already contain two files defining the same drawable.
+                    names.merge(stem(name), name, (first, second) -> "");
+                }
+            }
+            folders.put(directory, names);
+            return names;
         }
-        Path pending = Files.createTempFile(target.getParent(), ".svg-import-", ".tmp");
-        try {
-            svg.convertToVector(source, pending);
-            Files.move(pending, target.resolveSibling(stem + ".xml"));
-            converted.add(key);
-        } finally {
-            Files.deleteIfExists(pending);
+
+        @Override
+        public void copy(Path source, Path target) throws IOException {
+            String name = target.getFileName().toString();
+            String stem = stem(name);
+            boolean convert = isSvg(name);
+            Map<String, String> names = drawables(target.getParent());
+            String existing = names.get(stem);
+            if (existing != null && (convert || !name.equals(existing))) {
+                throw new FileAlreadyExistsException(name);
+            }
+            if (convert) {
+                if (!stem.matches("[a-z_][a-z0-9_]*") || name.length() != stem.length() + 4) {
+                    throw new IOException("Invalid drawable name: " + name);
+                }
+                Path pending = Files.createTempFile(target.getParent(), ".svg-import-", ".tmp");
+                try {
+                    svg.convertToVector(source, pending);
+                    Files.move(pending, target.resolveSibling(stem + ".xml"));
+                } finally {
+                    Files.deleteIfExists(pending);
+                }
+            } else {
+                AssetImporter.copyFile(source, target);
+            }
+            // Keep the input name so a later XML in this batch cannot replace a converted SVG.
+            names.put(stem, name);
         }
     }
 

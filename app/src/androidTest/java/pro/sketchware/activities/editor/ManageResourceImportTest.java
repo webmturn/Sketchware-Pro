@@ -128,6 +128,42 @@ public class ManageResourceImportTest {
     }
 
     @Test(timeout = 30000)
+    public void drawableNamesSurviveSeparateImportsAndAllowExactBitmapReplacement()
+            throws Exception {
+        try (var project = new Project()) {
+            Path drawable = project.resourceDir.toPath().resolve("drawable");
+            project.enter(drawable.toFile());
+            project.select(
+                    project.source("badge.svg", SVG),
+                    project.source("badge.xml", new byte[] {0}),
+                    project.source("photo.png", new byte[] {1}));
+            project.awaitIdle();
+            Path vector = drawable.resolve("badge.xml");
+            byte[] original = Files.readAllBytes(vector);
+            assertTrue(new String(original, StandardCharsets.UTF_8).contains("<vector"));
+
+            project.select(
+                    project.source("badge.png", new byte[] {2}),
+                    project.source("photo.svg", SVG),
+                    project.source("photo.png", new byte[] {3}));
+            project.awaitIdle();
+            assertFalse(Files.exists(drawable.resolve("badge.png")));
+            assertFalse(Files.exists(drawable.resolve("photo.xml")));
+            assertArrayEquals(original, Files.readAllBytes(vector));
+            assertArrayEquals(new byte[] {3}, Files.readAllBytes(drawable.resolve("photo.png")));
+
+            // Older versions could leave two definitions. Neither should be overwritten.
+            Files.write(drawable.resolve("badge.png"), new byte[] {4});
+            project.select(
+                    project.source("badge.png", new byte[] {5}),
+                    project.source("badge.xml", new byte[] {6}));
+            project.awaitIdle();
+            assertArrayEquals(new byte[] {4}, Files.readAllBytes(drawable.resolve("badge.png")));
+            assertArrayEquals(original, Files.readAllBytes(vector));
+        }
+    }
+
+    @Test(timeout = 30000)
     public void copyingRunsOffMainWhileTheUiRemainsResponsive() throws Exception {
         try (Project project = new Project()) {
             byte[] content = new byte[1024 * 1024 + 3];
