@@ -5,15 +5,20 @@ import android.os.Parcelable;
 import androidx.annotation.NonNull;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import kotlin.io.path.PathsKt;
 import pro.sketchware.R;
 import pro.sketchware.SketchApplication;
 import pro.sketchware.core.build.BuildProgressReceiver;
 import pro.sketchware.core.build.BuildStage;
 import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.util.Helper;
-import pro.sketchware.util.io.EncryptedFileUtil;
 import pro.sketchware.util.io.ZipUtil;
 
 public class BuiltInLibraries {
@@ -981,125 +986,101 @@ public class BuiltInLibraries {
         return getLibraryProguardConfiguration(libraryName).getAbsolutePath();
     }
 
-    public static void extractCompileAssets(@NonNull BuildProgressReceiver... progressReceivers) {
-        if (!EXTRACTED_COMPILE_ASSETS_PATH.exists()) {
-            if (!EXTRACTED_COMPILE_ASSETS_PATH.mkdirs()) {
-                throw new RuntimeException(
-                        new IOException(
-                                "Failed to create directory " + EXTRACTED_COMPILE_ASSETS_PATH));
-            }
-        }
-
-        String dexsArchiveName = "dexs.zip";
-        String libsArchiveName = "libs.zip";
-        String testkeyArchiveName = "testkey.zip";
-
-        String dexsArchivePath =
-                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, dexsArchiveName)
-                        .getAbsolutePath();
-        String libsArchivePath =
-                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, libsArchiveName)
-                        .getAbsolutePath();
-        String testkeyArchivePath =
-                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, testkeyArchiveName)
-                        .getAbsolutePath();
-        String dexsDirectoryPath =
-                BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH.getAbsolutePath();
-        String libsDirectoryPath =
-                BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARIES_PATH.getAbsolutePath();
-        String testkeyDirectoryPath =
-                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, "testkey")
-                        .getAbsolutePath();
-
-        String baseAssetsPath = "libs" + File.separator;
-        EncryptedFileUtil fileUtil = new EncryptedFileUtil(false);
-
-        maybeExtractAndroidJar(progressReceivers);
-
-        if (ProjectBuilder.hasFileChanged(baseAssetsPath + dexsArchiveName, dexsArchivePath)) {
-            for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(
-                        Helper.getResString(
-                                R.string.build_progress_extracting_built_in_libraries__dex_files),
-                        BuildStage.EXTRACT_LIBRARY_DEX);
-            }
-            /* Delete the directory */
-            fileUtil.deleteDirectoryByPath(dexsDirectoryPath);
-            /* Create the directories */
-            fileUtil.mkdirs(dexsDirectoryPath);
-            /* Extract dexs.zip to dexs/ */
-            try {
-                new ZipUtil().extractZipFile(dexsArchivePath, dexsDirectoryPath);
-            } catch (java.io.FileNotFoundException e) {
-                throw new RuntimeException(e);
-            }
-        }
-        if (ProjectBuilder.hasFileChanged(baseAssetsPath + libsArchiveName, libsArchivePath)) {
-            for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(
-                        Helper.getResString(
-                                R.string.build_progress_extracting_built_in_libraries__resources),
-                        BuildStage.EXTRACT_LIBRARY_RESOURCES);
-            }
-            /* Delete the directory */
-            fileUtil.deleteDirectoryByPath(libsDirectoryPath);
-            /* Create the directories */
-            fileUtil.mkdirs(libsDirectoryPath);
-            /* Extract libs.zip to libs/ */
-            try {
-                new ZipUtil().extractZipFile(libsArchivePath, libsDirectoryPath);
-            } catch (java.io.FileNotFoundException e) {
-                throw new RuntimeException(e);
-            }
-        }
+    public static void extractCompileAssets(@NonNull BuildProgressReceiver... receivers) {
+        maybeExtractAndroidJar(receivers);
+        extract(
+                "dexs.zip",
+                EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH,
+                R.string.build_progress_extracting_built_in_libraries__dex_files,
+                BuildStage.EXTRACT_LIBRARY_DEX,
+                receivers,
+                getLibraryDexFile(ANDROIDX_ACTIVITY));
+        extract(
+                "libs.zip",
+                EXTRACTED_BUILT_IN_LIBRARIES_PATH,
+                R.string.build_progress_extracting_built_in_libraries__resources,
+                BuildStage.EXTRACT_LIBRARY_RESOURCES,
+                receivers,
+                getLibraryClassesJarPath(ANDROIDX_ACTIVITY));
         maybeExtractCoreLambdaStubsJar();
-        if (ProjectBuilder.hasFileChanged(
-                baseAssetsPath + testkeyArchiveName, testkeyArchivePath)) {
-            for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(
-                        Helper.getResString(
-                                R.string.build_progress_extracting_built_in_signing_keys),
-                        BuildStage.EXTRACT_SIGNING_KEYS);
-            }
-            /* Delete the directory */
-            fileUtil.deleteDirectoryByPath(testkeyDirectoryPath);
-            /* Create the directories */
-            fileUtil.mkdirs(testkeyDirectoryPath);
-            /* Extract testkey.zip to testkey/ */
-            try {
-                new ZipUtil().extractZipFile(testkeyArchivePath, testkeyDirectoryPath);
-            } catch (java.io.FileNotFoundException e) {
-                throw new RuntimeException(e);
-            }
-        }
+        File keys = new File(EXTRACTED_COMPILE_ASSETS_PATH, "testkey");
+        extract(
+                "testkey.zip",
+                keys,
+                R.string.build_progress_extracting_built_in_signing_keys,
+                BuildStage.EXTRACT_SIGNING_KEYS,
+                receivers,
+                new File(keys, "testkey.pk8"),
+                new File(keys, "testkey.x509.pem"));
     }
 
     public static void maybeExtractAndroidJar(@NonNull BuildProgressReceiver... receivers) {
-        String androidJarArchiveName = "android.jar.zip";
-        String androidJarPath =
-                new File(EXTRACTED_COMPILE_ASSETS_PATH, androidJarArchiveName).getAbsolutePath();
-        if (ProjectBuilder.hasFileChanged(
-                "libs" + File.separator + androidJarArchiveName, androidJarPath)) {
+        extract(
+                "android.jar.zip",
+                EXTRACTED_COMPILE_ASSETS_PATH,
+                R.string.build_progress_extracting_built_in_android_jar,
+                BuildStage.EXTRACT_ANDROID_JAR,
+                receivers,
+                new File(EXTRACTED_COMPILE_ASSETS_PATH, "android.jar"));
+    }
+
+    private static synchronized void extract(
+            String name,
+            File directory,
+            int message,
+            int stage,
+            BuildProgressReceiver[] receivers,
+            File... outputs) {
+        File zip = new File(EXTRACTED_COMPILE_ASSETS_PATH, name);
+        CompileArchive archive = new CompileArchive(zip, directory, outputs);
+        try {
+            Files.createDirectories(EXTRACTED_COMPILE_ASSETS_PATH.toPath());
+            if (!ProjectBuilder.hasFileChanged("libs/" + name, zip.getAbsolutePath())
+                    && archive.isReady()) return;
             for (BuildProgressReceiver receiver : receivers) {
-                receiver.onProgress(
-                        Helper.getResString(
-                                R.string.build_progress_extracting_built_in_android_jar),
-                        BuildStage.EXTRACT_ANDROID_JAR);
+                receiver.onProgress(Helper.getResString(message), stage);
             }
-            /* Delete android.jar */
-            new EncryptedFileUtil()
-                    .deleteFileByPath(
-                            EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath()
-                                    + File.separator
-                                    + "android.jar");
-            /* Extract android.jar.zip to android.jar */
-            try {
-                new ZipUtil()
-                        .extractZipFile(
-                                androidJarPath, EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath());
-            } catch (java.io.FileNotFoundException e) {
-                throw new RuntimeException(e);
+            archive.extract();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to extract " + name, e);
+        }
+    }
+
+    // The cached ZIP is copied before extraction. Keep the completion marker beside it, outside
+    // the library trees, and check representative outputs without walking every resource on build.
+    record CompileArchive(File zip, File directory, File... outputs) {
+        private Path marker() {
+            return zip.toPath().resolveSibling(zip.getName() + ".ready");
+        }
+
+        private byte[] stamp() {
+            StringBuilder stamp = new StringBuilder().append(zip.lastModified());
+            for (File output : outputs) {
+                stamp.append(':').append(output.length()).append(':').append(output.lastModified());
             }
+            return stamp.toString().getBytes(StandardCharsets.UTF_8);
+        }
+
+        boolean isReady() throws IOException {
+            return Files.isRegularFile(marker())
+                    && Arrays.equals(Files.readAllBytes(marker()), stamp());
+        }
+
+        void extract() throws IOException {
+            Files.deleteIfExists(marker());
+            // android.jar shares its directory with the other archives.
+            if (directory.equals(zip.getParentFile())) {
+                for (File output : outputs) Files.deleteIfExists(output.toPath());
+            } else {
+                PathsKt.deleteRecursively(directory.toPath());
+            }
+            ZipUtil.extractZipFile(zip, directory);
+            for (File output : outputs) {
+                if (!output.isFile() || output.length() == 0) {
+                    throw new IOException("Missing or empty compile asset: " + output);
+                }
+            }
+            Files.write(marker(), stamp());
         }
     }
 

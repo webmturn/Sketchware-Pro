@@ -377,11 +377,7 @@ public class ProjectFilePaths {
 
     /** Extracts a ZIP archive from assets to {@link ProjectFilePaths#resDirectoryPath}. */
     public void extractAssetsToRes(Context context, String assetZipName) {
-        try {
-            ZipUtil.extractAssetZip(context, assetZipName, resDirectoryPath);
-        } catch (RuntimeException ex) {
-            Log.e("ProjectFilePaths", ex.getMessage(), ex);
-        }
+        ZipUtil.extractAssetZip(context, assetZipName, resDirectoryPath);
     }
 
     public void copyProjectIcon(HashMap<String, Object> metadata) throws IOException {

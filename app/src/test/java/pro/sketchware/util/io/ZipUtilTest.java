@@ -9,13 +9,26 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class ZipUtilTest {
     @Rule public TemporaryFolder files = new TemporaryFolder();
+
+    @Test
+    public void directoriesAloneDoNotMakeAnExtractedPack() throws IOException {
+        var archive = files.newFile("icons.zip");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(archive.toPath()))) {
+            zip.putNextEntry(new ZipEntry("svg/"));
+            zip.closeEntry();
+        }
+        var output = files.newFolder("icons");
+        assertThrows(IOException.class, () -> ZipUtil.extractZipFile(archive, output));
+    }
 
     @Test
     public void replacesExistingArchiveWithCompleteZip() throws IOException {

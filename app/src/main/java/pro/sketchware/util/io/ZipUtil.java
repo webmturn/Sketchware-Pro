@@ -7,8 +7,6 @@ import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileVisitResult;
@@ -18,89 +16,54 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import pro.sketchware.util.FileUtil;
 
 public class ZipUtil {
     public static void extractAssetZip(Context context, String assetPath, String destinationPath) {
-        byte[] buffer = new byte[1024];
-        String destinationDir = destinationPath;
-        if (!destinationDir.endsWith(File.separator)) {
-            destinationDir = destinationDir + File.separator;
-        }
-        File dir = new File(destinationDir);
-        if (!dir.exists()) {
-            if (!dir.mkdirs()) dir.mkdir();
-        }
-        try (BufferedInputStream bis =
-                        new BufferedInputStream(context.getAssets().open(assetPath));
-                ZipInputStream zis = new ZipInputStream(bis)) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                String filePath = destinationDir + entry.getName();
-                File file = new File(filePath);
-                if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
-                } else {
-                    File parent = file.getParentFile();
-                    if (parent != null && !parent.isDirectory()) parent.mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(file, false)) {
-                        int len;
-                        while ((len = zis.read(buffer, 0, buffer.length)) > 0) {
-                            fos.write(buffer, 0, len);
-                        }
-                        zis.closeEntry();
-                        fos.flush();
-                    } catch (IOException | RuntimeException e) {
-                        Log.w("ZipUtil", "Failed to extract entry: " + entry.getName(), e);
-                    }
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            Log.e("ZipUtil", "Failed to extract asset zip: " + assetPath, e);
-            throw new RuntimeException(e);
-        }
-    }
-
-    public void extractZipStream(InputStream inputStream, String destinationPath) {
-        byte[] buffer = new byte[1024];
-        String destinationDir = destinationPath;
-        if (!destinationDir.endsWith(File.separator)) {
-            destinationDir = destinationDir + File.separator;
-        }
-        File dir = new File(destinationDir);
-        if (!dir.exists()) dir.mkdirs();
-        try (BufferedInputStream bis = new BufferedInputStream(inputStream);
-                ZipInputStream zis = new ZipInputStream(bis)) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                String filePath = destinationDir + entry.getName();
-                File file = new File(filePath);
-                if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
-                } else {
-                    File parent = file.getParentFile();
-                    if (parent != null && !parent.isDirectory()) parent.mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(file, false)) {
-                        int len;
-                        while ((len = zis.read(buffer, 0, buffer.length)) > 0) {
-                            fos.write(buffer, 0, len);
-                        }
-                        zis.closeEntry();
-                        fos.flush();
-                    } catch (IOException | RuntimeException e) {
-                        Log.w("ZipUtil", "Failed to extract entry: " + entry.getName(), e);
-                    }
-                }
-            }
+        try {
+            extractZipStream(context.getAssets().open(assetPath), new File(destinationPath));
         } catch (IOException e) {
-            Log.w("ZipUtil", "Failed to extract zip stream", e);
+            throw new RuntimeException("Failed to extract " + assetPath, e);
         }
     }
 
-    public void extractZipFile(String zipFilePath, String destinationPath)
-            throws FileNotFoundException {
-        extractZipStream(new FileInputStream(zipFilePath), destinationPath);
+    public static void extractZipFile(File archive, File destination) throws IOException {
+        // ZipInputStream alone accepts a truncated archive with no central directory.
+        try (var zip = new ZipFile(archive)) {
+            int count = extractZipStream(new FileInputStream(archive), destination);
+            if (count != zip.size()) {
+                throw new IOException("Incomplete ZIP: " + archive);
+            }
+        }
+    }
+
+    private static int extractZipStream(InputStream input, File destination) throws IOException {
+        try (var zip = new ZipInputStream(new BufferedInputStream(input))) {
+            Files.createDirectories(destination.toPath());
+            String root = destination.getCanonicalPath() + File.separator;
+            int count = 0;
+            boolean hasFiles = false;
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                File target = new File(destination, entry.getName());
+                if (!target.getCanonicalPath().startsWith(root)) {
+                    throw new IOException("ZIP entry outside destination: " + entry.getName());
+                }
+                File parent = entry.isDirectory() ? target : target.getParentFile();
+                if (!parent.isDirectory()) Files.createDirectories(parent.toPath());
+                if (!entry.isDirectory()) {
+                    FileUtil.extractFileFromZip(zip, target);
+                    hasFiles = true;
+                }
+                zip.closeEntry();
+                count++;
+            }
+            if (!hasFiles) throw new IOException("ZIP contains no files");
+            return count;
+        }
     }
 
     public static void zipDirectory(Path source, Path destination) throws IOException {
