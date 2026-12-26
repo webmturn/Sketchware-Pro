@@ -2,7 +2,6 @@ package pro.sketchware.activities.export;
 
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -13,17 +12,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.FileProvider;
-import com.airbnb.lottie.LottieAnimationView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.Security;
 import java.util.HashMap;
 import java.util.concurrent.ExecutorService;
-import org.spongycastle.jce.provider.BouncyCastleProvider;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.core.async.BackgroundTasks;
@@ -31,12 +27,12 @@ import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.build.BuildProgressReceiver;
 import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.core.build.ProjectFilePaths;
+import pro.sketchware.core.build.ProjectFilePaths.ExportType;
 import pro.sketchware.core.build.compiler.AppBundleCompiler;
 import pro.sketchware.core.build.compiler.KotlinCompilerBridge;
 import pro.sketchware.core.codegen.GradleLocalLibraries;
 import pro.sketchware.core.library.BuiltInLibraries;
 import pro.sketchware.core.project.LibraryManager;
-import pro.sketchware.core.project.ProguardHandler;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectFileManager;
 import pro.sketchware.core.project.ProjectListManager;
@@ -45,26 +41,14 @@ import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.StringfogHandler;
 import pro.sketchware.core.resources.GradleResourceStyles;
 import pro.sketchware.core.validation.VersionCodeValidator;
-import pro.sketchware.third_party.kellinwood.security.zipsigner.ZipSigner;
-import pro.sketchware.third_party.kellinwood.security.zipsigner.optional.CustomKeySigner;
 import pro.sketchware.third_party.kellinwood.security.zipsigner.optional.LoadKeystoreException;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.MapValueHelper;
 import pro.sketchware.util.SketchwareUtil;
-import pro.sketchware.util.apk.TestkeySignBridge;
-import pro.sketchware.util.io.EncryptedFileUtil;
 import pro.sketchware.util.io.ZipUtil;
 
 public class ExportProjectActivity extends BaseAppCompatActivity {
-
-    private final EncryptedFileUtil file_utility = new EncryptedFileUtil();
-
-    /** /sketchware/signed_apk */
-    private String signed_apk_postfix;
-
-    /** /sketchware/export_src */
-    private String export_src_postfix;
 
     /** /sdcard/sketchware/export_src */
     private String export_src_full_path;
@@ -124,11 +108,16 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         }
 
         sc_metadata = ProjectListManager.getProjectById(sc_id);
+        if (sc_metadata == null) {
+            SketchwareUtil.toast(getString(R.string.project_load_failed_title));
+            finish();
+            return;
+        }
         project_metadata =
                 new ProjectFilePaths(
                         getApplicationContext(), SketchwarePaths.getMyscPath(sc_id), sc_metadata);
 
-        initializeOutputDirectories();
+        export_src_full_path = SketchwarePaths.getSketchwarePath() + File.separator + "export_src";
         initializeSignApkViews();
         initializeExportSrcViews();
         initializeAppBundleExportViews();
@@ -156,30 +145,74 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         super.onSaveInstanceState(savedInstanceState);
     }
 
-    /** Sets exported signed APK file path texts' content. */
-    private void showSignedApkOutput(String filePath) {
+    private void showSignedApkOutput(Path output) {
         sign_apk_output_stage.setVisibility(View.VISIBLE);
         sign_apk_button.setVisibility(View.GONE);
         if (sign_apk_loading_anim.isAnimating()) {
             sign_apk_loading_anim.cancelAnimation();
         }
         sign_apk_loading_anim.setVisibility(View.GONE);
-        sign_apk_output_path.setText(signed_apk_postfix + File.separator + filePath);
+        sign_apk_output_path.setText(
+                SketchwarePaths.toExternalStorageRelativePath(output.toString()));
         SketchwareUtil.toast(Helper.getResString(R.string.sign_apk_title_export_apk_file));
     }
 
-    private String exportSrc() throws IOException {
-        FileUtil.deleteFile(project_metadata.projectMyscPath);
+    private void showBundleOutput(Path output) {
+        new MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.open_box_48)
+                .setTitle(R.string.export_aab_finished_title)
+                .setMessage(getString(R.string.export_aab_finished_message, output.getFileName()))
+                .setPositiveButton(R.string.common_word_ok, null)
+                .show();
+    }
 
-        ProjectFileManager hCVar = new ProjectFileManager(sc_id);
-        ResourceManager kCVar = new ResourceManager(sc_id);
-        ProjectDataStore eCVar = new ProjectDataStore(sc_id);
-        LibraryManager iCVar = new LibraryManager(sc_id);
-        hCVar.loadFromData();
-        kCVar.loadFromData();
-        eCVar.loadViewFromData();
-        eCVar.loadLogicFromData();
-        iCVar.loadFromData();
+    static final class ExportData {
+        private final ProjectFileManager files;
+        private final ResourceManager resources;
+        private final ProjectDataStore data;
+        private final LibraryManager libraries;
+
+        ExportData(String projectId) throws IOException {
+            files = new ProjectFileManager(projectId);
+            files.loadFromData();
+            checkRead("file", files.getLoadFailure());
+            resources = new ResourceManager(projectId);
+            resources.loadFromData();
+            checkRead("resource", resources.getLoadFailure());
+            data = new ProjectDataStore(projectId);
+            data.loadViewFromData();
+            checkRead("view", data.getLoadFailure());
+            data.loadLogicFromData();
+            checkRead("logic", data.getLoadFailure());
+            libraries = new LibraryManager(projectId);
+            libraries.loadFromData();
+            checkRead("library", libraries.getLoadFailure());
+        }
+
+        private static void checkRead(String name, IOException error) throws IOException {
+            if (error != null) {
+                throw new IOException("Failed to read project metadata: " + name, error);
+            }
+        }
+
+        void copyResources(ProjectFilePaths project) throws IOException {
+            resources.copyImagesToDir(project.resDirectoryPath + File.separator + "drawable-xhdpi");
+            resources.copySoundsToDir(project.importedSoundsPath);
+            resources.copyFontsToDir(project.fontsPath);
+        }
+
+        void generateFiles(ProjectBuilder builder, ExportType type) {
+            var project = builder.projectFilePaths;
+            project.initializeMetadata(libraries, files, data, type);
+            builder.buildBuiltInLibraryInformation();
+            project.generateProjectFiles(
+                    files, data, libraries, builder.getBuiltInLibraryManager());
+        }
+    }
+
+    private String exportSrc() throws IOException {
+        var project = new ExportData(sc_id);
+        FileUtil.deleteFile(project_metadata.projectMyscPath);
 
         /* Extract project type template */
         project_metadata.extractAssetsToRes(
@@ -188,33 +221,11 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                         VersionCodeValidator.isValid(sc_id) ? "600" : sc_id));
 
         /* Start generating project files */
-        ProjectBuilder builder = new ProjectBuilder(this, project_metadata);
-        project_metadata.initializeMetadata(
-                iCVar, hCVar, eCVar, ProjectFilePaths.ExportType.ANDROID_STUDIO);
-        builder.buildBuiltInLibraryInformation();
-        project_metadata.generateProjectFiles(
-                hCVar, eCVar, iCVar, builder.getBuiltInLibraryManager());
-        if (MapValueHelper.get(sc_metadata, "custom_icon")) {
-            File iconDirectory = new File(SketchwarePaths.getIconsPath(), sc_id);
-            project_metadata.copyMipmapFolder(new File(iconDirectory, "mipmaps").getPath());
-            if (MapValueHelper.get(sc_metadata, "isIconAdaptive", false)) {
-                project_metadata.createLauncherIconXml(
-                        """
-                        <?xml version="1.0" encoding="utf-8"?>
-                        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" >
-                        <background android:drawable="@mipmap/ic_launcher_background"/>
-                        <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-                        <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
-                        </adaptive-icon>""");
-            } else {
-                project_metadata.copyAppIcon(new File(iconDirectory, "icon.png").getPath());
-            }
-        }
+        project.generateFiles(
+                new ProjectBuilder(this, project_metadata), ExportType.ANDROID_STUDIO);
+        project_metadata.copyProjectIcon(sc_metadata);
         project_metadata.deleteValuesV21Directory();
-        kCVar.copyImagesToDir(
-                project_metadata.resDirectoryPath + File.separator + "drawable-xhdpi");
-        kCVar.copySoundsToDir(project_metadata.resDirectoryPath + File.separator + "raw");
-        kCVar.copyFontsToDir(project_metadata.assetsPath + File.separator + "fonts");
+        project.copyResources(project_metadata);
         project_metadata.cleanBuildCache();
 
         /* It makes no sense that those methods aren't static */
@@ -287,26 +298,7 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                         R.drawable.ic_mtrl_key,
                         Helper.getResString(R.string.export_aab_sign_dialog_title),
                         Helper.getResString(R.string.export_aab_sign_dialog_desc));
-        credentialsDialog.setListener(
-                credentials -> {
-                    BuildingAsyncTask task =
-                            new BuildingAsyncTask(this, ProjectFilePaths.ExportType.AAB);
-                    currentBuildingTask = task;
-                    task.enableAppBundleBuild();
-                    if (credentials != null) {
-                        if (credentials.isForSigningWithTestkey()) {
-                            task.setSignWithTestkey(true);
-                        } else {
-                            task.configureResultJarSigning(
-                                    SketchwarePaths.getKeystoreFilePath(),
-                                    credentials.getKeyStorePassword().toCharArray(),
-                                    credentials.getKeyAlias(),
-                                    credentials.getKeyPassword().toCharArray(),
-                                    credentials.getSigningAlgorithm());
-                        }
-                    }
-                    task.execute();
-                });
+        credentialsDialog.setListener(credentials -> startBuild(ExportType.AAB, credentials));
         credentialsDialog.show();
     }
 
@@ -379,37 +371,14 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     sign_apk_loading_anim.setVisibility(View.VISIBLE);
                     sign_apk_loading_anim.playAnimation();
 
-                    BuildingAsyncTask task =
-                            new BuildingAsyncTask(this, ProjectFilePaths.ExportType.SIGN_APP);
-                    currentBuildingTask = task;
-                    if (credentials != null) {
-                        if (credentials.isForSigningWithTestkey()) {
-                            task.setSignWithTestkey(true);
-                        } else {
-                            task.configureResultJarSigning(
-                                    SketchwarePaths.getKeystoreFilePath(),
-                                    credentials.getKeyStorePassword().toCharArray(),
-                                    credentials.getKeyAlias(),
-                                    credentials.getKeyPassword().toCharArray(),
-                                    credentials.getSigningAlgorithm());
-                        }
-                    }
-                    task.execute();
+                    startBuild(ExportType.SIGN_APP, credentials);
                 });
         credentialsDialog.show();
     }
 
-    private void initializeOutputDirectories() {
-        signed_apk_postfix = File.separator + "sketchware" + File.separator + "signed_apk";
-        export_src_postfix = File.separator + "sketchware" + File.separator + "export_src";
-        /* /sdcard/sketchware/signed_apk */
-        String signed_apk_full_path =
-                SketchwarePaths.getSketchwarePath() + File.separator + "signed_apk";
-        export_src_full_path = SketchwarePaths.getSketchwarePath() + File.separator + "export_src";
-
-        /* Check if they exist, if not, create them */
-        file_utility.mkdirs(signed_apk_full_path);
-        file_utility.mkdirs(export_src_full_path);
+    private void startBuild(ExportType type, GetKeyStoreCredentialsDialog.Credentials credentials) {
+        currentBuildingTask = new BuildingAsyncTask(this, new PackageExport(type, credentials));
+        currentBuildingTask.execute();
     }
 
     private void shareExportedSourceCode() {
@@ -451,7 +420,9 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         export_source_loading_anim.setVisibility(View.GONE);
         export_source_output_stage.setVisibility(View.VISIBLE);
         export_source_output_path.setText(
-                export_src_postfix + File.separator + export_src_filename);
+                SketchwarePaths.toExternalStorageRelativePath(export_src_full_path)
+                        + File.separator
+                        + export_src_filename);
     }
 
     private static class BuildingAsyncTask
@@ -459,31 +430,20 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         private final WeakReference<ExportProjectActivity> activity;
         private final TaskHost taskHost;
         private final ProjectFilePaths project_metadata;
-        private final WeakReference<LottieAnimationView> loading_sign_apk;
-        private final ProjectFilePaths.ExportType exportType;
+        private final PackageExport export;
+        private Path output;
         private final ExecutorService executorService =
                 BackgroundTasks.createSingleThreadExecutor("ExportBuild");
 
-        private ProjectBuilder builder;
         private volatile boolean canceled = false;
         private volatile boolean failed = false;
-        private boolean buildingAppBundle = false;
-        private String errorMessage = null;
-        private String signingKeystorePath = null;
-        private char[] signingKeystorePassword = null;
-        private String signingAliasName = null;
-        private char[] signingAliasPassword = null;
-        private String signingAlgorithm = null;
-        private boolean signWithTestkey = false;
+        private String errorMessage;
 
-        public BuildingAsyncTask(
-                ExportProjectActivity exportProjectActivity,
-                ProjectFilePaths.ExportType exportType) {
-            this.exportType = exportType;
+        BuildingAsyncTask(ExportProjectActivity exportProjectActivity, PackageExport export) {
+            this.export = export;
             activity = new WeakReference<>(exportProjectActivity);
             taskHost = TaskHost.of(exportProjectActivity);
             project_metadata = exportProjectActivity.project_metadata;
-            loading_sign_apk = new WeakReference<>(exportProjectActivity.sign_apk_loading_anim);
             // Make a simple ProgressDialog show and set its OnCancelListener
             exportProjectActivity.showProgressDialogWithCancel(
                     (DialogInterface.OnCancelListener) this);
@@ -504,7 +464,6 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
         }
 
         private void onPostExecute() {
-            builder = null;
             executorService.shutdown();
             var act = activity.get();
             if (!isActivityAlive(act)) {
@@ -513,12 +472,19 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
             postToUi(
                     act,
                     () -> {
-                        if (failed) {
-                            onError(errorMessage);
-                        } else if (canceled) {
-                            onCancelled();
+                        act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        act.dismissProgressDialog();
+                        if (failed || canceled) {
+                            if (export.type == ExportType.SIGN_APP) {
+                                act.sign_apk_loading_anim.cancelAnimation();
+                                act.sign_apk_loading_anim.setVisibility(View.GONE);
+                                act.sign_apk_button.setVisibility(View.VISIBLE);
+                            }
+                            if (failed) SketchwareUtil.showAnErrorOccurredDialog(act, errorMessage);
+                        } else if (export.type == ExportType.SIGN_APP) {
+                            act.showSignedApkOutput(output);
                         } else {
-                            onSuccess();
+                            act.showBundleOutput(output);
                         }
                         if (act.currentBuildingTask == this) {
                             act.currentBuildingTask = null;
@@ -537,41 +503,21 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
             }
 
             var act = activity.get();
-            if (act == null) return;
+            if (act == null) {
+                canceled = true;
+                return;
+            }
             var context = act.getApplicationContext();
             String sc_id = act.sc_id;
 
             try {
-                publishProgress(Helper.getResString(R.string.build_progress_deleting_temp));
-                FileUtil.deleteFile(project_metadata.projectMyscPath);
-
                 publishProgress(Helper.getResString(R.string.design_run_title_ready_to_build));
-                EncryptedFileUtil fileUtil = new EncryptedFileUtil();
-                /* Check if /Internal storage/sketchware/signed_apk/ exists */
-                if (!fileUtil.exists(SketchwarePaths.getSignedApkPath())) {
-                    /* Doesn't exist yet, let's create it */
-                    fileUtil.mkdirs(SketchwarePaths.getSignedApkPath());
-                }
-                ProjectFileManager hCVar = new ProjectFileManager(sc_id);
-                ResourceManager kCVar = new ResourceManager(sc_id);
-                ProjectDataStore eCVar = new ProjectDataStore(sc_id);
-                LibraryManager iCVar = new LibraryManager(sc_id);
-                hCVar.loadFromData();
-                kCVar.loadFromData();
-                eCVar.loadViewFromData();
-                eCVar.loadLogicFromData();
-                iCVar.loadFromData();
+                var project = new ExportData(sc_id);
                 if (canceled) {
                     return;
                 }
-                File outputFile =
-                        new File(getCorrectResultFilename(project_metadata.releaseApkPath));
-                if (outputFile.exists()) {
-                    if (!outputFile.delete()) {
-                        throw new IllegalStateException(
-                                "Couldn't delete file " + outputFile.getAbsolutePath());
-                    }
-                }
+                publishProgress(Helper.getResString(R.string.build_progress_deleting_temp));
+                FileUtil.deleteFile(project_metadata.projectMyscPath);
                 project_metadata.createBuildDirectories(context);
                 if (canceled) {
                     return;
@@ -581,45 +527,15 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                 if (canceled) {
                     return;
                 }
-                if (MapValueHelper.get(ProjectListManager.getProjectById(sc_id), "custom_icon")) {
-                    project_metadata.copyMipmapFolder(
-                            SketchwarePaths.getIconsPath()
-                                    + File.separator
-                                    + sc_id
-                                    + File.separator
-                                    + "mipmaps");
-                    if (MapValueHelper.get(
-                            ProjectListManager.getProjectById(sc_id), "isIconAdaptive", false)) {
-                        project_metadata.createLauncherIconXml(
-                                """
-                                <?xml version="1.0" encoding="utf-8"?>
-                                <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" >
-                                <background android:drawable="@mipmap/ic_launcher_background"/>
-                                <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-                                <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
-                                </adaptive-icon>""");
-                    } else {
-                        project_metadata.copyAppIcon(
-                                SketchwarePaths.getIconsPath()
-                                        + File.separator
-                                        + sc_id
-                                        + File.separator
-                                        + "icon.png");
-                    }
-                }
+                project_metadata.copyProjectIcon(project_metadata.metadata);
                 project_metadata.deleteValuesV21Directory();
-                kCVar.copyImagesToDir(
-                        project_metadata.resDirectoryPath + File.separator + "drawable-xhdpi");
-                kCVar.copySoundsToDir(project_metadata.resDirectoryPath + File.separator + "raw");
-                kCVar.copyFontsToDir(project_metadata.assetsPath + File.separator + "fonts");
+                project.copyResources(project_metadata);
 
-                builder = new ProjectBuilder(this, context, project_metadata);
+                ProjectBuilder builder = new ProjectBuilder(this, context, project_metadata);
+                boolean buildingAppBundle = export.type == ExportType.AAB;
                 builder.setBuildAppBundle(buildingAppBundle);
 
-                project_metadata.initializeMetadata(iCVar, hCVar, eCVar, exportType);
-                builder.buildBuiltInLibraryInformation();
-                project_metadata.generateProjectFiles(
-                        hCVar, eCVar, iCVar, builder.getBuiltInLibraryManager());
+                project.generateFiles(builder, export.type);
                 if (canceled) {
                     return;
                 }
@@ -665,8 +581,7 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                 }
 
                 /* Obfuscate classes if enabled */
-                ProguardHandler proguardHandler = new ProguardHandler(project_metadata.sc_id);
-                proguardHandler.start(this, builder);
+                builder.proguard.start(this, builder);
                 if (canceled) {
                     return;
                 }
@@ -685,6 +600,7 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     return;
                 }
 
+                Path input;
                 if (buildingAppBundle) {
                     AppBundleCompiler compiler = new AppBundleCompiler(builder);
                     publishProgress(Helper.getResString(R.string.build_progress_creating_module));
@@ -692,38 +608,10 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     publishProgress(Helper.getResString(R.string.build_progress_building_bundle));
                     compiler.buildBundle();
 
-                    /* Sign the generated .aab file */
-                    publishProgress(Helper.getResString(R.string.build_progress_signing_bundle));
-
-                    String createdBundlePath =
+                    input =
                             AppBundleCompiler.getDefaultAppBundleOutputFile(project_metadata)
-                                    .getAbsolutePath();
-                    String signedAppBundleDirectoryPath = SketchwarePaths.getSignedAabPath();
-                    FileUtil.makeDir(signedAppBundleDirectoryPath);
-                    String outputPath =
-                            signedAppBundleDirectoryPath
-                                    + File.separator
-                                    + Uri.fromFile(new File(createdBundlePath))
-                                            .getLastPathSegment();
-
-                    if (signWithTestkey) {
-                        ZipSigner signer = new ZipSigner();
-                        signer.setKeymode(ZipSigner.KEY_TESTKEY);
-                        signer.signZip(createdBundlePath, outputPath);
-                    } else if (isResultJarSigningEnabled()) {
-                        Security.addProvider(new BouncyCastleProvider());
-                        CustomKeySigner.signZip(
-                                new ZipSigner(),
-                                signingKeystorePath,
-                                signingKeystorePassword,
-                                signingAliasName,
-                                signingAliasPassword,
-                                signingAlgorithm,
-                                createdBundlePath,
-                                outputPath);
-                    } else {
-                        FileUtil.copyFile(createdBundlePath, getCorrectResultFilename(outputPath));
-                    }
+                                    .toPath();
+                    publishProgress(Helper.getResString(R.string.build_progress_signing_bundle));
                 } else {
                     publishProgress(Helper.getResString(R.string.build_progress_building_apk));
                     builder.buildApk();
@@ -740,26 +628,10 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     }
 
                     publishProgress(Helper.getResString(R.string.build_progress_signing_apk));
-                    String outputLocation =
-                            getCorrectResultFilename(builder.projectFilePaths.releaseApkPath);
-                    if (signWithTestkey) {
-                        TestkeySignBridge.signWithTestkey(
-                                builder.projectFilePaths.unsignedAlignedApkPath, outputLocation);
-                    } else if (isResultJarSigningEnabled()) {
-                        Security.addProvider(new BouncyCastleProvider());
-                        CustomKeySigner.signZip(
-                                new ZipSigner(),
-                                SketchwarePaths.getKeystoreFilePath(),
-                                signingKeystorePassword,
-                                signingAliasName,
-                                signingAliasPassword,
-                                signingAlgorithm,
-                                builder.projectFilePaths.unsignedAlignedApkPath,
-                                outputLocation);
-                    } else {
-                        FileUtil.copyFile(
-                                builder.projectFilePaths.unsignedAlignedApkPath, outputLocation);
-                    }
+                    input = Paths.get(project_metadata.unsignedAlignedApkPath);
+                }
+                if (!canceled) {
+                    output = export.write(input, project_metadata.projectName, () -> canceled);
                 }
             } catch (Throwable throwable) {
                 failed = true;
@@ -788,23 +660,6 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
             }
         }
 
-        public void onCancelled() {
-            var act = activity.get();
-            if (!isActivityAlive(act)) return;
-            act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            // Dismiss the ProgressDialog
-            act.dismissProgressDialog();
-            act.sign_apk_output_stage.setVisibility(View.GONE);
-            LottieAnimationView loading_sign_apk = this.loading_sign_apk.get();
-            if (loading_sign_apk != null) {
-                if (loading_sign_apk.isAnimating()) {
-                    loading_sign_apk.cancelAnimation();
-                }
-                loading_sign_apk.setVisibility(View.GONE);
-            }
-            act.sign_apk_button.setVisibility(View.VISIBLE);
-        }
-
         public void onPreExecute() {
             var act = activity.get();
             if (!isActivityAlive(act)) return;
@@ -816,55 +671,6 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
             var act = activity.get();
             if (!isActivityAlive(act)) return;
             postToUi(act, () -> act.setProgressMessage(strArr[0]));
-        }
-
-        /** BaseAsyncTask's onSuccess() - called on the UI thread after successful doWork() */
-        public void onSuccess() {
-            var act = activity.get();
-            if (!isActivityAlive(act)) return;
-            act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            // Dismiss the ProgressDialog
-            act.dismissProgressDialog();
-
-            if (new File(getCorrectResultFilename(project_metadata.releaseApkPath)).exists()) {
-                act.showSignedApkOutput(
-                        getCorrectResultFilename(project_metadata.projectName + "_release.apk"));
-            }
-
-            String aabFilename = getCorrectResultFilename(project_metadata.projectName + ".aab");
-            if (buildingAppBundle
-                    && new File(SketchwarePaths.getSignedAabPath(), aabFilename).exists()) {
-                MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(act);
-                dialog.setIcon(R.drawable.open_box_48);
-                dialog.setTitle(Helper.getResString(R.string.export_aab_finished_title));
-                dialog.setMessage(
-                        String.format(
-                                Helper.getResString(R.string.export_aab_finished_message),
-                                aabFilename));
-                dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), null);
-                dialog.show();
-            }
-        }
-
-        /**
-         * Called by BaseAsyncTask if doWork() returned a non-empty String, ergo, an error occurred.
-         */
-        public void onError(String errorMessage) {
-            var act = activity.get();
-            if (!isActivityAlive(act)) return;
-            act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            // Dismiss the ProgressDialog
-            act.dismissProgressDialog();
-            SketchwareUtil.showAnErrorOccurredDialog(act, errorMessage);
-            act.sign_apk_output_stage.setVisibility(View.GONE);
-            LottieAnimationView loading_sign_apk = this.loading_sign_apk.get();
-            if (loading_sign_apk != null) {
-                if (loading_sign_apk.isAnimating()) {
-                    loading_sign_apk.cancelAnimation();
-                }
-                loading_sign_apk.setVisibility(View.GONE);
-                act.sign_apk_button.setVisibility(View.VISIBLE);
-            }
         }
 
         public void cancelBuild() {
@@ -880,76 +686,6 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                 return;
             }
             taskHost.postToUi(action);
-        }
-
-        public void enableAppBundleBuild() {
-            buildingAppBundle = true;
-        }
-
-        /**
-         * Configures parameters for JAR signing the result.
-         *
-         * <p>If {@link #signWithTestkey} is <code>true</code> though, the result will be signed
-         * regardless of {@link #configureResultJarSigning(String, char[], String, char[], String)}
-         * and {@link #disableResultJarSigning()} calls.
-         */
-        public void configureResultJarSigning(
-                String keystorePath,
-                char[] keystorePassword,
-                String aliasName,
-                char[] aliasPassword,
-                String signatureAlgorithm) {
-            signingKeystorePath = keystorePath;
-            signingKeystorePassword = keystorePassword;
-            signingAliasName = aliasName;
-            signingAliasPassword = aliasPassword;
-            signingAlgorithm = signatureAlgorithm;
-        }
-
-        /**
-         * Whether to sign the result with testkey or not. Note that this value will always be
-         * prioritized over values set with {@link #configureResultJarSigning(String, char[],
-         * String, char[], String)}.
-         */
-        public void setSignWithTestkey(boolean signWithTestkey) {
-            this.signWithTestkey = signWithTestkey;
-        }
-
-        /**
-         * Disables JAR signing of the result. Equivalent to calling {@link
-         * #configureResultJarSigning(String, char[], String, char[], String)} with <code>null
-         * </code> parameters.
-         *
-         * <p>If {@link #signWithTestkey} is <code>true</code> though, the result will be signed
-         * regardless of {@link #configureResultJarSigning(String, char[], String, char[], String)}
-         * and {@link #disableResultJarSigning()} calls.
-         */
-        public void disableResultJarSigning() {
-            signingKeystorePath = null;
-            signingKeystorePassword = null;
-            signingAliasName = null;
-            signingAliasPassword = null;
-            signingAlgorithm = null;
-        }
-
-        public boolean isResultJarSigningEnabled() {
-            return signingKeystorePath != null
-                    && signingKeystorePassword != null
-                    && signingAliasName != null
-                    && signingAliasPassword != null
-                    && signingAlgorithm != null;
-        }
-
-        private String getCorrectResultFilename(String oldFormatFilename) {
-            if (!isResultJarSigningEnabled() && !signWithTestkey) {
-                if (buildingAppBundle) {
-                    return oldFormatFilename.replace(".aab", ".unsigned.aab");
-                } else {
-                    return oldFormatFilename.replace("_release", "_release.unsigned");
-                }
-            } else {
-                return oldFormatFilename;
-            }
         }
 
         @Override

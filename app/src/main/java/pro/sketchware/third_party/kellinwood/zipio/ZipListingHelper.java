@@ -27,7 +27,7 @@ import pro.sketchware.third_party.kellinwood.logging.Logger;
 public class ZipListingHelper
 {
 
-    static DateFormat dateFormat = new SimpleDateFormat("MM-dd-CompileException HH:mm");
+    static DateFormat dateFormat = new SimpleDateFormat("MM-dd-yy HH:mm");
     
     public static void listHeader(Logger log)
     {

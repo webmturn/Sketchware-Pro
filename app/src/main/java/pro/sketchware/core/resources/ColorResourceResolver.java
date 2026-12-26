@@ -39,11 +39,16 @@ public class ColorResourceResolver {
     private ColorFile nightColors;
 
     public ColorResourceResolver(String projectId) {
-        this.projectId = projectId;
-        material3LibraryManager =
+        this(
+                projectId,
                 projectId == null || projectId.isEmpty()
                         ? null
-                        : new Material3LibraryManager(projectId);
+                        : new Material3LibraryManager(projectId));
+    }
+
+    public ColorResourceResolver(String projectId, Material3LibraryManager material3) {
+        this.projectId = projectId;
+        material3LibraryManager = material3;
         loadProjectColors();
     }
 

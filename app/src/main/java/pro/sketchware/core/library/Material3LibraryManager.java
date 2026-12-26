@@ -8,6 +8,7 @@ import android.view.ContextThemeWrapper;
 import com.google.android.material.color.DynamicColors;
 import pro.sketchware.R;
 import pro.sketchware.beans.ProjectLibraryBean;
+import pro.sketchware.core.project.LibraryManager;
 import pro.sketchware.core.project.ProjectDataManager;
 
 public class Material3LibraryManager {
@@ -17,8 +18,12 @@ public class Material3LibraryManager {
     private final ProjectLibraryBean appCombatLibraryBean;
 
     public Material3LibraryManager(String sc_id) {
+        this(ProjectDataManager.getLibraryManager(sc_id));
+    }
+
+    public Material3LibraryManager(LibraryManager libraries) {
         isEditingState = false;
-        appCombatLibraryBean = ProjectDataManager.getLibraryManager(sc_id).getCompat();
+        appCombatLibraryBean = libraries.getCompat();
         isAppCompatEnabled = appCombatLibraryBean.isEnabled();
     }
 

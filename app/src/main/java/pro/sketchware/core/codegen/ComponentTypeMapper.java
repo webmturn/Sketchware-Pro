@@ -3,7 +3,6 @@ package pro.sketchware.core.codegen;
 import java.util.ArrayList;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.core.block.BlockMenuNameMapper;
-import pro.sketchware.core.library.Material3LibraryManager;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.ComponentsHandler;
 import pro.sketchware.util.format.FormatUtil;
@@ -246,10 +245,10 @@ public class ComponentTypeMapper {
     /**
      * @return Imports needed for a type
      */
-    public static ArrayList<String> getImportsByTypeName(String scId, String name, String convert) {
+    public static ArrayList<String> getImportsByTypeName(
+            boolean material3, String name, String convert) {
         ArrayList<String> importList = new ArrayList<>();
         ComponentsHandler.getImports(name, importList);
-        Material3LibraryManager materialLibraryManager = new Material3LibraryManager(scId);
 
         switch (name) {
             case "Map":
@@ -428,7 +427,7 @@ public class ComponentTypeMapper {
 
             case "Toolbar":
                 importList.add(
-                        materialLibraryManager.isMaterial3Enabled()
+                        material3
                                 ? "com.google.android.material.appbar.MaterialToolbar"
                                 : "androidx.appcompat.widget.Toolbar");
                 importList.add("androidx.annotation.NonNull");

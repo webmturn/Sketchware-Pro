@@ -29,6 +29,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.activities.export.ExportProjectActivity;
+import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
@@ -94,6 +95,18 @@ public class ProjectSourceExportTest {
             ProjectDataManager.reloadProjectFromData(project.id);
             var files = ProjectDataManager.getFileManager(project.id);
             var data = ProjectDataManager.getProjectDataManager(project.id);
+            var block = new BlockBean("1", "add source %s", " ", "addSourceDirectly");
+            block.parameters.add("setTitle(\"saved-title\");");
+            data.putBlocks(
+                    "MainActivity.java",
+                    "initializeLogic_initializeLogic",
+                    new ArrayList<>(List.of(block)));
+            assertTrue(data.saveLogicFile(new File(project.data, "logic").getPath()));
+            block.parameters.set(0, "setTitle(\"draft-title\");");
+            ProjectDataManager.getLibraryManager(project.id)
+                    .getCompat()
+                    .configurations
+                    .put("material3", true);
             var player = new ViewBean("player", ViewBeans.VIEW_TYPE_WIDGET_YOUTUBEPLAYERVIEW);
             player.parent = "root";
             player.convert =
@@ -179,6 +192,25 @@ public class ProjectSourceExportTest {
                         assertTrue(entries.contains("res/raw/ayp_youtube_player.html"));
                     }
                     String java = "app/src/main/java/test/f01/editor/";
+                    try (var input =
+                            exported.getInputStream(
+                                    exported.getEntry(java + "MainActivity.java"))) {
+                        String source =
+                                new String(
+                                        FileUtil.readFromInputStream(input),
+                                        StandardCharsets.UTF_8);
+                        assertTrue(source, source.contains("saved-title"));
+                        assertFalse(source.contains("draft-title"));
+                    }
+                    try (var input =
+                            exported.getInputStream(
+                                    exported.getEntry("app/src/main/res/values/styles.xml"))) {
+                        String styles =
+                                new String(
+                                        FileUtil.readFromInputStream(input),
+                                        StandardCharsets.UTF_8);
+                        assertFalse(styles, styles.contains("Theme.Material3."));
+                    }
                     assertNotNull(exported.getEntry(java + "SketchApplication.java"));
                     assertNotNull(exported.getEntry(java + "DebugActivity.java"));
                     var manifest = exported.getEntry("app/src/main/AndroidManifest.xml");

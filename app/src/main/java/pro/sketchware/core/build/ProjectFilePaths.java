@@ -44,7 +44,6 @@ import pro.sketchware.core.codegen.LocalLibraryManifestMerger;
 import pro.sketchware.core.codegen.ManifestGenerator;
 import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.library.ManageLocalLibrary;
-import pro.sketchware.core.library.Material3LibraryManager;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.LibraryManager;
@@ -99,9 +98,6 @@ public class ProjectFilePaths {
 
     /** Example content: /storage/emulated/0/.sketchware/mysc/605/bin/InternalDemo.apk */
     public final String finalToInstallApkPath;
-
-    /** Example content: /storage/emulated/0/sketchware/signed_apk/InternalDemo_release.apk */
-    public final String releaseApkPath;
 
     /**
      * Example content:
@@ -210,7 +206,6 @@ public class ProjectFilePaths {
     public final String importedSoundsPath;
 
     public final HashMap<String, Object> metadata;
-    private volatile Material3LibraryManager material3LibraryManager;
     private final EncryptedFileUtil fileUtil;
     public BuildConfig buildConfig;
     public boolean generateDataBindingClasses;
@@ -223,7 +218,7 @@ public class ProjectFilePaths {
 
     /** Refreshes the library snapshot after the editor loads or restores project metadata. */
     public void refreshLibrarySettings() {
-        material3LibraryManager = new Material3LibraryManager(sc_id);
+        buildConfig.refreshLibrarySettings();
     }
 
     public ProjectFilePaths(
@@ -231,7 +226,6 @@ public class ProjectFilePaths {
         this.metadata = metadata;
         buildConfig = new BuildConfig();
         sc_id = MapValueHelper.getString(metadata, "sc_id");
-        material3LibraryManager = new Material3LibraryManager(sc_id);
         buildConfig.sc_id = sc_id;
         projectMyscPath =
                 myscFolderPath.endsWith(File.separator)
@@ -275,8 +269,6 @@ public class ProjectFilePaths {
                 binDirectoryPath + File.separator + projectName + ".apk.unsigned";
         unsignedAlignedApkPath = unsignedUnalignedApkPath + ".aligned";
         finalToInstallApkPath = binDirectoryPath + File.separator + projectName + ".apk";
-        releaseApkPath =
-                SketchwarePaths.getSignedApkPath() + File.separator + projectName + "_release.apk";
     }
 
     private String getResFilePath(String directoryName, String fileName) {
@@ -392,38 +384,31 @@ public class ProjectFilePaths {
         }
     }
 
-    /**
-     * Copies a file to the project's app icon path, {@link
-     * ProjectFilePaths#resDirectoryPath}/drawable-xhdpi/app_icon.png
-     */
-    public void copyAppIcon(String iconPath) {
-        try {
-            fileUtil.copyFile(iconPath, getResFilePath("mipmap-xhdpi", "ic_launcher.png"));
-        } catch (IOException ex) {
-            Log.e("ProjectFilePaths", ex.getMessage(), ex);
+    public void copyProjectIcon(HashMap<String, Object> metadata) throws IOException {
+        if (!MapValueHelper.get(metadata, "custom_icon")) return;
+        File directory = new File(SketchwarePaths.getIconsPath(), sc_id);
+        File mipmaps = new File(directory, "mipmaps");
+        if (mipmaps.isDirectory()) {
+            FileUtil.copyDirectory(mipmaps, new File(resDirectoryPath));
         }
-    }
-
-    /**
-     * Copies a mipMaps folder to the project's app icon path, {@link
-     * ProjectFilePaths#resDirectoryPath}/mipmap
-     */
-    public void copyMipmapFolder(String iconPath) {
-        try {
-            FileUtil.copyDirectory(new File(iconPath), new File(resDirectoryPath));
-        } catch (IOException ex) {
-            Log.e("ProjectFilePaths", ex.getMessage(), ex);
+        if (!MapValueHelper.get(metadata, "isIconAdaptive", false)) {
+            fileUtil.copyFile(
+                    new File(directory, "icon.png").getPath(),
+                    getResFilePath("mipmap-xhdpi", "ic_launcher.png"));
+            return;
         }
-    }
 
-    /**
-     * Creates ic_launcher.xml to the project's app icon path, {@link
-     * ProjectFilePaths#resDirectoryPath}/mipmap-anydpi-v26
-     */
-    public void createLauncherIconXml(String content) {
-        String iconPath = getResFilePath("mipmap-anydpi-v26", "ic_launcher.xml");
-        if (!fileUtil.writeText(iconPath, content)) {
-            Log.e("ProjectFilePaths", "Failed to write launcher icon xml: " + iconPath);
+        String path = getResFilePath("mipmap-anydpi-v26", "ic_launcher.xml");
+        if (!fileUtil.writeText(
+                path,
+                """
+                        <?xml version="1.0" encoding="utf-8"?>
+                        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" >
+                        <background android:drawable="@mipmap/ic_launcher_background"/>
+                        <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+                        <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
+                        </adaptive-icon>""")) {
+            throw new IOException("Failed to write launcher icon XML: " + path);
         }
     }
 
@@ -514,7 +499,7 @@ public class ProjectFilePaths {
                                         "SketchLogger.broadcastLog(Log.getStackTraceString(throwable));\n"
                                                 + "                    Process.killProcess(Process.myPid());");
             }
-            if (new Material3LibraryManager(sc_id).isDynamicColorsEnabled()) {
+            if (buildConfig.material3().isDynamicColorsEnabled()) {
                 sketchApplicationFileContent =
                         sketchApplicationFileContent
                                 .replace(
@@ -691,12 +676,11 @@ public class ProjectFilePaths {
         ProjectLibraryBean firebase = projectLibraryManager.getFirebaseDB();
         ProjectLibraryBean googleMaps = projectLibraryManager.getGoogleMap();
         this.exportingType = exportingType;
-        buildConfig = new BuildConfig();
+        buildConfig = new BuildConfig(projectDataManager, projectLibraryManager);
         buildConfig.packageName = packageName;
         buildConfig.projectName = applicationName;
         buildConfig.versionCode = versionCode;
         buildConfig.versionName = versionName;
-        buildConfig.sc_id = sc_id;
         buildConfig.isDebugBuild = exportingType == ExportType.DEBUG_APP;
         isAndroidStudioExport = exportingType == ExportType.ANDROID_STUDIO;
         generateDataBindingClasses =
@@ -1200,8 +1184,6 @@ public class ProjectFilePaths {
 
                 // Pre-build shared objects once for all Activities (optimization)
                 ManageLocalLibrary sharedMll = new ManageLocalLibrary(projectDataManager.projectId);
-                Material3LibraryManager sharedMaterialLibraryManager =
-                        new Material3LibraryManager(projectDataManager.projectId);
 
                 // Pre-warm BlockLoader caches to avoid race conditions during parallel execution
                 BlockLoader.getBlockFromProject(sc_id, "");
@@ -1220,8 +1202,7 @@ public class ProjectFilePaths {
                                                 activity,
                                                 projectDataManager,
                                                 sharedMll,
-                                                projectSettings,
-                                                sharedMaterialLibraryManager)
+                                                projectSettings)
                                         .generateCode(isAndroidStudioExport, sc_id, false);
                         srcCodeBeans.add(
                                 new SrcCodeBean(
@@ -1247,8 +1228,7 @@ public class ProjectFilePaths {
                                                                         activity,
                                                                         projectDataManager,
                                                                         sharedMll,
-                                                                        projectSettings,
-                                                                        sharedMaterialLibraryManager)
+                                                                        projectSettings)
                                                                 .generateCode(
                                                                         isAndroidStudioExport,
                                                                         sc_id,
@@ -1291,8 +1271,7 @@ public class ProjectFilePaths {
                                                         activity,
                                                         projectDataManager,
                                                         sharedMll,
-                                                        projectSettings,
-                                                        sharedMaterialLibraryManager)
+                                                        projectSettings)
                                                 .generateCode(isAndroidStudioExport, sc_id, false);
                                 srcCodeBeans.add(
                                         new SrcCodeBean(
@@ -1364,7 +1343,7 @@ public class ProjectFilePaths {
                                 "SketchwareUtil.java",
                                 ComponentTemplates.getSketchwareUtilCode(
                                         packageName,
-                                        material3LibraryManager.isMaterial3Enabled())));
+                                        buildConfig.material3().isMaterial3Enabled())));
             }
 
             if (!javaFiles.contains(new File(javaDir + "FileUtil.java"))) {
@@ -1605,12 +1584,12 @@ public class ProjectFilePaths {
         if (FileUtil.isExistFile(filePath) && exportingType == ExportType.SOURCE_CODE_VIEWING) {
             return FileUtil.readFile(filePath);
         }
-        if (material3LibraryManager.isMaterial3Enabled()) {
+        var material3 = buildConfig.material3();
+        if (material3.isMaterial3Enabled()) {
             XmlBuilderHelper stylesFileBuilder = new XmlBuilderHelper();
             stylesFileBuilder.addStyle(
                     "AppTheme",
-                    String.format(
-                            "Theme.Material3.%s.NoActionBar", material3LibraryManager.getTheme()));
+                    String.format("Theme.Material3.%s.NoActionBar", material3.getTheme()));
             stylesFileBuilder.addItemToStyle(
                     "AppTheme", "android:statusBarColor", "@android:color/transparent");
             stylesFileBuilder.addItemToStyle(

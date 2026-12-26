@@ -18,10 +18,8 @@ import pro.sketchware.core.block.ExtraBlockInfo;
 import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.library.ManageLocalLibrary;
-import pro.sketchware.core.library.Material3LibraryManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ConstVarComponent;
-import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectSettings;
 
@@ -76,7 +74,7 @@ public class ActivityCodeGenerator {
     private EventCodeGenerator eventManager;
     private ArrayList<String> imports = new ArrayList<>();
     private String onCreateEventCode = "";
-    private Material3LibraryManager materialLibraryManager;
+    private final boolean material3;
 
     public ActivityCodeGenerator(
             BuildConfig jqVar, ProjectFileBean projectFileBean, ProjectDataStore eCVar) {
@@ -85,8 +83,7 @@ public class ActivityCodeGenerator {
                 projectFileBean,
                 eCVar,
                 new ManageLocalLibrary(eCVar.projectId),
-                new ProjectSettings(eCVar.projectId),
-                new Material3LibraryManager(eCVar.projectId));
+                new ProjectSettings(eCVar.projectId));
     }
 
     public ActivityCodeGenerator(
@@ -94,8 +91,7 @@ public class ActivityCodeGenerator {
             ProjectFileBean projectFileBean,
             ProjectDataStore eCVar,
             ManageLocalLibrary sharedMll,
-            ProjectSettings sharedSettings,
-            Material3LibraryManager sharedMaterialLibraryManager) {
+            ProjectSettings sharedSettings) {
         packageName = jqVar.packageName;
         this.projectFileBean = projectFileBean;
         projectDataManager = eCVar;
@@ -109,48 +105,25 @@ public class ActivityCodeGenerator {
                                 ProjectSettings.SETTING_ENABLE_VIEWBINDING,
                                 BuildSettings.SETTING_GENERIC_VALUE_FALSE)
                         .equals(BuildSettings.SETTING_GENERIC_VALUE_TRUE);
-        materialLibraryManager = sharedMaterialLibraryManager;
+        material3 = buildConfig.material3().isMaterial3Enabled();
         boolean isFragment = projectFileBean.fileName.contains("_fragment");
         codeContext = new CodeContext(projectFileBean.getActivityName(), isFragment);
     }
 
-    public String activityResult() {
-        ArrayList<BlockBean> blocks =
-                ProjectDataManager.getProjectDataManager(projectDataManager.projectId)
-                        .getBlocks(
-                                projectFileBean.getJavaName(), "onActivityResult_onActivityResult");
-        return ComponentCodeGenerator.formatCode(
-                new BlockInterpreter(
-                                projectFileBean.getActivityName(),
-                                buildConfig,
-                                blocks,
-                                isViewBindingEnabled,
-                                projectFileBean.getXmlName())
-                        .interpretBlocks(),
-                false);
-    }
-
-    public String initializeLogic() {
-        ArrayList<BlockBean> blocks =
-                ProjectDataManager.getProjectDataManager(projectDataManager.projectId)
-                        .getBlocks(
-                                projectFileBean.getJavaName(), "initializeLogic_initializeLogic");
-        return ComponentCodeGenerator.formatCode(
-                new BlockInterpreter(
-                                projectFileBean.getActivityName(),
-                                buildConfig,
-                                blocks,
-                                isViewBindingEnabled,
-                                projectFileBean.getXmlName())
-                        .interpretBlocks(),
-                false);
+    private String eventCode(String key) {
+        var blocks = projectDataManager.getBlocks(projectFileBean.getJavaName(), key);
+        return new BlockInterpreter(
+                        projectFileBean.getActivityName(),
+                        buildConfig,
+                        blocks,
+                        isViewBindingEnabled,
+                        projectFileBean.getXmlName())
+                .interpretBlocks();
     }
 
     private void extraVariables() {
         for (Map.Entry<String, ArrayList<BlockBean>> blocks :
-                ProjectDataManager.getProjectDataManager(projectDataManager.projectId)
-                        .getBlockMap(projectFileBean.getJavaName())
-                        .entrySet()) {
+                projectDataManager.getBlockMap(projectFileBean.getJavaName()).entrySet()) {
             for (BlockBean block : blocks.getValue()) {
                 switch (block.opCode) {
                     case "addCustomVariable":
@@ -539,7 +512,9 @@ public class ActivityCodeGenerator {
         } else {
             sb.append("private void initialize(Bundle _savedInstanceState) {");
         }
-        String initLogic = initializeLogic();
+        String initLogic =
+                ComponentCodeGenerator.formatCode(
+                        eventCode("initializeLogic_initializeLogic"), false);
         if (!TextUtils.isEmpty(initLogic)) {
             sb.append(EOL);
             sb.append(initLogic);
@@ -598,7 +573,9 @@ public class ActivityCodeGenerator {
 
         String agusComponentsOnActivityResultCode =
                 getBillingResponseCode(buildConfig.constVarComponent);
-        String onActivityResultLogic = activityResult();
+        String onActivityResultLogic =
+                ComponentCodeGenerator.formatCode(
+                        eventCode("onActivityResult_onActivityResult"), false);
         String onActivityResultSwitchLogic = eventManager.getOnActivityResultSwitchCases();
         if (!agusComponentsOnActivityResultCode.isEmpty()
                 || !onActivityResultLogic.isEmpty()
@@ -797,18 +774,14 @@ public class ActivityCodeGenerator {
 
     private String getListDeclarationAndAddImports(int listType, String listName) {
         String typeName = ComponentTypeMapper.getListInternalName(listType);
-        addImports(
-                ComponentTypeMapper.getImportsByTypeName(
-                        projectDataManager.projectId, typeName, null));
+        addImports(ComponentTypeMapper.getImportsByTypeName(material3, typeName, null));
         return ComponentCodeGenerator.getFieldDeclaration(
                 typeName, listName, ComponentCodeGenerator.AccessModifier.PRIVATE);
     }
 
     private String getComponentDeclarationAndAddImports(ComponentBean componentBean) {
         String typeName = ComponentTypeMapper.getComponentTypeName(componentBean.type);
-        addImports(
-                ComponentTypeMapper.getImportsByTypeName(
-                        projectDataManager.projectId, typeName, null));
+        addImports(ComponentTypeMapper.getImportsByTypeName(material3, typeName, null));
         return ComponentCodeGenerator.getFieldDeclaration(
                 typeName,
                 componentBean.componentId,
@@ -823,9 +796,7 @@ public class ActivityCodeGenerator {
         if (viewType.isEmpty()) {
             viewType = viewBean.getClassInfo().getClassName();
         }
-        addImports(
-                ComponentTypeMapper.getImportsByTypeName(
-                        projectDataManager.projectId, viewType, null));
+        addImports(ComponentTypeMapper.getImportsByTypeName(material3, viewType, null));
         return ComponentCodeGenerator.getFieldDeclaration(
                 viewType,
                 "_drawer_" + viewBean.id,
@@ -838,9 +809,7 @@ public class ActivityCodeGenerator {
      */
     private String getVariableDeclarationAndAddImports(int variableType, String name) {
         String variableTypeName = ComponentTypeMapper.getVariableTypeName(variableType);
-        addImports(
-                ComponentTypeMapper.getImportsByTypeName(
-                        projectDataManager.projectId, variableTypeName, null));
+        addImports(ComponentTypeMapper.getImportsByTypeName(material3, variableTypeName, null));
         return ComponentCodeGenerator.getFieldDeclaration(
                 variableTypeName, name, ComponentCodeGenerator.AccessModifier.PRIVATE);
     }
@@ -853,7 +822,7 @@ public class ActivityCodeGenerator {
         if (requireImports(viewBean)) {
             addImports(
                     ComponentTypeMapper.getImportsByTypeName(
-                            projectDataManager.projectId, viewType, viewBean.convert));
+                            material3, viewType, viewBean.convert));
         }
         return ComponentCodeGenerator.getFieldDeclaration(
                 viewType,
@@ -1004,7 +973,7 @@ public class ActivityCodeGenerator {
             if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)
                     && !projectFileBean.fileName.contains("_fragment")) {
                 addImport(
-                        (materialLibraryManager.isMaterial3Enabled())
+                        material3
                                 ? "com.google.android.material.appbar.MaterialToolbar"
                                 : "androidx.appcompat.widget.Toolbar");
                 addImport("androidx.coordinatorlayout.widget.CoordinatorLayout");
@@ -1032,9 +1001,7 @@ public class ActivityCodeGenerator {
                 } else {
                     fields.add(
                             "private "
-                                    + (materialLibraryManager.isMaterial3Enabled()
-                                            ? "MaterialToolbar"
-                                            : "Toolbar")
+                                    + (material3 ? "MaterialToolbar" : "Toolbar")
                                     + " _toolbar;");
                     fields.add("private AppBarLayout _app_bar;");
                     fields.add("private CoordinatorLayout _coordinator;");
@@ -1122,8 +1089,7 @@ public class ActivityCodeGenerator {
                                     + EOL);
                 }
                 addImports(
-                        ComponentTypeMapper.getImportsByTypeName(
-                                projectDataManager.projectId, "LinearLayout", null));
+                        ComponentTypeMapper.getImportsByTypeName(material3, "LinearLayout", null));
             }
         }
         addImport("android.app.*");
@@ -1148,15 +1114,7 @@ public class ActivityCodeGenerator {
         addImport("java.util.regex.*");
         addImport("java.text.*");
         addImport("org.json.*");
-        onCreateEventCode =
-                new BlockInterpreter(
-                                projectFileBean.getActivityName(),
-                                buildConfig,
-                                projectDataManager.getBlocks(
-                                        projectFileBean.getJavaName(), "onCreate_initializeLogic"),
-                                isViewBindingEnabled,
-                                projectFileBean.getXmlName())
-                        .interpretBlocks();
+        onCreateEventCode = eventCode("onCreate_initializeLogic");
     }
 
     private String getDrawerViewInitializer(ViewBean viewBean) {

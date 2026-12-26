@@ -10,7 +10,6 @@ import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.project.ClassInfo;
-import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwareConstants;
 
 /**
@@ -44,8 +43,8 @@ public class BlockCodeRegistry {
                 && ctx.currentXmlName != null
                 && !ctx.currentXmlName.isEmpty()) {
             ViewBean viewBean =
-                    ProjectDataManager.getProjectDataManager(ctx.buildConfig.sc_id)
-                            .getViewBean(ctx.currentXmlName, getCustomViewAdapterTarget(targetId));
+                    ctx.buildConfig.getViewBean(
+                            ctx.currentXmlName, getCustomViewAdapterTarget(targetId));
             if (viewBean != null) {
                 String customView = viewBean.customView;
                 if (customView == null || customView.isEmpty() || customView.equals("none")) {

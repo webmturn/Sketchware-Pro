@@ -24,7 +24,6 @@ import pro.sketchware.core.layout.InjectAttributeHandler;
 import pro.sketchware.core.layout.MaterialButtonAttributes;
 import pro.sketchware.core.layout.PaddingAttributes;
 import pro.sketchware.core.layout.ProgressBarAttributes;
-import pro.sketchware.core.library.Material3LibraryManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.InjectRootLayoutManager;
@@ -151,12 +150,9 @@ public class LayoutGenerator {
                     rootLayout = coordinatorLayoutTag;
                 }
                 if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)) {
-                    Material3LibraryManager materialLibraryManager =
-                            new Material3LibraryManager(buildConfig.sc_id);
-
                     XmlBuilder toolbarTag =
                             new XmlBuilder(
-                                    (materialLibraryManager.isMaterial3Enabled())
+                                    buildConfig.material3().isMaterial3Enabled()
                                             ? "com.google.android.material.appbar.MaterialToolbar"
                                             : "androidx.appcompat.widget.Toolbar");
                     toolbarTag.addAttribute("android", "id", "@+id/_toolbar");
@@ -1355,7 +1351,8 @@ public class LayoutGenerator {
         }
         try {
             if (colorResourceResolver == null) {
-                colorResourceResolver = new ColorResourceResolver(buildConfig.sc_id);
+                colorResourceResolver =
+                        new ColorResourceResolver(buildConfig.sc_id, buildConfig.material3());
             }
             return colorResourceResolver.resolveColorInt(
                     SketchApplication.getContext(), backgroundValue, 4);
