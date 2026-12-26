@@ -12,18 +12,15 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-
-import pro.sketchware.beans.ProjectFileBean;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.util.ArrayList;
-
+import pro.sketchware.R;
+import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.databinding.PropertyPopupSelectorSingleBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
-import pro.sketchware.databinding.PropertyPopupSelectorSingleBinding;
 
 @SuppressLint("ViewConstructor")
 public class PropertyCustomViewItem extends RelativeLayout implements View.OnClickListener {
@@ -34,7 +31,6 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
     private TextView tvValue;
     private ImageView imgLeftIcon;
     private int iconResId;
-    private View propertyItem;
     private View propertyMenuItem;
     private PropertyChangedCallback propertyValueChangeListener;
     private ArrayList<ProjectFileBean> customViews;
@@ -48,9 +44,10 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
         RadioButton radioButton = new RadioButton(getContext());
         radioButton.setText(fileName);
         radioButton.setTag(fileName);
-        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (int) (ViewUtil.dpToPx(getContext(), 1.0F) * 40.0F));
+        LinearLayout.LayoutParams layoutParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (int) (ViewUtil.dpToPx(getContext(), 1.0F) * 40.0F));
         radioButton.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         radioButton.setLayoutParams(layoutParams);
         return radioButton;
@@ -61,7 +58,8 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
         dialog.setTitle(Helper.getText(tvName));
         dialog.setIcon(iconResId);
         if (!(getContext() instanceof Activity activity)) return;
-        PropertyPopupSelectorSingleBinding propertyBinding = PropertyPopupSelectorSingleBinding.inflate(activity.getLayoutInflater());
+        PropertyPopupSelectorSingleBinding propertyBinding =
+                PropertyPopupSelectorSingleBinding.inflate(activity.getLayoutInflater());
         RadioGroup rgContent = propertyBinding.rgContent;
         rgContent.addView(createRadioButton("none"));
 
@@ -80,19 +78,21 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
         }
 
         dialog.setView(propertyBinding.getRoot());
-        dialog.setPositiveButton(R.string.common_word_select, (v, which) -> {
-            for (int i = 0, childCount = rgContent.getChildCount(); i < childCount; i++) {
-                RadioButton radioButton = (RadioButton) rgContent.getChildAt(i);
+        dialog.setPositiveButton(
+                R.string.common_word_select,
+                (v, which) -> {
+                    for (int i = 0, childCount = rgContent.getChildCount(); i < childCount; i++) {
+                        RadioButton radioButton = (RadioButton) rgContent.getChildAt(i);
 
-                if (radioButton.isChecked()) {
-                    setValue(radioButton.getTag().toString());
-                }
-            }
-            if (propertyValueChangeListener != null) {
-                propertyValueChangeListener.onPropertyChanged(key, value);
-            }
-            v.dismiss();
-        });
+                        if (radioButton.isChecked()) {
+                            setValue(radioButton.getTag().toString());
+                        }
+                    }
+                    if (propertyValueChangeListener != null) {
+                        propertyValueChangeListener.onPropertyChanged(key, value);
+                    }
+                    v.dismiss();
+                });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
     }
@@ -101,7 +101,6 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
         ViewUtil.inflateLayoutInto(getContext(), this, R.layout.property_selector_item);
         tvName = findViewById(R.id.tv_name);
         tvValue = findViewById(R.id.tv_value);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
         imgLeftIcon = findViewById(R.id.img_left_icon);
     }
@@ -112,7 +111,8 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
 
     public void setKey(String key) {
         this.key = key;
-        int stringResId = getResources().getIdentifier(key, "string", getContext().getPackageName());
+        int stringResId =
+                getResources().getIdentifier(key, "string", getContext().getPackageName());
         if (stringResId > 0) {
             tvName.setText(stringResId);
             iconResId = R.drawable.ic_mtrl_interface;
@@ -125,7 +125,6 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
                 imgLeftIcon.setImageResource(iconResId);
             }
         }
-
     }
 
     public String getValue() {
@@ -155,19 +154,5 @@ public class PropertyCustomViewItem extends RelativeLayout implements View.OnCli
 
     public void setOnPropertyValueChangeListener(PropertyChangedCallback listener) {
         propertyValueChangeListener = listener;
-    }
-
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
     }
 }

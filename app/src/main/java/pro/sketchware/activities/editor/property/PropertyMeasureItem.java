@@ -7,19 +7,17 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
-import pro.sketchware.util.format.FormatUtil;
-import pro.sketchware.core.callback.PropertyChangedCallback;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.SketchwareConstants;
-import pro.sketchware.util.locale.PropertyDisplayNames;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
-import pro.sketchware.databinding.PropertyPopupMeasurementBinding;
+import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.core.project.SketchwareConstants;
 import pro.sketchware.core.validation.MinMaxInputValidator;
+import pro.sketchware.databinding.PropertyPopupMeasurementBinding;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.ViewUtil;
+import pro.sketchware.util.format.FormatUtil;
+import pro.sketchware.util.locale.PropertyDisplayNames;
 
 @SuppressLint("ViewConstructor")
 public class PropertyMeasureItem extends RelativeLayout implements View.OnClickListener {
@@ -29,7 +27,6 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
     private TextView tvName;
     private TextView tvValue;
     private ImageView imgLeftIcon;
-    private View propertyItem;
     private View propertyMenuItem;
     private PropertyChangedCallback valueChangeListener;
     private boolean isWrapContent = true;
@@ -75,11 +72,25 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
     public void setValue(int value) {
         measureValue = value;
         if (!isWrapContent && value == LayoutParams.WRAP_CONTENT) {
-            tvValue.setText(PropertyDisplayNames.get(getContext(), key, SketchwareConstants.getPropertyValueString(key, LayoutParams.MATCH_PARENT)));
+            tvValue.setText(
+                    PropertyDisplayNames.get(
+                            getContext(),
+                            key,
+                            SketchwareConstants.getPropertyValueString(
+                                    key, LayoutParams.MATCH_PARENT)));
         } else if (isCustomValue || value < 0) {
-            tvValue.setText(PropertyDisplayNames.get(getContext(), key, SketchwareConstants.getPropertyValueString(key, value)));
+            tvValue.setText(
+                    PropertyDisplayNames.get(
+                            getContext(),
+                            key,
+                            SketchwareConstants.getPropertyValueString(key, value)));
         } else {
-            tvValue.setText(PropertyDisplayNames.get(getContext(), key, SketchwareConstants.getPropertyValueString(key, LayoutParams.WRAP_CONTENT)));
+            tvValue.setText(
+                    PropertyDisplayNames.get(
+                            getContext(),
+                            key,
+                            SketchwareConstants.getPropertyValueString(
+                                    key, LayoutParams.WRAP_CONTENT)));
         }
     }
 
@@ -96,22 +107,9 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
         isCustomValue = (itemEnabled & 4) == 4;
     }
 
-    public void setOnPropertyValueChangeListener(PropertyChangedCallback onPropertyValueChangeListener) {
+    public void setOnPropertyValueChangeListener(
+            PropertyChangedCallback onPropertyValueChangeListener) {
         valueChangeListener = onPropertyValueChangeListener;
-    }
-
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
     }
 
     private void initialize(Context context, boolean useAttrs) {
@@ -119,12 +117,7 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
         tvName = findViewById(R.id.tv_name);
         tvValue = findViewById(R.id.tv_value);
         imgLeftIcon = findViewById(R.id.img_left_icon);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-//        if (z) {
-//            propertyMenuItem.setOnClickListener(this);
-//            propertyMenuItem.setSoundEffectsEnabled(true);
-//        }
     }
 
     private void showDialog() {
@@ -132,19 +125,25 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
         dialog.setTitle(Helper.getText(tvName));
         dialog.setIcon(imgLeftIconDrawableResId);
 
-        PropertyPopupMeasurementBinding binding = PropertyPopupMeasurementBinding.inflate(LayoutInflater.from(getContext()));
-        binding.tiInput.setHint(String.format(Helper.getResString(R.string.property_enter_value), Helper.getText(tvName)));
+        PropertyPopupMeasurementBinding binding =
+                PropertyPopupMeasurementBinding.inflate(LayoutInflater.from(getContext()));
+        binding.tiInput.setHint(
+                String.format(
+                        Helper.getResString(R.string.property_enter_value),
+                        Helper.getText(tvName)));
 
-        MinMaxInputValidator minMaxInputValidator = new MinMaxInputValidator(getContext(), binding.tiInput, 0, 999);
+        MinMaxInputValidator minMaxInputValidator =
+                new MinMaxInputValidator(getContext(), binding.tiInput, 0, 999);
 
-        binding.rgWidthHeight.setOnCheckedChangeListener((group, checkedId) -> {
-            if (checkedId == R.id.rb_directinput) {
-                binding.directInput.setVisibility(VISIBLE);
-                minMaxInputValidator.setText(Helper.getText(binding.edInput));
-            } else {
-                binding.directInput.setVisibility(GONE);
-            }
-        });
+        binding.rgWidthHeight.setOnCheckedChangeListener(
+                (group, checkedId) -> {
+                    if (checkedId == R.id.rb_directinput) {
+                        binding.directInput.setVisibility(VISIBLE);
+                        minMaxInputValidator.setText(Helper.getText(binding.edInput));
+                    } else {
+                        binding.directInput.setVisibility(GONE);
+                    }
+                });
         binding.rgWidthHeight.clearCheck();
         if (measureValue >= 0) {
             if (isCustomValue) {
@@ -166,22 +165,26 @@ public class PropertyMeasureItem extends RelativeLayout implements View.OnClickL
         binding.tiInput.setSuffixText("dp");
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_select), (v, which) -> {
-            int checkedRadioButtonId = binding.rgWidthHeight.getCheckedRadioButtonId();
-            if (checkedRadioButtonId == R.id.rb_matchparent) {
-                setValue(LayoutParams.MATCH_PARENT);
-            } else if (checkedRadioButtonId == R.id.rb_wrapcontent) {
-                setValue(LayoutParams.WRAP_CONTENT);
-            } else if (minMaxInputValidator.isValid()) {
-                setValue(FormatUtil.safeParseInt(Helper.getText(binding.edInput), measureValue));
-            } else {
-                return;
-            }
-            if (valueChangeListener != null) {
-                valueChangeListener.onPropertyChanged(key, measureValue);
-            }
-            v.dismiss();
-        });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_select),
+                (v, which) -> {
+                    int checkedRadioButtonId = binding.rgWidthHeight.getCheckedRadioButtonId();
+                    if (checkedRadioButtonId == R.id.rb_matchparent) {
+                        setValue(LayoutParams.MATCH_PARENT);
+                    } else if (checkedRadioButtonId == R.id.rb_wrapcontent) {
+                        setValue(LayoutParams.WRAP_CONTENT);
+                    } else if (minMaxInputValidator.isValid()) {
+                        setValue(
+                                FormatUtil.safeParseInt(
+                                        Helper.getText(binding.edInput), measureValue));
+                    } else {
+                        return;
+                    }
+                    if (valueChangeListener != null) {
+                        valueChangeListener.onPropertyChanged(key, measureValue);
+                    }
+                    v.dismiss();
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
         dialog.show();
     }

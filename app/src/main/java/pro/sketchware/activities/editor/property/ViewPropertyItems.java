@@ -1,9 +1,5 @@
 package pro.sketchware.activities.editor.property;
 
-
-import pro.sketchware.util.Helper;
-import pro.sketchware.util.format.FormatUtil;
-import pro.sketchware.activities.editor.PropertyActivity;
 import android.content.Context;
 import android.util.Pair;
 import android.util.TypedValue;
@@ -12,33 +8,34 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import pro.sketchware.beans.BlockBean;
-import pro.sketchware.beans.EventBean;
-import pro.sketchware.beans.LayoutBean;
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map.Entry;
-
-import pro.sketchware.core.project.RecentHistoryManager;
-import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.R;
+import pro.sketchware.activities.editor.PropertyActivity;
+import pro.sketchware.beans.BlockBean;
+import pro.sketchware.beans.EventBean;
+import pro.sketchware.beans.LayoutBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.beans.ViewBeans;
+import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.callback.ViewBeanCallback;
-import pro.sketchware.core.project.ViewHistoryManager;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.util.UIHelper;
 import pro.sketchware.core.codegen.EventRegistry;
+import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectSettings;
-import pro.sketchware.core.build.ViewBindingBuilder;
-import pro.sketchware.beans.ViewBeans;
-import pro.sketchware.R;
+import pro.sketchware.core.project.RecentHistoryManager;
+import pro.sketchware.core.project.ViewHistoryManager;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.format.FormatUtil;
 
-public class ViewPropertyItems extends LinearLayout implements PropertyChangedCallback, View.OnClickListener {
+public class ViewPropertyItems extends LinearLayout
+        implements PropertyChangedCallback, View.OnClickListener {
     private final boolean isEditMode = false;
     private final HashMap<String, View> propertyViewCache = new HashMap<>();
     private String sc_id;
@@ -63,9 +60,20 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         return firstId == null ? secondId == null : firstId.equals(secondId);
     }
 
+    private <T extends View & View.OnClickListener> void configureItemLayout(T item) {
+        View row = item.findViewById(R.id.property_item);
+        View menu = item.findViewById(R.id.property_menu_item);
+        boolean horizontal = getOrientation() == HORIZONTAL;
+        row.setVisibility(horizontal ? GONE : VISIBLE);
+        menu.setVisibility(horizontal ? VISIBLE : GONE);
+        row.setOnClickListener(horizontal ? null : item);
+        menu.setOnClickListener(horizontal ? item : null);
+    }
+
     private void setupViews() {
-        LayoutParams params = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT);
+        LayoutParams params =
+                new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         params.gravity = Gravity.CENTER;
         setLayoutParams(params);
         setGravity(Gravity.CENTER);
@@ -95,31 +103,51 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                 String id = isGeneratedId ? bean.id.substring(1) : bean.id;
                 addInputProperty(property, id, isGeneratedId, null);
             }
-            case "property_layout_width" -> addMeasureProperty(property, bean.layout.width, isNotAdview);
-            case "property_layout_height" -> addMeasureProperty(property, bean.layout.height, isNotAdview);
+            case "property_layout_width" ->
+                    addMeasureProperty(property, bean.layout.width, isNotAdview);
+            case "property_layout_height" ->
+                    addMeasureProperty(property, bean.layout.height, isNotAdview);
             case "property_parent_attr" -> setupAttributes(property, bean.parentAttributes);
             case "property_margin" -> {
                 LayoutBean layoutBean = bean.layout;
-                addIndentProperty(property, layoutBean.marginLeft, layoutBean.marginTop, layoutBean.marginRight, layoutBean.marginBottom);
+                addIndentProperty(
+                        property,
+                        layoutBean.marginLeft,
+                        layoutBean.marginTop,
+                        layoutBean.marginRight,
+                        layoutBean.marginBottom);
             }
             case "property_padding" -> {
                 LayoutBean layoutBean = bean.layout;
-                addIndentProperty("property_padding", layoutBean.paddingLeft, layoutBean.paddingTop, layoutBean.paddingRight, layoutBean.paddingBottom);
+                addIndentProperty(
+                        "property_padding",
+                        layoutBean.paddingLeft,
+                        layoutBean.paddingTop,
+                        layoutBean.paddingRight,
+                        layoutBean.paddingBottom);
             }
             case "property_orientation" -> addSelectorProperty(property, bean.layout.orientation);
-            case "property_weight_sum" -> addSimpleInputProperty(property, String.valueOf(bean.layout.weightSum));
+            case "property_weight_sum" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.layout.weightSum));
             case "property_gravity" -> addGravityProperty(property, bean.layout.gravity);
-            case "property_layout_gravity" -> addGravityProperty(property, bean.layout.layoutGravity);
-            case "property_weight" -> addSimpleInputProperty(property, String.valueOf(bean.layout.weight));
-            case "property_elevation" -> addSimpleInputProperty(property, String.valueOf(bean.layout.elevation));
+            case "property_layout_gravity" ->
+                    addGravityProperty(property, bean.layout.layoutGravity);
+            case "property_weight" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.layout.weight));
+            case "property_elevation" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.layout.elevation));
             case "property_text" -> addSimpleInputProperty(property, bean.text.text);
-            case "property_text_size" -> addSimpleInputProperty(property, String.valueOf(bean.text.textSize));
+            case "property_text_size" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.text.textSize));
             case "property_text_style" -> addSelectorProperty(property, bean.text.textType);
-            case "property_text_color" -> addColorProperty(property, bean.text.resTextColor, bean.text.textColor);
+            case "property_text_color" ->
+                    addColorProperty(property, bean.text.resTextColor, bean.text.textColor);
             case "property_hint" -> addSimpleInputProperty(property, bean.text.hint);
-            case "property_hint_color" -> addColorProperty(property, bean.text.resHintColor, bean.text.hintColor);
+            case "property_hint_color" ->
+                    addColorProperty(property, bean.text.resHintColor, bean.text.hintColor);
             case "property_single_line" -> addSwitchProperty(property, bean.text.singleLine);
-            case "property_lines" -> addSimpleInputProperty(property, String.valueOf(bean.text.line));
+            case "property_lines" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.text.line));
             case "property_input_type" -> addSelectorProperty(property, bean.text.inputType);
             case "property_ime_option" -> addSelectorProperty(property, bean.text.imeOption);
             case "property_image" -> addResourceProperty(property, bean.image.resName, true);
@@ -127,26 +155,37 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             case "property_background_resource" ->
                     addResourceProperty(property, bean.layout.backgroundResource, false);
             case "property_background_color" ->
-                    addColorProperty(property, bean.layout.backgroundResColor, bean.layout.backgroundColor);
+                    addColorProperty(
+                            property, bean.layout.backgroundResColor, bean.layout.backgroundColor);
             case "property_enabled" -> addSwitchProperty(property, bean.enabled);
-            case "property_rotate" -> addSimpleInputProperty(property, String.valueOf(bean.image.rotate));
+            case "property_rotate" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.image.rotate));
             case "property_alpha" -> addSimpleInputProperty(property, String.valueOf(bean.alpha));
-            case "property_translation_x" -> addSimpleInputProperty(property, String.valueOf(bean.translationX));
-            case "property_translation_y" -> addSimpleInputProperty(property, String.valueOf(bean.translationY));
-            case "property_scale_x" -> addSimpleInputProperty(property, String.valueOf(bean.scaleX));
-            case "property_scale_y" -> addSimpleInputProperty(property, String.valueOf(bean.scaleY));
+            case "property_translation_x" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.translationX));
+            case "property_translation_y" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.translationY));
+            case "property_scale_x" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.scaleX));
+            case "property_scale_y" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.scaleY));
             case "property_spinner_mode" -> addSelectorProperty(property, bean.spinnerMode);
             case "property_divider_height" -> addSizeProperty(property, bean.dividerHeight);
-            case "property_custom_view_listview" -> addCustomViewProperty(property, bean.customView);
+            case "property_custom_view_listview" ->
+                    addCustomViewProperty(property, bean.customView);
             case "property_checked" -> addSwitchProperty(property, bean.checked);
             case "property_max" -> addSimpleInputProperty(property, String.valueOf(bean.max));
-            case "property_progress" -> addSimpleInputProperty(property, String.valueOf(bean.progress));
+            case "property_progress" ->
+                    addSimpleInputProperty(property, String.valueOf(bean.progress));
             case "property_first_day_of_week" -> addSelectorProperty(property, bean.firstDayOfWeek);
             case "property_ad_size" -> addStringSelectorProperty(property, bean.adSize);
-            case "property_progressbar_style" -> addStringPairSelectorProperty(property, bean.progressStyle);
-            case "property_indeterminate" -> addStringSelectorProperty(property, bean.indeterminate);
+            case "property_progressbar_style" ->
+                    addStringPairSelectorProperty(property, bean.progressStyle);
+            case "property_indeterminate" ->
+                    addStringSelectorProperty(property, bean.indeterminate);
             case "property_inject" -> addSimpleInputProperty(property, bean.inject);
-            case "property_convert" -> addTypedInputProperty(property, bean.convert, String.valueOf(bean.type));
+            case "property_convert" ->
+                    addTypedInputProperty(property, bean.convert, String.valueOf(bean.type));
         }
     }
 
@@ -157,10 +196,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addSimpleColorProperty(String name, int value) {
-        PropertyColorItem colorItem = propertyViewCache.get(name) instanceof PropertyColorItem c ? c : null;
+        PropertyColorItem colorItem =
+                propertyViewCache.get(name) instanceof PropertyColorItem c ? c : null;
         if (colorItem == null) {
             colorItem = new PropertyColorItem(getContext(), !isEditMode);
-            colorItem.setOrientationItem(getOrientation());
+            configureItemLayout(colorItem);
             colorItem.setKey(name);
             colorItem.setValue(value);
             colorItem.setTag(name);
@@ -174,10 +214,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addIndentProperty(String key, int left, int top, int right, int bottom) {
-        PropertyIndentItem indentItem = propertyViewCache.get(key) instanceof PropertyIndentItem c ? c : null;
+        PropertyIndentItem indentItem =
+                propertyViewCache.get(key) instanceof PropertyIndentItem c ? c : null;
         if (indentItem == null) {
             indentItem = new PropertyIndentItem(getContext(), !isEditMode);
-            indentItem.setOrientationItem(getOrientation());
+            configureItemLayout(indentItem);
             indentItem.setKey(key);
             indentItem.setIndent(left, top, right, bottom);
             indentItem.setTag(key);
@@ -191,10 +232,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addColorProperty(String name, String value, int value2) {
-        PropertyColorItem colorItem = propertyViewCache.get(name) instanceof PropertyColorItem c ? c : null;
+        PropertyColorItem colorItem =
+                propertyViewCache.get(name) instanceof PropertyColorItem c ? c : null;
         if (colorItem == null) {
             colorItem = new PropertyColorItem(getContext(), !isEditMode, sc_id);
-            colorItem.setOrientationItem(getOrientation());
+            configureItemLayout(colorItem);
             colorItem.setKey(name);
             colorItem.setValue(value2, value);
             colorItem.setTag(name);
@@ -207,7 +249,8 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addMeasureProperty(String key, int value, boolean isEnable) {
-        PropertyMeasureItem measureItem = propertyViewCache.get(key) instanceof PropertyMeasureItem c ? c : null;
+        PropertyMeasureItem measureItem =
+                propertyViewCache.get(key) instanceof PropertyMeasureItem c ? c : null;
         int isEnabled;
         if (isEnable) {
             isEnabled = 7;
@@ -217,7 +260,7 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
 
         if (measureItem == null) {
             measureItem = new PropertyMeasureItem(getContext(), !isEditMode);
-            measureItem.setOrientationItem(getOrientation());
+            configureItemLayout(measureItem);
             measureItem.setItemEnabled(isEnabled);
             measureItem.setKey(key);
             measureItem.setValue(value);
@@ -263,38 +306,43 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
 
     @Override
     public void onPropertyChanged(String key, Object value) {
-        RecentHistoryManager.getInstance().addRecentItem(viewBean.getClassInfo().getClassName(), key);
+        RecentHistoryManager.getInstance()
+                .addRecentItem(viewBean.getClassInfo().getClassName(), key);
         if (viewBeanCallback != null) {
             ViewBean cloned = viewBean.clone();
             applyPropertyValues(viewBean);
             if (!isEditMode) {
-                ViewHistoryManager.getInstance(sc_id).recordUpdate(projectFile.getXmlName(), cloned, viewBean.clone());
+                ViewHistoryManager.getInstance(sc_id)
+                        .recordUpdate(projectFile.getXmlName(), cloned, viewBean.clone());
                 viewBeanCallback.onViewBeanChanged(viewBean);
             }
         }
     }
 
     private void addCustomViewProperty(String key, String value) {
-        PropertyCustomViewItem propertyCustomViewItem = propertyViewCache.get(key) instanceof PropertyCustomViewItem c ? c : null;
+        PropertyCustomViewItem propertyCustomViewItem =
+                propertyViewCache.get(key) instanceof PropertyCustomViewItem c ? c : null;
         if (propertyCustomViewItem == null) {
             propertyCustomViewItem = new PropertyCustomViewItem(getContext(), !isEditMode);
-            propertyCustomViewItem.setOrientationItem(getOrientation());
+            configureItemLayout(propertyCustomViewItem);
             propertyCustomViewItem.setKey(key);
             propertyCustomViewItem.setTag(key);
             propertyCustomViewItem.setOnPropertyValueChangeListener(this);
             propertyViewCache.put(key, propertyCustomViewItem);
         }
 
-        propertyCustomViewItem.setCustomView(ProjectDataManager.getFileManager(sc_id).getCustomViews());
+        propertyCustomViewItem.setCustomView(
+                ProjectDataManager.getFileManager(sc_id).getCustomViews());
         propertyCustomViewItem.setValue(value);
         addView(propertyCustomViewItem);
     }
 
     private void addInputProperty(String key, String value, boolean isMenuMode, String typeView) {
-        PropertyInputItem inputItem = propertyViewCache.get(key) instanceof PropertyInputItem c ? c : null;
+        PropertyInputItem inputItem =
+                propertyViewCache.get(key) instanceof PropertyInputItem c ? c : null;
         if (inputItem == null) {
             inputItem = new PropertyInputItem(getContext(), !isMenuMode);
-            inputItem.setOrientationItem(getOrientation());
+            configureItemLayout(inputItem);
             inputItem.setTypeView(typeView);
             inputItem.setProjectData(sc_id, projectFile);
             inputItem.setKey(key);
@@ -333,7 +381,7 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         PropertyGravityItem gravityItem = (PropertyGravityItem) propertyViewCache.get(key);
         if (gravityItem == null) {
             gravityItem = new PropertyGravityItem(getContext(), !isEditMode);
-            gravityItem.setOrientationItem(getOrientation());
+            configureItemLayout(gravityItem);
             gravityItem.setKey(key);
             gravityItem.setValue(value);
             gravityItem.setTag(key);
@@ -357,8 +405,9 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     private void addResourceProperty(String key, String value, boolean useDefaultImage) {
         PropertyResourceItem drawableItem = (PropertyResourceItem) propertyViewCache.get(key);
         if (drawableItem == null) {
-            drawableItem = new PropertyResourceItem(getContext(), !isEditMode, sc_id, useDefaultImage);
-            drawableItem.setOrientationItem(getOrientation());
+            drawableItem =
+                    new PropertyResourceItem(getContext(), !isEditMode, sc_id, useDefaultImage);
+            configureItemLayout(drawableItem);
             drawableItem.setKey(key);
             drawableItem.setValue(value);
             drawableItem.setTag(key);
@@ -385,10 +434,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addSelectorProperty(String key, int value) {
-        PropertySelectorItem selectorItem = propertyViewCache.get(key) instanceof PropertySelectorItem c ? c : null;
+        PropertySelectorItem selectorItem =
+                propertyViewCache.get(key) instanceof PropertySelectorItem c ? c : null;
         if (selectorItem == null) {
             selectorItem = new PropertySelectorItem(getContext(), !isEditMode);
-            selectorItem.setOrientationItem(getOrientation());
+            configureItemLayout(selectorItem);
             selectorItem.setKey(key);
             selectorItem.setValue(value);
             selectorItem.setTag(key);
@@ -402,10 +452,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addStringPairSelectorProperty(String key, String value) {
-        PropertyStringPairSelectorItem pairSelectorItem = propertyViewCache.get(key) instanceof PropertyStringPairSelectorItem c ? c : null;
+        PropertyStringPairSelectorItem pairSelectorItem =
+                propertyViewCache.get(key) instanceof PropertyStringPairSelectorItem c ? c : null;
         if (pairSelectorItem == null) {
             pairSelectorItem = new PropertyStringPairSelectorItem(getContext(), !isEditMode);
-            pairSelectorItem.setOrientationItem(getOrientation());
+            configureItemLayout(pairSelectorItem);
             pairSelectorItem.setKey(key);
             pairSelectorItem.setValue(value);
             pairSelectorItem.setTag(key);
@@ -448,17 +499,19 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                 addPropertyForBean(bean, "property_weight");
             }
 
-            if (parentClassInfo.matchesType("ScrollView") || parentClassInfo.matchesType("HorizontalScrollView")) {
+            if (parentClassInfo.matchesType("ScrollView")
+                    || parentClassInfo.matchesType("HorizontalScrollView")) {
                 addPropertyForBean(bean, "property_layout_gravity");
             }
         }
     }
 
     private void addSizeProperty(String key, int value) {
-        PropertySizeItem propertySizeItem = propertyViewCache.get(key) instanceof PropertySizeItem c ? c : null;
+        PropertySizeItem propertySizeItem =
+                propertyViewCache.get(key) instanceof PropertySizeItem c ? c : null;
         if (propertySizeItem == null) {
             propertySizeItem = new PropertySizeItem(getContext(), !isEditMode);
-            propertySizeItem.setOrientationItem(getOrientation());
+            configureItemLayout(propertySizeItem);
             propertySizeItem.setKey(key);
             propertySizeItem.setValue(value);
             propertySizeItem.setTag(key);
@@ -472,10 +525,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addStringSelectorProperty(String key, String value) {
-        PropertyStringSelectorItem stringSelectorItem = propertyViewCache.get(key) instanceof PropertyStringSelectorItem c ? c : null;
+        PropertyStringSelectorItem stringSelectorItem =
+                propertyViewCache.get(key) instanceof PropertyStringSelectorItem c ? c : null;
         if (stringSelectorItem == null) {
             stringSelectorItem = new PropertyStringSelectorItem(getContext(), !isEditMode);
-            stringSelectorItem.setOrientationItem(getOrientation());
+            configureItemLayout(stringSelectorItem);
             stringSelectorItem.setKey(key);
             stringSelectorItem.setValue(value);
             stringSelectorItem.setTag(key);
@@ -491,13 +545,16 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     public void setupRecentProperties(ViewBean bean) {
         viewBean = bean;
         removeAllViews();
-        LayoutParams params = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT);
+        LayoutParams params =
+                new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         params.gravity = Gravity.LEFT;
         setLayoutParams(params);
         setGravity(Gravity.LEFT);
         RecentHistoryManager.getInstance().loadFromDatabase(bean.getClassInfo().getClassName());
-        ArrayList<String> items = RecentHistoryManager.getInstance().getRecentItems(bean.getClassInfo().getClassName());
+        ArrayList<String> items =
+                RecentHistoryManager.getInstance()
+                        .getRecentItems(bean.getClassInfo().getClassName());
         if (items == null) {
             setupViews();
         } else {
@@ -508,11 +565,12 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void addSwitchProperty(String key, int value) {
-        PropertySwitchSingleLineItem switchSingleLineItem = propertyViewCache.get(key) instanceof PropertySwitchSingleLineItem c ? c : null;
+        PropertySwitchSingleLineItem switchSingleLineItem =
+                propertyViewCache.get(key) instanceof PropertySwitchSingleLineItem c ? c : null;
         boolean isEnabled = false;
         if (switchSingleLineItem == null) {
             switchSingleLineItem = new PropertySwitchSingleLineItem(getContext(), !isEditMode);
-            switchSingleLineItem.setOrientationItem(getOrientation());
+            configureItemLayout(switchSingleLineItem);
             switchSingleLineItem.setKey(key);
             if (value == 1) {
                 isEnabled = true;
@@ -534,7 +592,8 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void setupAttributes(String key, HashMap<String, String> value) {
-        ArrayList<ViewBean> viewBeans = ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFile.getXmlName());
+        ArrayList<ViewBean> viewBeans =
+                ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFile.getXmlName());
         List<String> ids = new ArrayList<>();
         for (ViewBean bean : viewBeans) {
             if (!bean.id.equals(viewBean.id) && bean.parent.equals(viewBean.parent)) {
@@ -544,7 +603,7 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         PropertyAttributesItem item = (PropertyAttributesItem) propertyViewCache.get(key);
         if (item == null) {
             item = new PropertyAttributesItem(getContext(), !isEditMode);
-            item.setOrientationItem(getOrientation());
+            configureItemLayout(item);
             item.setKey(key);
             item.setValue(value);
             item.setTag(key);
@@ -605,7 +664,8 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                 addPropertyForBean(bean, "property_text_color");
             }
 
-            if (classInfo.matchesType("CompoundButton") && getOrientation() == LinearLayout.VERTICAL) {
+            if (classInfo.matchesType("CompoundButton")
+                    && getOrientation() == LinearLayout.VERTICAL) {
                 addPropertyForBean(bean, "property_checked");
             }
 
@@ -712,7 +772,9 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                     case "property_id" -> {
                         String currentId = bean.id;
                         bean.preId = currentId;
-                        if (currentId != null && !currentId.isEmpty() && currentId.charAt(0) != '_') {
+                        if (currentId != null
+                                && !currentId.isEmpty()
+                                && currentId.charAt(0) != '_') {
                             bean.id = inputItem.getValue();
                         }
                     }
@@ -720,27 +782,51 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                     case "property_inject" -> bean.inject = inputItem.getValue();
                     case "property_text" -> bean.text.text = inputItem.getValue();
                     case "property_hint" -> bean.text.hint = inputItem.getValue();
-                    case "property_text_size" -> bean.text.textSize = FormatUtil.safeParseInt(inputItem.getValue(), bean.text.textSize);
+                    case "property_text_size" ->
+                            bean.text.textSize =
+                                    FormatUtil.safeParseInt(
+                                            inputItem.getValue(), bean.text.textSize);
                     case "property_weight" ->
-                            bean.layout.weight = FormatUtil.safeParseInt(inputItem.getValue(), bean.layout.weight);
+                            bean.layout.weight =
+                                    FormatUtil.safeParseInt(
+                                            inputItem.getValue(), bean.layout.weight);
                     case "property_weight_sum" ->
-                            bean.layout.weightSum = FormatUtil.safeParseInt(inputItem.getValue(), bean.layout.weightSum);
+                            bean.layout.weightSum =
+                                    FormatUtil.safeParseInt(
+                                            inputItem.getValue(), bean.layout.weightSum);
                     case "property_elevation" ->
-                            bean.layout.elevation = FormatUtil.safeParseInt(inputItem.getValue(), bean.layout.elevation);
+                            bean.layout.elevation =
+                                    FormatUtil.safeParseInt(
+                                            inputItem.getValue(), bean.layout.elevation);
                     case "property_rotate" ->
-                            bean.image.rotate = FormatUtil.safeParseInt(inputItem.getValue(), bean.image.rotate);
-                    case "property_alpha" -> bean.alpha = FormatUtil.safeParseFloat(inputItem.getValue(), bean.alpha);
+                            bean.image.rotate =
+                                    FormatUtil.safeParseInt(
+                                            inputItem.getValue(), bean.image.rotate);
+                    case "property_alpha" ->
+                            bean.alpha =
+                                    FormatUtil.safeParseFloat(inputItem.getValue(), bean.alpha);
                     case "property_translation_x" ->
-                            bean.translationX = FormatUtil.safeParseFloat(inputItem.getValue(), bean.translationX);
+                            bean.translationX =
+                                    FormatUtil.safeParseFloat(
+                                            inputItem.getValue(), bean.translationX);
                     case "property_translation_y" ->
-                            bean.translationY = FormatUtil.safeParseFloat(inputItem.getValue(), bean.translationY);
-                    case "property_scale_x" -> bean.scaleX = FormatUtil.safeParseFloat(inputItem.getValue(), bean.scaleX);
-                    case "property_scale_y" -> bean.scaleY = FormatUtil.safeParseFloat(inputItem.getValue(), bean.scaleY);
+                            bean.translationY =
+                                    FormatUtil.safeParseFloat(
+                                            inputItem.getValue(), bean.translationY);
+                    case "property_scale_x" ->
+                            bean.scaleX =
+                                    FormatUtil.safeParseFloat(inputItem.getValue(), bean.scaleX);
+                    case "property_scale_y" ->
+                            bean.scaleY =
+                                    FormatUtil.safeParseFloat(inputItem.getValue(), bean.scaleY);
                     case "property_lines" ->
-                            bean.text.line = FormatUtil.safeParseInt(inputItem.getValue(), bean.text.line);
-                    case "property_max" -> bean.max = FormatUtil.safeParseInt(inputItem.getValue(), bean.max);
+                            bean.text.line =
+                                    FormatUtil.safeParseInt(inputItem.getValue(), bean.text.line);
+                    case "property_max" ->
+                            bean.max = FormatUtil.safeParseInt(inputItem.getValue(), bean.max);
                     case "property_progress" ->
-                            bean.progress = FormatUtil.safeParseInt(inputItem.getValue(), bean.progress);
+                            bean.progress =
+                                    FormatUtil.safeParseInt(inputItem.getValue(), bean.progress);
                 }
             } else if (view instanceof PropertyMeasureItem measureItem) {
                 if (measureItem.getKey().equals("property_layout_width")) {
@@ -839,21 +925,31 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         }
 
         if (!bean.id.equals(bean.preId)) {
-            boolean viewBinding = settings != null && settings.getValue(ProjectSettings.SETTING_ENABLE_VIEWBINDING, "false").equals("true");
-            for (ViewBean viewBean : ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFile.getXmlName())) {
+            boolean viewBinding =
+                    settings != null
+                            && settings.getValue(
+                                            ProjectSettings.SETTING_ENABLE_VIEWBINDING, "false")
+                                    .equals("true");
+            for (ViewBean viewBean :
+                    ProjectDataManager.getProjectDataManager(sc_id)
+                            .getViews(projectFile.getXmlName())) {
                 if (viewBean.parent.equals(bean.preId)) {
                     viewBean.parent = bean.id;
                 }
             }
 
             if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                for (EventBean eventBean : ProjectDataManager.getProjectDataManager(sc_id).getEvents(projectFile.getJavaName())) {
+                for (EventBean eventBean :
+                        ProjectDataManager.getProjectDataManager(sc_id)
+                                .getEvents(projectFile.getJavaName())) {
                     if (eventBean.targetId.equals(bean.preId)) {
                         eventBean.targetId = bean.id;
                     }
                 }
 
-                HashMap<String, ArrayList<BlockBean>> beanMap = ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(projectFile.getJavaName());
+                HashMap<String, ArrayList<BlockBean>> beanMap =
+                        ProjectDataManager.getProjectDataManager(sc_id)
+                                .getBlockMap(projectFile.getJavaName());
 
                 for (String events : EventRegistry.getEventsForClass(bean.getClassInfo())) {
                     StringBuilder eventBodyBuilder = new StringBuilder();
@@ -876,16 +972,18 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                     events.add("onCreate_initializeLogic");
                 }
 
-                for (Pair<String, String> moreblocks : ProjectDataManager.getProjectDataManager(sc_id).getMoreBlocks(projectFile.getJavaName())) {
-                    String key = moreblocks.first +
-                            "_" +
-                            "moreBlock";
+                for (Pair<String, String> moreblocks :
+                        ProjectDataManager.getProjectDataManager(sc_id)
+                                .getMoreBlocks(projectFile.getJavaName())) {
+                    String key = moreblocks.first + "_" + "moreBlock";
                     if (beanMap.containsKey(key)) {
                         events.add(key);
                     }
                 }
 
-                for (EventBean eventBean : ProjectDataManager.getProjectDataManager(sc_id).getEvents(projectFile.getJavaName())) {
+                for (EventBean eventBean :
+                        ProjectDataManager.getProjectDataManager(sc_id)
+                                .getEvents(projectFile.getJavaName())) {
                     if (!eventBean.eventName.equals("onBindCustomView")) {
                         String eventKey = eventBean.getEventKey();
                         if (beanMap.containsKey(eventKey)) {
@@ -900,14 +998,44 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                         for (BlockBean blockBean : blockBeans) {
                             ClassInfo classInfo = blockBean.getClassInfo();
 
-                            if (classInfo != null && classInfo.isView() && blockBean.spec.equals(viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.preId) : bean.preId)) {
-                                blockBean.spec = viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.id) : bean.id;
+                            if (classInfo != null
+                                    && classInfo.isView()
+                                    && blockBean.spec.equals(
+                                            viewBinding
+                                                    ? "binding."
+                                                            + ViewBindingBuilder
+                                                                    .generateParameterFromId(
+                                                                            bean.preId)
+                                                    : bean.preId)) {
+                                blockBean.spec =
+                                        viewBinding
+                                                ? "binding."
+                                                        + ViewBindingBuilder
+                                                                .generateParameterFromId(bean.id)
+                                                : bean.id;
                             } else {
                                 ArrayList<ClassInfo> classInfoList = blockBean.getParamClassInfo();
                                 if (classInfoList != null && !classInfoList.isEmpty()) {
                                     for (int i = 0; i < classInfoList.size(); ++i) {
-                                        if (classInfoList.get(i).isView() && blockBean.parameters.get(i).equals(viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.preId) : bean.preId)) {
-                                            blockBean.parameters.set(i, viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.id) : bean.id);
+                                        if (classInfoList.get(i).isView()
+                                                && blockBean
+                                                        .parameters
+                                                        .get(i)
+                                                        .equals(
+                                                                viewBinding
+                                                                        ? "binding."
+                                                                                + ViewBindingBuilder
+                                                                                        .generateParameterFromId(
+                                                                                                bean.preId)
+                                                                        : bean.preId)) {
+                                            blockBean.parameters.set(
+                                                    i,
+                                                    viewBinding
+                                                            ? "binding."
+                                                                    + ViewBindingBuilder
+                                                                            .generateParameterFromId(
+                                                                                    bean.id)
+                                                            : bean.id);
                                         }
                                     }
                                 }
@@ -918,32 +1046,66 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             } else {
                 ArrayList<Pair<String, String>> viewBeanItems = new ArrayList<>();
 
-                for (ProjectFileBean projectFileBean : ProjectDataManager.getFileManager(sc_id).getActivities()) {
-                    for (ViewBean viewBean : ProjectDataManager.getProjectDataManager(sc_id).getCustomViewBeans(projectFileBean.getXmlName())) {
+                for (ProjectFileBean projectFileBean :
+                        ProjectDataManager.getFileManager(sc_id).getActivities()) {
+                    for (ViewBean viewBean :
+                            ProjectDataManager.getProjectDataManager(sc_id)
+                                    .getCustomViewBeans(projectFileBean.getXmlName())) {
                         if (viewBean.customView.equals(projectFile.fileName)) {
                             String javaName = projectFileBean.getJavaName();
-                            String key = viewBean.id +
-                                    "_" +
-                                    "onBindCustomView";
+                            String key = viewBean.id + "_" + "onBindCustomView";
                             viewBeanItems.add(new Pair<>(javaName, key));
                         }
                     }
                 }
 
                 for (Pair<String, String> viewBean : viewBeanItems) {
-                    ArrayList<BlockBean> blockBeans = ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(viewBean.first).get(viewBean.second);
+                    ArrayList<BlockBean> blockBeans =
+                            ProjectDataManager.getProjectDataManager(sc_id)
+                                    .getBlockMap(viewBean.first)
+                                    .get(viewBean.second);
                     if (blockBeans != null) {
                         for (BlockBean blockBean : blockBeans) {
                             ClassInfo classInfo = blockBean.getClassInfo();
 
-                            if (classInfo != null && classInfo.isView() && blockBean.spec.equals(viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.preId) : bean.preId)) {
-                                blockBean.spec = viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.id) : bean.id;
+                            if (classInfo != null
+                                    && classInfo.isView()
+                                    && blockBean.spec.equals(
+                                            viewBinding
+                                                    ? "binding."
+                                                            + ViewBindingBuilder
+                                                                    .generateParameterFromId(
+                                                                            bean.preId)
+                                                    : bean.preId)) {
+                                blockBean.spec =
+                                        viewBinding
+                                                ? "binding."
+                                                        + ViewBindingBuilder
+                                                                .generateParameterFromId(bean.id)
+                                                : bean.id;
                             } else {
                                 ArrayList<ClassInfo> classInfoList = blockBean.getParamClassInfo();
                                 if (classInfoList != null && !classInfoList.isEmpty()) {
                                     for (int i = 0; i < classInfoList.size(); ++i) {
-                                        if (classInfoList.get(i).isView() && blockBean.parameters.get(i).equals(viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.preId) : bean.preId)) {
-                                            blockBean.parameters.set(i, viewBinding ? "binding." + ViewBindingBuilder.generateParameterFromId(bean.id) : bean.id);
+                                        if (classInfoList.get(i).isView()
+                                                && blockBean
+                                                        .parameters
+                                                        .get(i)
+                                                        .equals(
+                                                                viewBinding
+                                                                        ? "binding."
+                                                                                + ViewBindingBuilder
+                                                                                        .generateParameterFromId(
+                                                                                                bean.preId)
+                                                                        : bean.preId)) {
+                                            blockBean.parameters.set(
+                                                    i,
+                                                    viewBinding
+                                                            ? "binding."
+                                                                    + ViewBindingBuilder
+                                                                            .generateParameterFromId(
+                                                                                    bean.id)
+                                                            : bean.id);
                                         }
                                     }
                                 }
@@ -954,8 +1116,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             }
         }
 
-        if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY && supportsCustomViewAdapter(bean.type)) {
-            ViewBean viewBean = ProjectDataManager.getProjectDataManager(sc_id).getViewBean(projectFile.getXmlName(), bean.preId);
+        if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
+                && supportsCustomViewAdapter(bean.type)) {
+            ViewBean viewBean =
+                    ProjectDataManager.getProjectDataManager(sc_id)
+                            .getViewBean(projectFile.getXmlName(), bean.preId);
             String custom = bean.customView;
             if (custom != null && viewBean != null) {
                 String customView = viewBean.customView;
@@ -973,11 +1138,17 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         if (opcode.isEmpty()) {
             return;
         }
-        Iterator<Entry<String, ArrayList<BlockBean>>> blocks = ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(projectFile.getJavaName()).entrySet().iterator();
+        Iterator<Entry<String, ArrayList<BlockBean>>> blocks =
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .getBlockMap(projectFile.getJavaName())
+                        .entrySet()
+                        .iterator();
 
         while (blocks.hasNext()) {
             for (BlockBean blockBean : blocks.next().getValue()) {
-                if (opcode.equals(blockBean.opCode) && !blockBean.parameters.isEmpty() && viewId.equals(blockBean.parameters.get(0))) {
+                if (opcode.equals(blockBean.opCode)
+                        && !blockBean.parameters.isEmpty()
+                        && viewId.equals(blockBean.parameters.get(0))) {
                     blockBean.parameters.set(0, "");
                 }
             }
@@ -985,12 +1156,17 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     }
 
     private void clearOnBindCustomViewEvent(String viewId) {
-        ArrayList<EventBean> eventBeans = ProjectDataManager.getProjectDataManager(sc_id).getEvents(projectFile.getJavaName());
+        ArrayList<EventBean> eventBeans =
+                ProjectDataManager.getProjectDataManager(sc_id)
+                        .getEvents(projectFile.getJavaName());
         for (int i = eventBeans.size() - 1; i >= 0; i--) {
             EventBean eventBean = eventBeans.get(i);
-            if (eventBean.targetId.equals(viewId) && eventBean.eventName.equals("onBindCustomView")) {
+            if (eventBean.targetId.equals(viewId)
+                    && eventBean.eventName.equals("onBindCustomView")) {
                 eventBeans.remove(i);
-                HashMap<String, ArrayList<BlockBean>> blocks = ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(projectFile.getJavaName());
+                HashMap<String, ArrayList<BlockBean>> blocks =
+                        ProjectDataManager.getProjectDataManager(sc_id)
+                                .getBlockMap(projectFile.getJavaName());
                 blocks.remove(eventBean.getEventKey());
             }
         }
@@ -1010,10 +1186,11 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
     private boolean supportsCustomViewAdapter(int viewType) {
         return switch (viewType) {
             case ViewBean.VIEW_TYPE_WIDGET_LISTVIEW,
-                 ViewBean.VIEW_TYPE_WIDGET_SPINNER,
-                 ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW,
-                 ViewBeans.VIEW_TYPE_LAYOUT_VIEWPAGER,
-                 ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW -> true;
+                    ViewBean.VIEW_TYPE_WIDGET_SPINNER,
+                    ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW,
+                    ViewBeans.VIEW_TYPE_LAYOUT_VIEWPAGER,
+                    ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW ->
+                    true;
             default -> false;
         };
     }

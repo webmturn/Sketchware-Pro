@@ -1,47 +1,39 @@
 package pro.sketchware.activities.editor.property;
 
-import pro.sketchware.core.project.SketchwarePaths;
-
 import android.content.Context;
 import android.graphics.Color;
 import android.net.Uri;
 import android.text.Editable;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
-
 import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.ProjectResourceBean;
 import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-
+import pro.sketchware.R;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ResourceManager;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.graphics.VectorDrawableLoader;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.ImagePickerItemBinding;
 import pro.sketchware.databinding.SearchWithRecyclerViewBinding;
 import pro.sketchware.graphics.SvgUtils;
+import pro.sketchware.graphics.VectorDrawableLoader;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.ViewUtil;
 
 public class PropertyResourceItem extends RelativeLayout implements View.OnClickListener {
 
@@ -58,12 +50,12 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
     public ImageView iconView;
     public RadioGroup radioGroup;
     public LinearLayout containerLayout;
-    public View propertyItemView;
     public View propertyMenuItemView;
     public int iconResId;
     public PropertyChangedCallback propertyChangedCallback;
 
-    public PropertyResourceItem(Context context, boolean useAttrs, String projectId, boolean useDefault) {
+    public PropertyResourceItem(
+            Context context, boolean useAttrs, String projectId, boolean useDefault) {
         super(context);
         useDefaultImage = false;
         scId = projectId;
@@ -78,7 +70,8 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
 
     public void setKey(String propertyKey) {
         key = propertyKey;
-        int identifier = getResources().getIdentifier(propertyKey, "string", getContext().getPackageName());
+        int identifier =
+                getResources().getIdentifier(propertyKey, "string", getContext().getPackageName());
         if (identifier > 0) {
             nameTextView.setText(getResources().getString(identifier));
             if ("property_image".equals(key)) {
@@ -88,7 +81,8 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
             }
             if (propertyMenuItemView.getVisibility() == VISIBLE) {
                 ((ImageView) findViewById(R.id.img_icon)).setImageResource(iconResId);
-                ((TextView) findViewById(R.id.tv_title)).setText(getContext().getString(identifier));
+                ((TextView) findViewById(R.id.tv_title))
+                        .setText(getContext().getString(identifier));
             } else {
                 iconView.setImageResource(iconResId);
             }
@@ -104,26 +98,42 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
         if (resName != null && !resName.equalsIgnoreCase("NONE")) {
             value = resName;
             valueTextView.setText(resName);
-            if (ProjectDataManager.getResourceManager(scId).getImageResType(resName) == ProjectResourceBean.PROJECT_RES_TYPE_RESOURCE) {
-                int resId = getContext().getResources().getIdentifier(resName, "drawable", getContext().getPackageName());
+            if (ProjectDataManager.getResourceManager(scId).getImageResType(resName)
+                    == ProjectResourceBean.PROJECT_RES_TYPE_RESOURCE) {
+                int resId =
+                        getContext()
+                                .getResources()
+                                .getIdentifier(resName, "drawable", getContext().getPackageName());
                 if (resId != 0) imagePreview.setImageResource(resId);
                 return;
             } else if (resName.equals("default_image")) {
                 imagePreview.setImageResource(R.drawable.default_image);
                 return;
             } else {
-                File file = new File(ProjectDataManager.getResourceManager(scId).getImagePath(resName));
+                File file =
+                        new File(ProjectDataManager.getResourceManager(scId).getImagePath(resName));
                 if (file.exists()) {
                     Context context = getContext();
-                    fromFile = FileProvider.getUriForFile(context, getContext().getPackageName() + ".provider", file);
+                    fromFile =
+                            FileProvider.getUriForFile(
+                                    context, getContext().getPackageName() + ".provider", file);
                     if (file.getAbsolutePath().endsWith(".xml")) {
-                        svgUtils.loadImage(imagePreview, SketchwarePaths.getProjectConvertedVectorFilePath(scId, resName));
+                        svgUtils.loadImage(
+                                imagePreview,
+                                SketchwarePaths.getProjectConvertedVectorFilePath(scId, resName));
                         return;
                     }
-                    Glide.with(getContext()).load(fromFile).signature(ResourceManager.getCacheSignature()).error(R.drawable.ic_remove_grey600_24dp).into(imagePreview);
+                    Glide.with(getContext())
+                            .load(fromFile)
+                            .signature(ResourceManager.getCacheSignature())
+                            .error(R.drawable.ic_remove_grey600_24dp)
+                            .into(imagePreview);
                     return;
                 }
-                int fallbackResId = getContext().getResources().getIdentifier(resName, "drawable", getContext().getPackageName());
+                int fallbackResId =
+                        getContext()
+                                .getResources()
+                                .getIdentifier(resName, "drawable", getContext().getPackageName());
                 if (fallbackResId != 0) imagePreview.setImageResource(fallbackResId);
                 return;
             }
@@ -146,33 +156,19 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
         propertyChangedCallback = callback;
     }
 
-    public void setOrientationItem(int orientation) {
-        if (orientation == 0) {
-            propertyItemView.setVisibility(GONE);
-            propertyMenuItemView.setVisibility(VISIBLE);
-            propertyItemView.setOnClickListener(null);
-            propertyMenuItemView.setOnClickListener(this);
-        } else {
-            propertyItemView.setVisibility(VISIBLE);
-            propertyMenuItemView.setVisibility(GONE);
-            propertyItemView.setOnClickListener(this);
-            propertyMenuItemView.setOnClickListener(null);
-        }
-    }
-
     public final void initializeLayout(Context context, boolean useAttrs, boolean useDefault) {
         ViewUtil.inflateLayoutInto(context, this, R.layout.property_resource_item);
         nameTextView = findViewById(R.id.tv_name);
         valueTextView = findViewById(R.id.tv_value);
         imagePreview = findViewById(R.id.view_image);
         iconView = findViewById(R.id.img_left_icon);
-        propertyItemView = findViewById(R.id.property_item);
         propertyMenuItemView = findViewById(R.id.property_menu_item);
         useDefaultImage = useDefault;
     }
 
     public final void showImagePicker() {
-        SearchWithRecyclerViewBinding binding = SearchWithRecyclerViewBinding.inflate(LayoutInflater.from(getContext()));
+        SearchWithRecyclerViewBinding binding =
+                SearchWithRecyclerViewBinding.inflate(LayoutInflater.from(getContext()));
 
         ArrayList<String> images = ProjectDataManager.getResourceManager(scId).getImageNames();
         images.addAll(new VectorDrawableLoader().getVectorDrawables(scId));
@@ -182,27 +178,36 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
         binding.recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         binding.recyclerView.setAdapter(adapter);
 
-        binding.searchInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) {
-                adapter.filter(s.toString().toLowerCase());
-            }
-        });
+        binding.searchInput.addTextChangedListener(
+                new android.text.TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        adapter.filter(s.toString().toLowerCase());
+                    }
+                });
 
         new MaterialAlertDialogBuilder(getContext())
                 .setTitle(Helper.getText(nameTextView))
                 .setIcon(iconResId)
                 .setView(binding.getRoot())
-                .setPositiveButton(R.string.common_word_select, (v, which) -> {
-                    String selected = adapter.getSelected();
-                    if (!selected.isEmpty()) {
-                        setValue(selected);
-                        if (propertyChangedCallback != null) {
-                            propertyChangedCallback.onPropertyChanged(key, selected);
-                        }
-                    }
-                })
+                .setPositiveButton(
+                        R.string.common_word_select,
+                        (v, which) -> {
+                            String selected = adapter.getSelected();
+                            if (!selected.isEmpty()) {
+                                setValue(selected);
+                                if (propertyChangedCallback != null) {
+                                    propertyChangedCallback.onPropertyChanged(key, selected);
+                                }
+                            }
+                        })
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
     }
@@ -221,15 +226,17 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
 
         @Override
         public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            ImagePickerItemBinding binding = ImagePickerItemBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false);
+            ImagePickerItemBinding binding =
+                    ImagePickerItemBinding.inflate(
+                            LayoutInflater.from(parent.getContext()), parent, false);
             return new ViewHolder(binding);
         }
 
         @Override
         public void onBindViewHolder(ViewHolder holder, int position) {
             String image = filteredImages.get(position);
-            holder.binding.textView.setText("NONE".equals(image)
-                    ? Helper.getResString(R.string.color_none) : image);
+            holder.binding.textView.setText(
+                    "NONE".equals(image) ? Helper.getResString(R.string.color_none) : image);
             holder.binding.radioButton.setChecked(image.equals(selectedImage));
 
             View imageView = imageCache.get(image);
@@ -245,10 +252,11 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
             holder.binding.layoutImg.removeAllViews();
             holder.binding.layoutImg.addView(imageView);
 
-            holder.binding.transparentOverlay.setOnClickListener(v -> {
-                selectedImage = image;
-                notifyDataSetChanged();
-            });
+            holder.binding.transparentOverlay.setOnClickListener(
+                    v -> {
+                        selectedImage = image;
+                        notifyDataSetChanged();
+                    });
         }
 
         @Override
@@ -272,6 +280,7 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
 
         static class ViewHolder extends RecyclerView.ViewHolder {
             ImagePickerItemBinding binding;
+
             ViewHolder(ImagePickerItemBinding b) {
                 super(b.getRoot());
                 this.binding = b;
@@ -290,11 +299,18 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
             if ("default_image".equals(image)) {
                 imageView.setImageResource(R.drawable.default_image);
             } else {
-                File file = new File(ProjectDataManager.getResourceManager(scId).getImagePath(image));
+                File file =
+                        new File(ProjectDataManager.getResourceManager(scId).getImagePath(image));
                 if (file.exists()) {
-                    Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".provider", file);
+                    Uri uri =
+                            FileProvider.getUriForFile(
+                                    getContext(),
+                                    getContext().getPackageName() + ".provider",
+                                    file);
                     if (file.getAbsolutePath().endsWith(".xml")) {
-                        svgUtils.loadImage(imageView, SketchwarePaths.getProjectConvertedVectorFilePath(scId, image));
+                        svgUtils.loadImage(
+                                imageView,
+                                SketchwarePaths.getProjectConvertedVectorFilePath(scId, image));
                     } else {
                         Glide.with(getContext())
                                 .load(uri)
@@ -304,7 +320,8 @@ public class PropertyResourceItem extends RelativeLayout implements View.OnClick
                     }
                 } else {
                     VectorDrawableLoader vectorDrawableLoader = new VectorDrawableLoader();
-                    vectorDrawableLoader.setImageVectorFromFile(imageView, vectorDrawableLoader.getVectorFullPath(scId, image), scId);
+                    vectorDrawableLoader.setImageVectorFromFile(
+                            imageView, vectorDrawableLoader.getVectorFullPath(scId, image), scId);
                 }
             }
         } catch (Exception e) {

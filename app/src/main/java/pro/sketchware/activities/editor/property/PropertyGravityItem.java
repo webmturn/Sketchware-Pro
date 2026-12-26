@@ -8,16 +8,14 @@ import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-
-import pro.sketchware.core.callback.PropertyChangedCallback;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.SketchwareConstants;
-import pro.sketchware.util.locale.PropertyDisplayNames;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.core.project.SketchwareConstants;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.ViewUtil;
+import pro.sketchware.util.locale.PropertyDisplayNames;
 
 @SuppressLint("ViewConstructor")
 public class PropertyGravityItem extends RelativeLayout implements View.OnClickListener {
@@ -28,7 +26,6 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
     private TextView tvValue;
     private ImageView imgLeftIcon;
     private int icon;
-    private View propertyItem;
     private View propertyMenuItem;
     private PropertyChangedCallback valueChangeListener;
 
@@ -43,7 +40,8 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
 
     public void setKey(String propertyKey) {
         key = propertyKey;
-        int identifier = getResources().getIdentifier(propertyKey, "string", getContext().getPackageName());
+        int identifier =
+                getResources().getIdentifier(propertyKey, "string", getContext().getPackageName());
         if (identifier > 0) {
             tvName.setText(Helper.getResString(identifier));
             icon = R.drawable.ic_mtrl_center;
@@ -62,7 +60,9 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
 
     public void setValue(int value) {
         gravityValue = value;
-        tvValue.setText(PropertyDisplayNames.get(getContext(), key, SketchwareConstants.gravityToString(value)));
+        tvValue.setText(
+                PropertyDisplayNames.get(
+                        getContext(), key, SketchwareConstants.gravityToString(value)));
     }
 
     @Override
@@ -77,22 +77,9 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
         }
     }
 
-    public void setOnPropertyValueChangeListener(PropertyChangedCallback onPropertyValueChangeListener) {
+    public void setOnPropertyValueChangeListener(
+            PropertyChangedCallback onPropertyValueChangeListener) {
         valueChangeListener = onPropertyValueChangeListener;
-    }
-
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
     }
 
     private void initialize(Context context, boolean useAttrs) {
@@ -100,12 +87,7 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
         tvName = findViewById(R.id.tv_name);
         tvValue = findViewById(R.id.tv_value);
         imgLeftIcon = findViewById(R.id.img_left_icon);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-//        if (z) {
-//            propertyMenuItem.setOnClickListener(this);
-//            propertyMenuItem.setSoundEffectsEnabled(true);
-//        }
     }
 
     private void showDialog() {
@@ -152,37 +134,39 @@ public class PropertyGravityItem extends RelativeLayout implements View.OnClickL
 
         dialog.setView(view);
 
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_select), (v, which) -> {
-            int value = Gravity.NO_GRAVITY;
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_select),
+                (v, which) -> {
+                    int value = Gravity.NO_GRAVITY;
 
-            if (chk_center.isChecked()) {
-                value = Gravity.CENTER;
-            } else {
-                if (chk_left.isChecked()) {
-                    value |= Gravity.LEFT;
-                }
-                if (chk_right.isChecked()) {
-                    value |= Gravity.RIGHT;
-                }
-                if (chk_hcenter.isChecked()) {
-                    value |= Gravity.CENTER_HORIZONTAL;
-                }
-                if (chk_top.isChecked()) {
-                    value |= Gravity.TOP;
-                }
-                if (chk_bottom.isChecked()) {
-                    value |= Gravity.BOTTOM;
-                }
-                if (chk_vcenter.isChecked()) {
-                    value |= Gravity.CENTER_VERTICAL;
-                }
-            }
-            setValue(value);
-            if (valueChangeListener != null) {
-                valueChangeListener.onPropertyChanged(key, gravityValue);
-            }
-            v.dismiss();
-        });
+                    if (chk_center.isChecked()) {
+                        value = Gravity.CENTER;
+                    } else {
+                        if (chk_left.isChecked()) {
+                            value |= Gravity.LEFT;
+                        }
+                        if (chk_right.isChecked()) {
+                            value |= Gravity.RIGHT;
+                        }
+                        if (chk_hcenter.isChecked()) {
+                            value |= Gravity.CENTER_HORIZONTAL;
+                        }
+                        if (chk_top.isChecked()) {
+                            value |= Gravity.TOP;
+                        }
+                        if (chk_bottom.isChecked()) {
+                            value |= Gravity.BOTTOM;
+                        }
+                        if (chk_vcenter.isChecked()) {
+                            value |= Gravity.CENTER_VERTICAL;
+                        }
+                    }
+                    setValue(value);
+                    if (valueChangeListener != null) {
+                        valueChangeListener.onPropertyChanged(key, gravityValue);
+                    }
+                    v.dismiss();
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
         dialog.show();
     }

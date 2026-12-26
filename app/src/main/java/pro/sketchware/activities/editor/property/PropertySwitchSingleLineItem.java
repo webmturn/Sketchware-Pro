@@ -6,14 +6,12 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
 import com.google.android.material.materialswitch.MaterialSwitch;
-
+import pro.sketchware.R;
 import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
 
 @SuppressLint("ViewConstructor")
 public class PropertySwitchSingleLineItem extends LinearLayout implements View.OnClickListener {
@@ -24,7 +22,6 @@ public class PropertySwitchSingleLineItem extends LinearLayout implements View.O
     private MaterialSwitch switchValue;
     private ImageView imgLeftIcon;
     private int icon;
-    private View propertyItem;
     private View propertyMenuItem;
     private PropertyChangedCallback valueChangeListener;
 
@@ -38,12 +35,7 @@ public class PropertySwitchSingleLineItem extends LinearLayout implements View.O
         tvName = findViewById(R.id.tv_name);
         switchValue = findViewById(R.id.switch_value);
         imgLeftIcon = findViewById(R.id.img_left_icon);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-//        if (z) {
-//            propertyMenuItem.setOnClickListener(this);
-//            propertyMenuItem.setSoundEffectsEnabled(true);
-//        }
     }
 
     public String getKey() {
@@ -98,21 +90,8 @@ public class PropertySwitchSingleLineItem extends LinearLayout implements View.O
         }
     }
 
-    public void setOnPropertyValueChangeListener(PropertyChangedCallback onPropertyValueChangeListener) {
+    public void setOnPropertyValueChangeListener(
+            PropertyChangedCallback onPropertyValueChangeListener) {
         valueChangeListener = onPropertyValueChangeListener;
-    }
-
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
     }
 }

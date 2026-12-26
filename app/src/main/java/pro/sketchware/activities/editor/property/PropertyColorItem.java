@@ -8,16 +8,13 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-
-import pro.sketchware.widgets.ColorPickerDialog;
-
 import java.util.Objects;
-
+import pro.sketchware.R;
 import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.widgets.ColorPickerDialog;
 
 @SuppressLint("ViewConstructor")
 public class PropertyColorItem extends RelativeLayout implements View.OnClickListener {
@@ -31,7 +28,6 @@ public class PropertyColorItem extends RelativeLayout implements View.OnClickLis
     private TextView tvValue;
     private View viewColor;
     private ImageView imgLeftIcon;
-    private View propertyItem;
     private View propertyMenuItem;
     private PropertyChangedCallback valueChangeListener;
 
@@ -56,7 +52,8 @@ public class PropertyColorItem extends RelativeLayout implements View.OnClickLis
         if (identifier > 0) {
             tvName.setText(Helper.getResString(identifier));
             if (propertyMenuItem.getVisibility() == VISIBLE) {
-                ((ImageView) findViewById(R.id.img_icon)).setImageResource(R.drawable.ic_mtrl_palette);
+                ((ImageView) findViewById(R.id.img_icon))
+                        .setImageResource(R.drawable.ic_mtrl_palette);
                 ((TextView) findViewById(R.id.tv_title)).setText(Helper.getResString(identifier));
                 return;
             }
@@ -107,22 +104,9 @@ public class PropertyColorItem extends RelativeLayout implements View.OnClickLis
         }
     }
 
-    public void setOnPropertyValueChangeListener(PropertyChangedCallback onPropertyValueChangeListener) {
+    public void setOnPropertyValueChangeListener(
+            PropertyChangedCallback onPropertyValueChangeListener) {
         valueChangeListener = onPropertyValueChangeListener;
-    }
-
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
     }
 
     private void initialize(Context context, boolean useAttrs) {
@@ -132,12 +116,7 @@ public class PropertyColorItem extends RelativeLayout implements View.OnClickLis
         tvValue = findViewById(R.id.tv_value);
         viewColor = findViewById(R.id.view_color);
         imgLeftIcon = findViewById(R.id.img_left_icon);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-//        if (z) {
-//            propertyMenuItem.setOnClickListener(this);
-//            propertyMenuItem.setSoundEffectsEnabled(true);
-//        }
     }
 
     private void showColorPicker(View anchorView) {
@@ -145,34 +124,37 @@ public class PropertyColorItem extends RelativeLayout implements View.OnClickLis
         String color;
         if (tvValueStr.equals("NONE") || tvValueStr.equals("TRANSPARENT")) {
             color = tvValueStr;
-        } else
-            color = Objects.requireNonNullElseGet(resValue, () -> String.format("#%06X", value));
+        } else color = Objects.requireNonNullElseGet(resValue, () -> String.format("#%06X", value));
 
         if (!(context instanceof Activity activity)) return;
-        ColorPickerDialog colorPicker = new ColorPickerDialog(activity, color, key.equals("property_background_color"), true, sc_id);
-        colorPicker.setColorPickerCallback(new ColorPickerDialog.OnColorPickedListener() {
-            @Override
-            public void onColorPicked(int color) {
-                setValue(color);
-                if (valueChangeListener != null) {
-                    valueChangeListener.onPropertyChanged(key, value);
-                }
-            }
+        ColorPickerDialog colorPicker =
+                new ColorPickerDialog(
+                        activity, color, key.equals("property_background_color"), true, sc_id);
+        colorPicker.setColorPickerCallback(
+                new ColorPickerDialog.OnColorPickedListener() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        setValue(color);
+                        if (valueChangeListener != null) {
+                            valueChangeListener.onPropertyChanged(key, value);
+                        }
+                    }
 
-            @Override
-            public void onResourceColorPicked(String resourceName, int color) {
-                setValue(color, "@color/" + resourceName);
-                if (valueChangeListener != null) {
-                    valueChangeListener.onPropertyChanged(key, value);
-                }
-            }
-        });
-        colorPicker.materialColorAttr((attr, attrColor) -> {
-            setValue(attrColor, "?" + attr);
-            if (valueChangeListener != null) {
-                valueChangeListener.onPropertyChanged(key, value);
-            }
-        });
+                    @Override
+                    public void onResourceColorPicked(String resourceName, int color) {
+                        setValue(color, "@color/" + resourceName);
+                        if (valueChangeListener != null) {
+                            valueChangeListener.onPropertyChanged(key, value);
+                        }
+                    }
+                });
+        colorPicker.materialColorAttr(
+                (attr, attrColor) -> {
+                    setValue(attrColor, "?" + attr);
+                    if (valueChangeListener != null) {
+                        valueChangeListener.onPropertyChanged(key, value);
+                    }
+                });
         colorPicker.showAtLocation(anchorView, Gravity.CENTER, 0, 0);
     }
 }

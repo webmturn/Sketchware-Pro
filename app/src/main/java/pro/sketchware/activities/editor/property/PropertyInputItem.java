@@ -86,7 +86,6 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
     private int icon;
     private TextView tvName;
     private TextView tvValue;
-    private View propertyItem;
     private View propertyMenuItem;
     private String sc_id;
     private ProjectFileBean projectFileBean;
@@ -627,32 +626,13 @@ public class PropertyInputItem extends RelativeLayout implements View.OnClickLis
         valueChangeListener = onPropertyValueChangeListener;
     }
 
-    public void setOrientationItem(int orientationItem) {
-        if (orientationItem == 0) {
-            propertyItem.setVisibility(GONE);
-            propertyMenuItem.setVisibility(VISIBLE);
-            propertyItem.setOnClickListener(null);
-            propertyMenuItem.setOnClickListener(this);
-        } else {
-            propertyItem.setVisibility(VISIBLE);
-            propertyMenuItem.setVisibility(GONE);
-            propertyItem.setOnClickListener(this);
-            propertyMenuItem.setOnClickListener(null);
-        }
-    }
-
     private void initialize(Context context, boolean useAttrs) {
         this.context = context;
         ViewUtil.inflateLayoutInto(context, this, R.layout.property_input_item);
         tvName = findViewById(R.id.tv_name);
         tvValue = findViewById(R.id.tv_value);
         imgLeftIcon = findViewById(R.id.img_left_icon);
-        propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-        //        if (z) {
-        //            propertyMenuItem.setSoundEffectsEnabled(true);
-        //            propertyMenuItem.setOnClickListener(this);
-        //        }
     }
 
     private void showViewIdDialog() {
