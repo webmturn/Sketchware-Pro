@@ -7,9 +7,11 @@ import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.wait
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.SystemClock;
 import android.view.inspector.WindowInspector;
 import android.widget.Button;
 import androidx.lifecycle.Lifecycle;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
@@ -27,6 +29,7 @@ import pro.sketchware.activities.editor.manage.sound.ManageSoundActivity;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.UIHelper;
 
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 29)
@@ -138,6 +141,49 @@ public class MediaManagerExitTest {
             assertFalse(image.isEdited);
             assertEquals(0, image.rotate);
             project.assertUnchanged(before);
+        }
+    }
+
+    @Test
+    public void throttledSoundClickDoesNotChangeThePreviousSelection() throws Exception {
+        try (var project = new ProjectEditorPersistenceTest.Fixture()) {
+            project.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(project.id);
+            var sounds = ProjectDataManager.getResourceManager(project.id).sounds;
+            for (String name : List.of("first", "second")) {
+                sounds.add(
+                        new ProjectResourceBean(
+                                ProjectResourceBean.PROJECT_RES_TYPE_FILE, name, name + ".wav"));
+            }
+            try (var screen = open(ManageSoundActivity.class, project.id)) {
+                screen.onActivity(activity -> activity.projectSounds.setSelecting(true));
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                screen.onActivity(
+                        activity -> {
+                            var fragment = activity.projectSounds;
+                            RecyclerView rows =
+                                    fragment.requireView().findViewById(R.id.sound_list);
+                            var first = rows.findViewHolderForAdapterPosition(0).itemView;
+                            var second = rows.findViewHolderForAdapterPosition(1).itemView;
+                            long previous = UIHelper.lastClickTime;
+                            try {
+                                UIHelper.lastClickTime = 0;
+                                first.performClick();
+                                assertTrue(fragment.sounds.get(0).isSelected);
+                                UIHelper.lastClickTime = 0;
+                                first.performClick();
+                                UIHelper.lastClickTime = SystemClock.elapsedRealtime();
+                                second.performClick();
+                                assertFalse(fragment.sounds.get(0).isSelected);
+                                assertFalse(fragment.sounds.get(1).isSelected);
+                                UIHelper.lastClickTime = 0;
+                                second.performClick();
+                                assertTrue(fragment.sounds.get(1).isSelected);
+                            } finally {
+                                UIHelper.lastClickTime = previous;
+                            }
+                        });
+            }
         }
     }
 

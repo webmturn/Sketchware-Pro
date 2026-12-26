@@ -44,6 +44,7 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
 
     private ActivityResultLauncher<Intent> addSoundLauncher;
     private ActivityResultLauncher<Intent> editSoundLauncher;
+    private int editingPosition = RecyclerView.NO_POSITION;
     public ArrayList<ProjectResourceBean> sounds;
     public boolean isSelecting = false;
     private String sc_id;
@@ -72,22 +73,25 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
         addSoundLauncher.launch(intent);
     }
 
-    private void editSound() {
-        if (adapter.lastSelectedSound < 0 || adapter.lastSelectedSound >= sounds.size()) {
-            return;
-        }
+    private void editSound(int position) {
+        stopPlayback();
+        editingPosition = position;
         Intent intent = new Intent(getContext(), AddSoundActivity.class);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("dir_path", dirPath);
         intent.putExtra("sound_names", getSoundsNames());
         intent.putExtra("request_code", 270);
-        intent.putExtra("project_resource", sounds.get(adapter.lastSelectedSound));
+        intent.putExtra("project_resource", sounds.get(position));
         editSoundLauncher.launch(intent);
     }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            editingPosition =
+                    savedInstanceState.getInt("editing_position", RecyclerView.NO_POSITION);
+        }
         addSoundLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
@@ -112,15 +116,16 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
+                            int position = editingPosition;
+                            editingPosition = RecyclerView.NO_POSITION;
                             if (result.getResultCode() == Activity.RESULT_OK
                                     && result.getData() != null
                                     && isAdded()) {
                                 ProjectResourceBean sound =
                                         result.getData().getParcelableExtra("project_resource");
-                                if (sound == null
-                                        || adapter.lastSelectedSound < 0
-                                        || adapter.lastSelectedSound >= sounds.size()) return;
-                                sounds.set(adapter.lastSelectedSound, sound);
+                                if (sound == null || position < 0 || position >= sounds.size())
+                                    return;
+                                sounds.set(position, sound);
                                 SketchwareUtil.toast(
                                         Helper.getResString(
                                                 R.string.design_manager_message_edit_complete));
@@ -223,6 +228,7 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
     @Override
     public void onSaveInstanceState(Bundle outState) {
         outState.putParcelableArrayList("sounds", sounds);
+        outState.putInt("editing_position", editingPosition);
         super.onSaveInstanceState(outState);
     }
 
@@ -310,7 +316,6 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
 
     private class Adapter extends SoundPlayingAdapter<Adapter.ViewHolder> {
         private final LayoutInflater inflater;
-        private int lastSelectedSound = -1;
 
         public Adapter(RecyclerView recyclerView) {
             super(requireActivity());
@@ -393,7 +398,7 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
                     String.format(
                             Locale.US, "%d:%02d", totalDurationInS / 60, totalDurationInS % 60));
 
-            holder.binding.chkSelect.setChecked(bean.isSelected);
+            holder.binding.imgPlay.setEnabled(!isSelecting);
             holder.binding.tvSoundName.setText(bean.resName);
 
             boolean playing =
@@ -429,45 +434,36 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
 
                 binding.imgPlay.setOnClickListener(
                         v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                lastSelectedSound = pos;
-                                if (!isSelecting) {
-                                    soundPlayer.onPlayPressed(lastSelectedSound);
-                                }
-                            }
+                            int position = getBindingAdapterPosition();
+                            if (isSelecting
+                                    || position == RecyclerView.NO_POSITION
+                                    || UIHelper.isClickThrottled()) return;
+                            soundPlayer.onPlayPressed(position);
                         });
 
                 binding.layoutItem.setOnClickListener(
                         v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                lastSelectedSound = pos;
-                            }
-                            if (isSelecting) {
-                                binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
-                                sounds.get(lastSelectedSound).isSelected =
-                                        binding.chkSelect.isChecked();
-                                notifyItemChanged(lastSelectedSound);
-                            } else {
-                                stopPlayback();
-                                editSound();
-                            }
+                            int position = getBindingAdapterPosition();
+                            if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled())
+                                return;
+                            if (isSelecting) toggleSelection(position);
+                            else editSound(position);
                         });
 
                 binding.layoutItem.setOnLongClickListener(
                         v -> {
-                            int pos = getLayoutPosition();
-                            if (pos == RecyclerView.NO_POSITION) return true;
-                            setSelecting(true);
-                            lastSelectedSound = pos;
-                            binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
-                            sounds.get(lastSelectedSound).isSelected =
-                                    binding.chkSelect.isChecked();
+                            int position = getBindingAdapterPosition();
+                            if (position == RecyclerView.NO_POSITION) return true;
+                            if (!isSelecting) setSelecting(true);
+                            toggleSelection(position);
                             return true;
                         });
+            }
+
+            private void toggleSelection(int position) {
+                var sound = sounds.get(position);
+                sound.isSelected = !sound.isSelected;
+                notifyItemChanged(position);
             }
 
             @Override
