@@ -6,18 +6,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.recyclerview.widget.DividerItemDecoration;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Objects;
 import pro.sketchware.R;
-import pro.sketchware.activities.editor.property.PropertyInputItem;
 import pro.sketchware.activities.resourceseditor.ResourceEditorDraftState;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSaveResult;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSnapshotCache;
@@ -25,10 +17,7 @@ import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.activities.resourceseditor.components.adapters.StylesAdapter;
 import pro.sketchware.activities.resourceseditor.components.models.StyleModel;
 import pro.sketchware.activities.resourceseditor.components.utils.StylesEditorManager;
-import pro.sketchware.databinding.PropertyPopupParentAttrBinding;
 import pro.sketchware.databinding.ResourcesEditorFragmentBinding;
-import pro.sketchware.databinding.StyleEditorAddAttrBinding;
-import pro.sketchware.databinding.StyleEditorAddBinding;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
@@ -47,7 +36,6 @@ public class ThemesEditor extends ResourceEditorFragment {
     private ResourcesEditorActivity activity;
 
     public StylesAdapter adapter;
-    private PropertyInputItem.AttributesAdapter attributesAdapter;
 
     private final ArrayList<StyleModel> themesList = new ArrayList<>();
     private HashMap<Integer, String> notesMap = new HashMap<>();
@@ -186,138 +174,19 @@ public class ThemesEditor extends ResourceEditorFragment {
     }
 
     public void showAddThemeDialog() {
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
-        StyleEditorAddBinding binding = StyleEditorAddBinding.inflate(getLayoutInflater());
-        dialog.setTitle(R.string.theme_title_create);
-        dialog.setPositiveButton(
-                R.string.common_word_create,
-                (d, which) -> {
-                    String themeName =
-                            Objects.requireNonNull(binding.styleName.getText()).toString();
-                    String parent =
-                            Objects.requireNonNull(binding.styleParent.getText()).toString();
-                    String header =
-                            Objects.requireNonNull(binding.styleHeaderInput.getText()).toString();
-
-                    if (themeName.isEmpty()) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.error_theme_name_empty));
-                        return;
-                    }
-
-                    StyleModel theme = new StyleModel(themeName, parent);
-                    themesList.add(theme);
-                    int notifyPosition = themesList.size() - 1;
-                    if (!header.isEmpty()) {
-                        notesMap.put(notifyPosition, header);
-                    }
-                    refreshAdapter();
-                    updateNoContentLayout();
-                    markDraftChanged(theme);
-                });
-        dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
-        dialog.setView(binding.getRoot());
-        dialog.show();
+        showEditThemeDialog(null);
     }
 
-    public void showEditThemeDialog(StyleModel theme) {
-        int originalIndex = themesList.indexOf(theme);
-        if (originalIndex < 0) {
-            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
-            return;
-        }
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
-        StyleEditorAddBinding binding = StyleEditorAddBinding.inflate(getLayoutInflater());
-
-        binding.styleName.setText(theme.getStyleName());
-        binding.styleParent.setText(theme.getParent());
-        if (notesMap.containsKey(originalIndex)) {
-            binding.styleHeaderInput.setText(notesMap.get(originalIndex));
-        }
-
-        dialog.setTitle(R.string.theme_title_edit);
-        dialog.setPositiveButton(
-                R.string.common_word_edit,
-                (d, which) -> {
-                    String themeName =
-                            Objects.requireNonNull(binding.styleName.getText()).toString();
-                    String parent =
-                            Objects.requireNonNull(binding.styleParent.getText()).toString();
-                    String header =
-                            Objects.requireNonNull(binding.styleHeaderInput.getText()).toString();
-                    int currentIndex = themesList.indexOf(theme);
-
-                    if (currentIndex < 0) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.common_error_an_error_occurred));
-                        return;
-                    }
-
-                    if (themeName.isEmpty()) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.error_theme_name_empty));
-                        return;
-                    }
-
-                    theme.setStyleName(themeName);
-                    theme.setParent(parent);
-                    if (header.isEmpty()) {
-                        notesMap.remove(currentIndex);
-                    } else {
-                        notesMap.put(currentIndex, header);
-                    }
-
-                    refreshAdapter();
-                    markDraftChanged(theme);
-                });
-        dialog.setNeutralButton(
-                Helper.getResString(R.string.common_word_delete),
-                (d, which) ->
-                        new MaterialAlertDialogBuilder(requireContext())
-                                .setTitle(R.string.common_word_warning)
-                                .setMessage(
-                                        String.format(
-                                                Helper.getResString(
-                                                        R.string.dialog_msg_delete_confirm),
-                                                theme.getStyleName()))
-                                .setPositiveButton(
-                                        R.string.common_word_yes,
-                                        (d2, w) -> {
-                                            int currentIndex = themesList.indexOf(theme);
-                                            if (currentIndex < 0) {
-                                                SketchwareUtil.toastError(
-                                                        Helper.getResString(
-                                                                R.string
-                                                                        .common_error_an_error_occurred));
-                                                d.dismiss();
-                                                return;
-                                            }
-                                            themesList.remove(theme);
-                                            notesMap.remove(currentIndex);
-                                            HashMap<Integer, String> reindexedNotes =
-                                                    new HashMap<>();
-                                            for (java.util.Map.Entry<Integer, String> entry :
-                                                    notesMap.entrySet()) {
-                                                int noteIndex = entry.getKey();
-                                                reindexedNotes.put(
-                                                        noteIndex > currentIndex
-                                                                ? noteIndex - 1
-                                                                : noteIndex,
-                                                        entry.getValue());
-                                            }
-                                            notesMap.clear();
-                                            notesMap.putAll(reindexedNotes);
-                                            refreshAdapter();
-                                            d.dismiss();
-                                            updateNoContentLayout();
-                                            markDraftChanged(theme);
-                                        })
-                                .setNegativeButton(R.string.common_word_cancel, null)
-                                .create()
-                                .show());
-        dialog.setNegativeButton(R.string.common_word_cancel, null);
-        dialog.setView(binding.getRoot());
-        dialog.show();
+    public void showEditThemeDialog(@Nullable StyleModel theme) {
+        new StyleEditorDialog(
+                        this,
+                        themesList,
+                        notesMap,
+                        () -> {
+                            refreshAdapter();
+                            updateNoContentLayout();
+                        })
+                .show(theme);
     }
 
     public void showThemeAttributesDialog(StyleModel theme) {
@@ -325,98 +194,7 @@ public class ThemesEditor extends ResourceEditorFragment {
             SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
             return;
         }
-        BottomSheetDialog dialog = new BottomSheetDialog(requireContext());
-        var binding = PropertyPopupParentAttrBinding.inflate(getLayoutInflater());
-        dialog.setContentView(binding.getRoot());
-        dialog.show();
-
-        binding.title.setText(
-                String.format(
-                        Helper.getResString(R.string.resource_editor_attributes_title),
-                        theme.getStyleName()));
-
-        attributesAdapter = new PropertyInputItem.AttributesAdapter();
-        attributesAdapter.setOnItemClickListener(
-                new PropertyInputItem.AttributesAdapter.ItemClickListener() {
-                    @Override
-                    public void onItemClick(LinkedHashMap<String, String> attributes, String attr) {
-                        showAttributeDialog(theme, attr);
-                    }
-
-                    @Override
-                    public void onItemLongClick(
-                            LinkedHashMap<String, String> attributes, String attr) {
-                        new MaterialAlertDialogBuilder(requireContext())
-                                .setTitle(R.string.common_word_warning)
-                                .setMessage(
-                                        String.format(
-                                                Helper.getResString(
-                                                        R.string.dialog_msg_delete_confirm),
-                                                attr))
-                                .setPositiveButton(
-                                        R.string.common_word_yes,
-                                        (d, w) -> {
-                                            attributes.remove(attr);
-                                            theme.setAttributes(attributes);
-                                            attributesAdapter.submitList(
-                                                    new ArrayList<>(attributes.keySet()));
-                                            markDraftChanged(theme);
-                                        })
-                                .setNegativeButton(R.string.common_word_cancel, null)
-                                .create()
-                                .show();
-                    }
-                });
-        binding.recyclerView.setAdapter(attributesAdapter);
-        var dividerItemDecoration =
-                new DividerItemDecoration(
-                        binding.recyclerView.getContext(), LinearLayoutManager.VERTICAL);
-        binding.recyclerView.addItemDecoration(dividerItemDecoration);
-        var attributes = theme.getAttributes();
-        attributesAdapter.setAttributes(attributes);
-        List<String> keys = new ArrayList<>(attributes.keySet());
-        attributesAdapter.submitList(keys);
-
-        binding.add.setOnClickListener(v -> showAttributeDialog(theme, ""));
-    }
-
-    private void showAttributeDialog(StyleModel theme, String attr) {
-        boolean isEditing = !attr.isEmpty();
-
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(activity);
-        StyleEditorAddAttrBinding binding = StyleEditorAddAttrBinding.inflate(getLayoutInflater());
-
-        if (isEditing) {
-            binding.attrName.setText(attr);
-            binding.attrValue.setText(theme.getAttribute(attr));
-        }
-
-        dialog.setTitle(isEditing ? R.string.attr_title_edit : R.string.attr_title_create);
-
-        dialog.setPositiveButton(
-                Helper.getResString(R.string.common_word_save),
-                (d, which) -> {
-                    String attribute =
-                            Objects.requireNonNull(binding.attrName.getText()).toString();
-                    String value = Objects.requireNonNull(binding.attrValue.getText()).toString();
-
-                    if (attribute.isEmpty() || value.isEmpty()) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.error_fill_all_fields));
-                        return;
-                    }
-
-                    if (!attribute.equals(attr)) theme.getAttributes().remove(attr);
-
-                    theme.addAttribute(attribute, value);
-                    attributesAdapter.submitList(new ArrayList<>(theme.getAttributes().keySet()));
-                    attributesAdapter.notifyDataSetChanged();
-                    markDraftChanged(theme);
-                });
-
-        dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
-        dialog.setView(binding.getRoot());
-        dialog.show();
+        new ResourceAttributesDialog(this, theme).show(theme.getStyleName());
     }
 
     @Override

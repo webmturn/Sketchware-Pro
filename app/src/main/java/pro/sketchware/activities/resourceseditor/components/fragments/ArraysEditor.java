@@ -2,24 +2,17 @@ package pro.sketchware.activities.resourceseditor.components.fragments;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.recyclerview.widget.DividerItemDecoration;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Objects;
 import pro.sketchware.R;
-import pro.sketchware.activities.editor.property.PropertyInputItem;
 import pro.sketchware.activities.resourceseditor.ResourceEditorDraftState;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSaveResult;
 import pro.sketchware.activities.resourceseditor.ResourceEditorSnapshotCache;
@@ -27,9 +20,7 @@ import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.activities.resourceseditor.components.adapters.ArraysAdapter;
 import pro.sketchware.activities.resourceseditor.components.models.ArrayModel;
 import pro.sketchware.activities.resourceseditor.components.utils.ArraysEditorManager;
-import pro.sketchware.databinding.ArraysEditorAddAttrBinding;
 import pro.sketchware.databinding.ArraysEditorAddBinding;
-import pro.sketchware.databinding.PropertyPopupParentAttrBinding;
 import pro.sketchware.databinding.ResourcesEditorFragmentBinding;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
@@ -48,7 +39,6 @@ public class ArraysEditor extends ResourceEditorFragment {
     private ResourcesEditorFragmentBinding binding;
 
     public ArraysAdapter adapter;
-    private PropertyInputItem.AttributesAdapter attributesAdapter;
 
     private final ArrayList<ArrayModel> arraysList = new ArrayList<>();
     private HashMap<Integer, String> notesMap = new HashMap<>();
@@ -381,110 +371,7 @@ public class ArraysEditor extends ResourceEditorFragment {
             SketchwareUtil.toastError(Helper.getResString(R.string.common_error_an_error_occurred));
             return;
         }
-        BottomSheetDialog dialog = new BottomSheetDialog(requireContext());
-        var binding = PropertyPopupParentAttrBinding.inflate(getLayoutInflater());
-        dialog.setContentView(binding.getRoot());
-        dialog.show();
-
-        binding.title.setText(
-                String.format(
-                        Helper.getResString(R.string.resource_editor_attributes_title),
-                        array.getArrayName()));
-
-        attributesAdapter = new PropertyInputItem.AttributesAdapter();
-        attributesAdapter.setOnItemClickListener(
-                new PropertyInputItem.AttributesAdapter.ItemClickListener() {
-                    @Override
-                    public void onItemClick(LinkedHashMap<String, String> attributes, String attr) {
-                        showAttributeDialog(array, attr);
-                    }
-
-                    @Override
-                    public void onItemLongClick(
-                            LinkedHashMap<String, String> attributes, String attr) {
-                        new MaterialAlertDialogBuilder(requireContext())
-                                .setTitle(R.string.common_word_warning)
-                                .setMessage(
-                                        String.format(
-                                                Helper.getResString(
-                                                        R.string.dialog_msg_delete_confirm),
-                                                attr))
-                                .setPositiveButton(
-                                        R.string.common_word_yes,
-                                        (d, w) -> {
-                                            attributes.remove(attr);
-                                            array.setAttributes(attributes);
-                                            attributesAdapter.submitList(
-                                                    new ArrayList<>(attributes.keySet()));
-                                            markDraftChanged(array);
-                                        })
-                                .setNegativeButton(R.string.common_word_cancel, null)
-                                .create()
-                                .show();
-                    }
-                });
-        binding.recyclerView.setAdapter(attributesAdapter);
-        var dividerItemDecoration =
-                new DividerItemDecoration(
-                        binding.recyclerView.getContext(), LinearLayoutManager.VERTICAL);
-        binding.recyclerView.addItemDecoration(dividerItemDecoration);
-        var attributes = array.getAttributes();
-        attributesAdapter.setAttributes(attributes);
-        List<String> keys = new ArrayList<>(attributes.keySet());
-        attributesAdapter.submitList(keys);
-
-        binding.add.setOnClickListener(v -> showAttributeDialog(array, ""));
-    }
-
-    private void showAttributeDialog(ArrayModel array, String attr) {
-        boolean isEditing = !attr.isEmpty();
-
-        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(requireActivity());
-        ArraysEditorAddAttrBinding binding =
-                ArraysEditorAddAttrBinding.inflate(getLayoutInflater());
-
-        if (array.getArrayType() == ARRAYS_TYPES.INTEGER) {
-            binding.itemValue.setInputType(
-                    InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        } else {
-            binding.itemValue.setInputType(InputType.TYPE_CLASS_TEXT);
-        }
-
-        if (isEditing) {
-            binding.itemName.setText(attr);
-            binding.itemValue.setText(array.getAttribute(attr));
-        } else {
-            binding.itemName.setText("item" + (array.getAttributes().keySet().size() + 1));
-            binding.itemValue.requestFocus();
-        }
-
-        dialog.setTitle(
-                isEditing ? R.string.array_item_title_edit : R.string.array_item_title_create);
-
-        dialog.setPositiveButton(
-                Helper.getResString(R.string.common_word_save),
-                (d, which) -> {
-                    String attribute =
-                            Objects.requireNonNull(binding.itemName.getText()).toString();
-                    String value = Objects.requireNonNull(binding.itemValue.getText()).toString();
-
-                    if (attribute.isEmpty() || value.isEmpty()) {
-                        SketchwareUtil.toastError(
-                                Helper.getResString(R.string.error_fill_all_fields));
-                        return;
-                    }
-
-                    if (!attribute.equals(attr)) array.getAttributes().remove(attr);
-
-                    array.addAttribute(attribute, value);
-                    attributesAdapter.submitList(new ArrayList<>(array.getAttributes().keySet()));
-                    attributesAdapter.notifyDataSetChanged();
-                    markDraftChanged(array);
-                });
-
-        dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
-        dialog.setView(binding.getRoot());
-        dialog.show();
+        new ResourceAttributesDialog(this, array).show(array.getArrayName());
     }
 
     @Override

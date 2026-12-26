@@ -863,6 +863,72 @@ public class ResourceEditorLifecycleTest {
 
     @Test
     @SdkSuppress(minSdkVersion = 29)
+    public void duplicateStyleAndThemeNamesLeaveTheDraftUntouched() throws Exception {
+        withEditor(
+                (fixture, scenario) -> {
+                    awaitLoaded(scenario, "base");
+                    for (int tab :
+                            new int[] {ResourceEditorTabs.STYLES, ResourceEditorTabs.THEMES}) {
+                        boolean styles = tab == ResourceEditorTabs.STYLES;
+                        String existing = styles ? "ProbeStyle" : "ProbeTheme";
+                        scenario.onActivity(
+                                a -> {
+                                    if (styles) a.stylesEditor.showAddStyleDialog();
+                                    else a.themesEditor.showAddThemeDialog();
+                                });
+                        checkNameConflict(scenario, styles, existing, "Second");
+                        scenario.onActivity(
+                                a -> {
+                                    if (styles) {
+                                        a.stylesEditor.showEditStyleDialog(
+                                                list(a.stylesEditor, "stylesList", StyleModel.class)
+                                                        .get(1));
+                                    } else {
+                                        a.themesEditor.showEditThemeDialog(
+                                                list(a.themesEditor, "themesList", StyleModel.class)
+                                                        .get(1));
+                                    }
+                                });
+                        checkNameConflict(scenario, styles, existing, "Second");
+                    }
+                });
+    }
+
+    private static void checkNameConflict(
+            ActivityScenario<ResourcesEditorActivity> scenario,
+            boolean styles,
+            String existing,
+            String allowed) {
+        scenario.onActivity(
+                a -> {
+                    var editor = styles ? a.stylesEditor : a.themesEditor;
+                    String xml = editor.renderXml();
+                    long revision = editor.draftRevision();
+                    View dialog =
+                            WindowInspector.getGlobalWindowViews().stream()
+                                    .filter(
+                                            view ->
+                                                    view.isShown()
+                                                            && view.findViewById(R.id.style_name)
+                                                                    != null)
+                                    .findFirst()
+                                    .orElseThrow();
+                    EditText name = dialog.findViewById(R.id.style_name);
+                    name.setText(existing);
+                    View save = dialog.findViewById(android.R.id.button1);
+                    assertTrue(save.performClick());
+                    assertNotNull(name.getError());
+                    assertEquals(xml, editor.renderXml());
+                    assertEquals(revision, editor.draftRevision());
+                    name.setText(allowed);
+                    assertTrue(save.performClick());
+                    assertEquals(revision + 1, editor.draftRevision());
+                });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
     public void renamingAColorOrArrayKeepsTheActiveSearchFilter() throws Exception {
         withEditor(
                 (fixture, scenario) -> {
