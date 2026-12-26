@@ -2142,6 +2142,7 @@ Choosing a theme mode lets you personalize the app\'s appearance, notes:\n
     <string name="design_quit_message_confirm_save">Do you want to save your changes before quitting?</string>
     <string name="design_quit_title_exit_projet">Exit project</string>
     <string name="design_restore_data_message_confirm">Something went wrong and previous data was not saved. Would you like to recover it?</string>
+    <string name="design_discard_failed">Could not restore the original files. Your backups have been kept. Try again.</string>
     <string name="design_restore_data_title">Restore project data</string>
     <string name="design_run">Run</string>
     <string name="design_stop">Stop</string>
@@ -3322,7 +3323,6 @@ ACTION_VIEW
     <string name="style_no_parent">No Parent</string>
     <string name="style_title_create">Create new style</string>
     <string name="style_title_edit">Edit style</string>
-    <string name="styles_error_already_exists">\"%s\" is already exist</string>
     <string name="view_code_editor_title">XML Editor</string>
     <string name="view_editor_drag_delete">Drag here to delete</string>
     <string name="xml_cmd_add_new_command">Add new command</string>

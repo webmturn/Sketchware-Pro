@@ -1,4 +1,4 @@
-package pro.sketchware.activities.editor.manage.image.fragments;
+package pro.sketchware.activities.editor.manage;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -14,9 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.ResourceManager;
+import pro.sketchware.core.project.SketchwarePaths;
 
-final class ImageSaveFiles implements AutoCloseable {
-    private static final Logger LOG = Logger.getLogger(ImageSaveFiles.class.getName());
+public final class ResourceSaveFiles implements AutoCloseable {
+    private static final Logger LOG = Logger.getLogger(ResourceSaveFiles.class.getName());
 
     private record Original(Path target, Path backup) {}
 
@@ -27,18 +31,44 @@ final class ImageSaveFiles implements AutoCloseable {
     private Path staging;
     private boolean keepStaging;
 
-    ImageSaveFiles(Path stagingParent) {
+    public ResourceSaveFiles(Path stagingParent) {
         this.stagingParent = stagingParent;
     }
 
-    Path stage(Path target) throws IOException {
+    public Path stage(Path target) throws IOException {
         Path file = stagingDirectory().resolve(target.getFileName());
         Path previousTarget = targetsByStagedFile.putIfAbsent(file, target);
         if (previousTarget != null) {
             throw new IOException(
-                    "Image output name already staged: " + previousTarget + " and " + target);
+                    "Resource output name already staged: " + previousTarget + " and " + target);
         }
         return file;
+    }
+
+    public void save(
+            ResourceManager resources, ProjectDataStore store, Runnable update, Runnable restore)
+            throws IOException {
+        var backup = Paths.get(SketchwarePaths.getBackupPath(resources.projectId));
+        synchronized (store) {
+            try {
+                publish();
+                rememberOriginal(backup.resolve("resource"));
+                update.run();
+                if (!resources.saveToBackup())
+                    throw new IOException("Failed to save resource list");
+                rememberOriginal(backup.resolve("logic"));
+                rememberOriginal(backup.resolve("view"));
+                if (!store.saveAllBackup()) throw new IOException("Failed to save project backup");
+            } catch (IOException | RuntimeException failure) {
+                try {
+                    restore.run();
+                } catch (RuntimeException error) {
+                    failure.addSuppressed(error);
+                }
+                rollback(failure);
+                throw failure;
+            }
+        }
     }
 
     void publish() throws IOException {
@@ -70,7 +100,7 @@ final class ImageSaveFiles implements AutoCloseable {
             return;
         }
         if (!attributes.isRegularFile()) {
-            throw new IOException("Image save target is not a regular file: " + target);
+            throw new IOException("Resource save target is not a regular file: " + target);
         }
         Path backup = Files.createTempFile(stagingDirectory(), "previous-", ".tmp");
         Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
@@ -118,7 +148,7 @@ final class ImageSaveFiles implements AutoCloseable {
         return staging;
     }
 
-    private void createDirectory(Path directory) throws IOException {
+    void createDirectory(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             createDirectory(directory.getParent());
             Files.createDirectory(directory);

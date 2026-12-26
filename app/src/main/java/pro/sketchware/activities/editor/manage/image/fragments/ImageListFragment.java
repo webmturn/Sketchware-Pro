@@ -42,9 +42,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.ResourceSaveFiles;
 import pro.sketchware.activities.editor.manage.image.AddImageActivity;
 import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
 import pro.sketchware.activities.importicon.ImportIconActivity;
@@ -180,20 +180,14 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         if (sc_id == null || sc_id.isEmpty()) {
             return;
         }
-        projectImagesDirectory = ProjectDataManager.getResourceManager(sc_id).getImageDirPath();
-        ArrayList<ProjectResourceBean> imagesList =
-                ProjectDataManager.getResourceManager(sc_id).images;
-        if (imagesList != null) {
-            for (ProjectResourceBean next : imagesList) {
-                if (next.flipVertical == 0) {
-                    next.flipVertical = 1;
-                }
-                if (next.flipHorizontal == 0) {
-                    next.flipHorizontal = 1;
-                }
-                next.savedPos = 0;
-                images.add(next);
-            }
+        var resources = ProjectDataManager.getResourceManager(sc_id);
+        projectImagesDirectory = resources.getImageDirPath();
+        for (var image : resources.images) {
+            var draft = image.clone();
+            if (draft.flipVertical == 0) draft.flipVertical = 1;
+            if (draft.flipHorizontal == 0) draft.flipHorizontal = 1;
+            draft.savedPos = 0;
+            images.add(draft);
         }
     }
 
@@ -227,7 +221,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         Path imageDirectory = Paths.get(projectImagesDirectory).toAbsolutePath();
         var savedImages = new ArrayList<ProjectResourceBean>(images.size());
         ResourceManager resources = ProjectDataManager.getResourceManager(sc_id);
-        try (var files = new ImageSaveFiles(imageDirectory.getParent())) {
+        try (var files = new ResourceSaveFiles(imageDirectory.getParent())) {
             for (int i = 0; i < images.size(); i++) {
                 ProjectResourceBean image = images.get(i);
                 if (image.isNew || image.isEdited || image.savedPos != 0) {
@@ -237,35 +231,21 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                 }
             }
             // The project-level backup is used when discarding all edits.
-            resources.backupImages();
-            ArrayList<ProjectResourceBean> previousImages = resources.images;
-            try {
-                files.publish();
-                files.rememberOriginal(Paths.get(SketchwarePaths.getBackupPath(sc_id), "resource"));
-                resources.images = savedImages;
-                if (!resources.saveToBackup()) {
-                    throw new IOException("Failed to save image resource list");
-                }
-            } catch (IOException | RuntimeException failure) {
-                resources.images = previousImages;
-                files.rollback(failure);
-                throw failure;
-            }
+            if (!resources.backupImages())
+                throw new IOException("Could not back up project images");
+            var previous = resources.images;
+            files.save(
+                    resources,
+                    ProjectDataManager.getProjectDataManager(sc_id),
+                    () -> resources.images = savedImages,
+                    () -> resources.images = previous);
         }
         images = savedImages;
         iconColors.clear();
-
-        var store = ProjectDataManager.getProjectDataManager(sc_id);
-        CompletableFuture.runAsync(
-                () -> {
-                    synchronized (store) {
-                        store.saveAllBackup();
-                    }
-                });
     }
 
     private ProjectResourceBean stageImage(
-            ImageSaveFiles files, Path directory, ProjectResourceBean image, Path source)
+            ResourceSaveFiles files, Path directory, ProjectResourceBean image, Path source)
             throws IOException {
         String name = image.resName;
         String fileName;

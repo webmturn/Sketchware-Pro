@@ -91,7 +91,6 @@ import pro.sketchware.core.project.BlockHistoryManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectListManager;
-import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.settings.ApplicationSettings;
@@ -227,11 +226,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     void loadProject(boolean haveSavedState) {
-        ProjectDataManager.getProjectDataManager(sc_id, haveSavedState);
-        ProjectDataManager.getFileManager(sc_id, haveSavedState);
-        ResourceManager resourceManager =
-                ProjectDataManager.getResourceManager(sc_id, haveSavedState);
-        ProjectDataManager.getLibraryManager(sc_id, haveSavedState);
         if (!haveSavedState) ProjectDataManager.reloadProjectFromData(sc_id);
         if (!ProjectDataManager.canSaveProject(sc_id)) return;
         projectFilePaths =
@@ -241,8 +235,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                         ProjectListManager.getProjectById(sc_id));
         ViewHistoryManager.getInstance(sc_id);
         BlockHistoryManager.getInstance(sc_id);
-        // Resource backup is now lazy �?ensureBackedUp() is called
-        // before any resource modification, not eagerly on project open.
     }
 
     private ProjectFileBean getDefaultProjectFile() {
@@ -365,11 +357,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     void checkForUnsavedProjectData() {
-        if (ProjectDataManager.getLibraryManager(sc_id).hasBackup()
-                || ProjectDataManager.getFileManager(sc_id).hasBackup()
-                || ProjectDataManager.getResourceManager(sc_id).hasBackup()
-                || ProjectDataManager.getProjectDataManager(sc_id).hasViewBackup()
-                || ProjectDataManager.getProjectDataManager(sc_id).hasLogicBackup()) {
+        if (ProjectDataManager.hasProjectBackup(sc_id)) {
             askIfToRestoreOldUnsavedProjectData();
         }
     }
@@ -1029,62 +1017,29 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                 Helper.getResString(R.string.common_word_restore),
                 (v, which) -> {
                     if (!UIHelper.isClickThrottled()) {
-                        boolean hasLibraryBackup =
-                                ProjectDataManager.getLibraryManager(sc_id).hasBackup();
-                        boolean hasFileBackup =
-                                ProjectDataManager.getFileManager(sc_id).hasBackup();
-                        boolean hasResourceBackup =
-                                ProjectDataManager.getResourceManager(sc_id).hasBackup();
-                        boolean hasViewBackup =
-                                ProjectDataManager.getProjectDataManager(sc_id).hasViewBackup();
-                        boolean hasLogicBackup =
-                                ProjectDataManager.getProjectDataManager(sc_id).hasLogicBackup();
-                        if (hasLibraryBackup) {
-                            ProjectDataManager.getLibraryManager(sc_id).loadFromBackup();
-                        }
-                        if (hasFileBackup) {
-                            ProjectDataManager.getFileManager(sc_id).loadFromBackup();
-                        }
-                        if (hasResourceBackup) {
-                            ProjectDataManager.getResourceManager(sc_id).loadFromBackup();
-                        }
-                        if (hasViewBackup) {
-                            ProjectDataManager.getProjectDataManager(sc_id).loadViewFromBackup();
-                        }
-                        if (hasLogicBackup) {
-                            ProjectDataManager.getProjectDataManager(sc_id).loadLogicFromBackup();
-                        }
+                        var libraries = ProjectDataManager.getLibraryManager(sc_id);
+                        var files = ProjectDataManager.getFileManager(sc_id);
+                        var resources = ProjectDataManager.getResourceManager(sc_id);
+                        var data = ProjectDataManager.getProjectDataManager(sc_id);
+                        boolean hasLibraryBackup = libraries.loadChangedBackup();
+                        boolean hasFileBackup = files.loadChangedBackup();
+                        boolean hasResourceBackup = resources.loadChangedBackup();
+                        data.loadChangedViewBackup();
+                        data.loadChangedLogicBackup();
                         if (!ProjectDataManager.canSaveProject(sc_id)) {
                             v.dismiss();
                             showProjectLoadFailure();
                             return;
                         }
                         if (hasLibraryBackup) {
-                            ProjectDataManager.getFileManager(sc_id)
-                                    .syncWithLibrary(ProjectDataManager.getLibraryManager(sc_id));
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .removeFirebaseComponents(
-                                            ProjectDataManager.getLibraryManager(sc_id)
-                                                    .getFirebaseDB());
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .removeAdmobViewsAndComponents(
-                                            ProjectDataManager.getLibraryManager(sc_id).getAdmob(),
-                                            ProjectDataManager.getFileManager(sc_id));
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .removeMapViews(
-                                            ProjectDataManager.getLibraryManager(sc_id)
-                                                    .getGoogleMap(),
-                                            ProjectDataManager.getFileManager(sc_id));
+                            files.syncWithLibrary(libraries);
+                            data.removeFirebaseComponents(libraries.getFirebaseDB());
+                            data.removeAdmobViewsAndComponents(libraries.getAdmob(), files);
+                            data.removeMapViews(libraries.getGoogleMap(), files);
                         }
-                        if (hasFileBackup || hasLibraryBackup) {
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .syncWithFileManager(ProjectDataManager.getFileManager(sc_id));
-                        }
+                        if (hasFileBackup || hasLibraryBackup) data.syncWithFileManager(files);
                         if (hasResourceBackup) {
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .syncSounds(ProjectDataManager.getResourceManager(sc_id));
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .syncFonts(ProjectDataManager.getResourceManager(sc_id));
+                            data.syncMedia(resources);
                         }
                         refresh();
                         projectController.onBackupRestored();

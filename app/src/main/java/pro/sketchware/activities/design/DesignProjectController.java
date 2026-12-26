@@ -1,20 +1,17 @@
 package pro.sketchware.activities.design;
 
 import android.os.Bundle;
-
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
 import pro.sketchware.R;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.project.ProjectContentSnapshot;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.core.project.ProjectContentSnapshot;
-import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 
@@ -23,7 +20,7 @@ import pro.sketchware.util.SketchToast;
  *
  * <p>The controller keeps only a weak Activity reference so background work cannot retain a
  * destroyed editor. UI rendering remains in {@link DesignActivity}; project persistence and its
- * asynchronous sequencing live here.</p>
+ * asynchronous sequencing live here.
  */
 final class DesignProjectController {
     private static final String STATE_SAVED_CONTENT = "project_saved_content";
@@ -47,8 +44,12 @@ final class DesignProjectController {
             return;
         }
         ready = false;
-        savedContent = savedInstanceState == null ? null : savedInstanceState.getString(STATE_SAVED_CONTENT);
-        restoredBackup = savedInstanceState != null && savedInstanceState.getBoolean(STATE_RESTORED_BACKUP);
+        savedContent =
+                savedInstanceState == null
+                        ? null
+                        : savedInstanceState.getString(STATE_SAVED_CONTENT);
+        restoredBackup =
+                savedInstanceState != null && savedInstanceState.getBoolean(STATE_RESTORED_BACKUP);
         activity.onProjectLoadStarted();
         activity.showProjectLoadingDialog();
         BackgroundTasks.runIoIfAlive(
@@ -99,19 +100,26 @@ final class DesignProjectController {
 
     void requestClose(boolean automaticSave) {
         DesignActivity activity = getActivity();
-        if (activity == null || !ready || checkingClose || activity.isProjectDataRestoring()) return;
+        if (activity == null || !ready || checkingClose || activity.isProjectDataRestoring())
+            return;
         checkingClose = true;
         activity.showProjectLoadingDialog();
-        BackgroundTasks.callIoIfAlive(TaskHost.of(activity), "DesignActivity$ProjectChanges", () -> {
-            if (!ProjectDataManager.canSaveProject(projectId)) return CloseState.UNREADABLE;
-            // These states must be saved conservatively; no comparison can authorize discard.
-            if (restoredBackup || savedContent == null) return CloseState.CHANGED;
-            String current = ProjectContentSnapshot.capture(projectId);
-            if (!savedContent.equals(current)) {
-                return CloseState.CHANGED;
-            }
-            return CloseState.UNCHANGED;
-        }, state -> onCloseChecked(state, automaticSave), error -> onCloseCheckFailed(error, automaticSave));
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(activity),
+                "DesignActivity$ProjectChanges",
+                () -> {
+                    if (!ProjectDataManager.canSaveProject(projectId)) return CloseState.UNREADABLE;
+                    // These states must be saved conservatively; no comparison can authorize
+                    // discard.
+                    if (restoredBackup || savedContent == null) return CloseState.CHANGED;
+                    String current = ProjectContentSnapshot.capture(projectId);
+                    if (!savedContent.equals(current)) {
+                        return CloseState.CHANGED;
+                    }
+                    return CloseState.UNCHANGED;
+                },
+                state -> onCloseChecked(state, automaticSave),
+                error -> onCloseCheckFailed(error, automaticSave));
     }
 
     private void onCloseChecked(CloseState state, boolean automaticSave) {
@@ -147,11 +155,19 @@ final class DesignProjectController {
 
     private void recordSnapshotFailure(String message, Throwable error) {
         DesignActivity activity = getActivity();
-        if (activity != null) activity.recordProjectControllerFailure(message,
-                error instanceof RuntimeException runtime ? runtime : new RuntimeException(error));
+        if (activity != null)
+            activity.recordProjectControllerFailure(
+                    message,
+                    error instanceof RuntimeException runtime
+                            ? runtime
+                            : new RuntimeException(error));
     }
 
-    private enum CloseState { UNCHANGED, CHANGED, UNREADABLE }
+    private enum CloseState {
+        UNCHANGED,
+        CHANGED,
+        UNREADABLE
+    }
 
     void discardAndClose() {
         DesignActivity activity = getActivity();
@@ -164,7 +180,10 @@ final class DesignProjectController {
                 "DesignActivity$DiscardChangesProjectCloser",
                 this::discardInBackground,
                 this::finishAfterDiscard,
-                error -> finishAfterDiscard());
+                error -> {
+                    activity.dismissProjectLoadingDialog();
+                    SketchToast.warning(activity, R.string.design_discard_failed, 1).show();
+                });
     }
 
     void saveUnsavedChanges() {
@@ -185,9 +204,10 @@ final class DesignProjectController {
         if (activity == null) {
             return;
         }
-        RuntimeException runtimeError = error instanceof RuntimeException runtimeException
-                ? runtimeException
-                : new RuntimeException(error);
+        RuntimeException runtimeError =
+                error instanceof RuntimeException runtimeException
+                        ? runtimeException
+                        : new RuntimeException(error);
         activity.recordProjectControllerFailure("UnsavedChangesSaver failed", runtimeError);
     }
 
@@ -214,11 +234,15 @@ final class DesignProjectController {
         activity.updateBottomMenu();
         activity.refresh();
         if (savedInstanceState == null && !restoredBackup) {
-            BackgroundTasks.callIoIfAlive(TaskHost.of(activity), "DesignActivity$ProjectBaseline",
-                    () -> ProjectContentSnapshot.capture(projectId), content -> {
+            BackgroundTasks.callIoIfAlive(
+                    TaskHost.of(activity),
+                    "DesignActivity$ProjectBaseline",
+                    () -> ProjectContentSnapshot.capture(projectId),
+                    content -> {
                         savedContent = content;
                         finishLoading(savedInstanceState);
-                    }, error -> {
+                    },
+                    error -> {
                         recordSnapshotFailure("Project baseline failed", error);
                         finishLoading(savedInstanceState);
                     });
@@ -251,18 +275,23 @@ final class DesignProjectController {
         DesignActivity activity = getActivity();
         if (activity == null) return;
         activity.showProjectLoadingDialog();
-        BackgroundTasks.callIoIfAlive(TaskHost.of(activity), "DesignActivity$BackupLoader", () -> {
-            if (!ProjectDataManager.loadProjectBackup(projectId)) return false;
-            activity.loadProject(true);
-            return true;
-        }, restored -> {
-            if (restored) {
-                onBackupRestored();
-                onProjectLoaded(new Bundle());
-            } else {
-                onProjectLoadFailed();
-            }
-        }, error -> onProjectLoadFailed());
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(activity),
+                "DesignActivity$BackupLoader",
+                () -> {
+                    if (!ProjectDataManager.loadProjectBackup(projectId)) return false;
+                    activity.loadProject(true);
+                    return true;
+                },
+                restored -> {
+                    if (restored) {
+                        onBackupRestored();
+                        onProjectLoaded(new Bundle());
+                    } else {
+                        onProjectLoadFailed();
+                    }
+                },
+                error -> onProjectLoadFailed());
     }
 
     private void onProjectSaved(SaveResult result, boolean closeAfterSave) {
@@ -274,9 +303,10 @@ final class DesignProjectController {
             savedContent = result.content();
             restoredBackup = false;
             SketchToast.toast(
-                    activity.getApplicationContext(),
-                    Helper.getResString(R.string.common_message_complete_save),
-                    SketchToast.TOAST_NORMAL).show();
+                            activity.getApplicationContext(),
+                            Helper.getResString(R.string.common_message_complete_save),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
             activity.saveVersionCodeInformationToProject();
             activity.dismissProjectLoadingDialog();
             if (closeAfterSave) {
@@ -298,9 +328,10 @@ final class DesignProjectController {
 
     private static void showSaveFailed(DesignActivity activity) {
         SketchToast.toast(
-                activity.getApplicationContext(),
-                Helper.getResString(R.string.common_message_save_failed),
-                SketchToast.TOAST_WARNING).show();
+                        activity.getApplicationContext(),
+                        Helper.getResString(R.string.common_message_save_failed),
+                        SketchToast.TOAST_WARNING)
+                .show();
     }
 
     private void dismissLoadingDialog() {
@@ -310,24 +341,12 @@ final class DesignProjectController {
         }
     }
 
-    private void discardInBackground() {
-        DesignActivity activity = getActivity();
-        if (activity == null) {
-            return;
+    private void discardInBackground() throws IOException {
+        if (!ProjectDataManager.canSaveProject(projectId)) {
+            throw new IOException("Cannot discard changes in an unreadable project");
         }
-        if (!ProjectDataManager.canSaveProject(projectId)) return;
-        try {
-            ResourceManager resourceManager = ProjectDataManager.getResourceManager(projectId);
-            if (resourceManager.hasLazyBackup()) {
-                resourceManager.restoreImagesFromTemp();
-                resourceManager.restoreSoundsFromTemp();
-                resourceManager.restoreFontsFromTemp();
-            }
-            ProjectDataManager.discardAll();
-        } catch (RuntimeException error) {
-            activity.recordProjectControllerFailure(
-                    "DiscardChangesProjectCloser cleanup failed", error);
-        }
+        ProjectDataManager.getResourceManager(projectId).restoreBackups();
+        ProjectDataManager.discardAll();
     }
 
     private void finishAfterDiscard() {
@@ -355,7 +374,7 @@ final class DesignProjectController {
         return new SaveResult(false, null);
     }
 
-    private record SaveResult(boolean saved, String content) { }
+    private record SaveResult(boolean saved, String content) {}
 
     /** Persists views, logic, files, resources, and libraries in parallel. */
     private static boolean saveProjectDataToFiles(String projectId) {
@@ -363,16 +382,22 @@ final class DesignProjectController {
         ProjectDataManager.getResourceManager(projectId).cleanupAllResources();
         ExecutorService pool = Executors.newFixedThreadPool(4);
         try {
-            CompletableFuture<Boolean> fileFuture = CompletableFuture.supplyAsync(
-                    () -> ProjectDataManager.getFileManager(projectId).saveToData(), pool);
-            CompletableFuture<Boolean> dataFuture = CompletableFuture.supplyAsync(
-                    () -> ProjectDataManager.getProjectDataManager(projectId).saveAllData(), pool);
-            CompletableFuture<Boolean> resourceFuture = CompletableFuture.supplyAsync(
-                    () -> ProjectDataManager.getResourceManager(projectId).saveToData(), pool);
-            CompletableFuture<Boolean> libraryFuture = CompletableFuture.supplyAsync(
-                    () -> ProjectDataManager.getLibraryManager(projectId).saveToData(), pool);
-            CompletableFuture.allOf(
-                    fileFuture, dataFuture, resourceFuture, libraryFuture).join();
+            CompletableFuture<Boolean> fileFuture =
+                    CompletableFuture.supplyAsync(
+                            () -> ProjectDataManager.getFileManager(projectId).saveToData(), pool);
+            CompletableFuture<Boolean> dataFuture =
+                    CompletableFuture.supplyAsync(
+                            () -> ProjectDataManager.getProjectDataManager(projectId).saveAllData(),
+                            pool);
+            CompletableFuture<Boolean> resourceFuture =
+                    CompletableFuture.supplyAsync(
+                            () -> ProjectDataManager.getResourceManager(projectId).saveToData(),
+                            pool);
+            CompletableFuture<Boolean> libraryFuture =
+                    CompletableFuture.supplyAsync(
+                            () -> ProjectDataManager.getLibraryManager(projectId).saveToData(),
+                            pool);
+            CompletableFuture.allOf(fileFuture, dataFuture, resourceFuture, libraryFuture).join();
             return fileFuture.join()
                     && dataFuture.join()
                     && resourceFuture.join()
@@ -392,8 +417,7 @@ final class DesignProjectController {
                 recordSnapshotFailure("Unsaved project change check failed", error);
             }
         }
-        ProjectDataStore projectDataStore =
-                ProjectDataManager.getProjectDataManager(projectId);
+        ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(projectId);
         synchronized (projectDataStore) {
             projectDataStore.saveAllBackup();
         }

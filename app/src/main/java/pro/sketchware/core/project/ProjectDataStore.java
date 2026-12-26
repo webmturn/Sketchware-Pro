@@ -7,15 +7,14 @@ import com.google.gson.GsonBuilder;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.StringReader;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -230,13 +229,6 @@ public class ProjectDataStore {
         fileUtil.deleteFileByPath(backupDir + File.separator + "logic");
     }
 
-    private String decryptFileToString(String filePath) throws IOException {
-        byte[] fileBytes = fileUtil.readFileBytes(filePath);
-        if (fileBytes == null && new File(filePath).length() > 0L)
-            throw new IOException("Failed to read project data file: " + filePath);
-        return fileUtil.decryptToString(fileBytes);
-    }
-
     private byte[] encryptStringForStorage(String content, String filePath) throws IOException {
         try {
             return fileUtil.encryptString(
@@ -248,52 +240,13 @@ public class ProjectDataStore {
         }
     }
 
-    private void loadLogicFromPath(String logicPath, String sourceName) {
-        try {
-            logicLoadState.read(
-                    () -> {
-                        try (BufferedReader reader =
-                                new BufferedReader(
-                                        new StringReader(decryptFileToString(logicPath)))) {
-                            readLogicData(reader);
-                        }
-                    });
-        } catch (IOException | RuntimeException e) {
-            logicLoadState.failed(e);
-            Log.e(
-                    "ProjectDataStore",
-                    "Failed to load "
-                            + sourceName
-                            + " for project "
-                            + projectId
-                            + " from "
-                            + logicPath,
-                    e);
-        }
+    private boolean loadLogicIfPresent(ProjectMetadataFile file) {
+        return ProjectMetadataFile.loadIfPresent(
+                file, fileUtil, logicLoadState, this::readLogicData);
     }
 
-    private void loadViewFromPath(String viewPath, String sourceName) {
-        try {
-            viewLoadState.read(
-                    () -> {
-                        try (BufferedReader reader =
-                                new BufferedReader(
-                                        new StringReader(decryptFileToString(viewPath)))) {
-                            readViewData(reader);
-                        }
-                    });
-        } catch (IOException | RuntimeException e) {
-            viewLoadState.failed(e);
-            Log.e(
-                    "ProjectDataStore",
-                    "Failed to load "
-                            + sourceName
-                            + " for project "
-                            + projectId
-                            + " from "
-                            + viewPath,
-                    e);
-        }
+    private boolean loadViewIfPresent(ProjectMetadataFile file) {
+        return ProjectMetadataFile.loadIfPresent(file, fileUtil, viewLoadState, this::readViewData);
     }
 
     /**
@@ -366,20 +319,40 @@ public class ProjectDataStore {
         for (String key : blockKeysToRemove) blockMap.remove(key);
     }
 
-    /**
-     * Resets font references in setTypeface blocks to {@code "default_font"} if the referenced font
-     * no longer exists in the resource manager.
-     *
-     * @param resourceManager the resource manager with current font list
-     */
-    public void syncFonts(ResourceManager resourceManager) {
-        HashSet<String> fontNames = new HashSet<>(resourceManager.getFontNames());
-        for (HashMap<String, ArrayList<BlockBean>> fileBlocks : blockMap.values()) {
-            for (ArrayList<BlockBean> blocks : fileBlocks.values()) {
-                for (BlockBean blockBean : blocks) {
-                    if ("setTypeface".equals(blockBean.opCode)
-                            && !fontNames.contains(blockBean.parameters.get(1)))
-                        blockBean.parameters.set(1, "default_font");
+    public void syncMedia(ResourceManager resources) {
+        syncSounds(resources, null);
+        syncFonts(resources, null);
+    }
+
+    public void syncFonts(ResourceManager resources, Map<BlockBean, String> previous) {
+        resetMissingMedia(
+                Set.of("setTypeface"),
+                new HashSet<>(resources.getFontNames()),
+                "default_font",
+                previous);
+    }
+
+    public void syncSounds(ResourceManager resources, Map<BlockBean, String> previous) {
+        resetMissingMedia(
+                Set.of("mediaplayerCreate", "soundpoolLoad"),
+                new HashSet<>(resources.getSoundNames()),
+                "",
+                previous);
+    }
+
+    private void resetMissingMedia(
+            Set<String> operations,
+            Set<String> names,
+            String fallback,
+            Map<BlockBean, String> previous) {
+        for (var file : blockMap.values()) {
+            for (var blocks : file.values()) {
+                for (var block : blocks) {
+                    if (!operations.contains(block.opCode) || block.parameters.size() < 2) continue;
+                    String name = block.parameters.get(1);
+                    if (fallback.equals(name) || names.contains(name)) continue;
+                    if (previous != null) previous.put(block, name);
+                    block.parameters.set(1, fallback);
                 }
             }
         }
@@ -1009,31 +982,13 @@ public class ProjectDataStore {
         return filteredComponents;
     }
 
-    public void syncSounds(ResourceManager resourceManager) {
-        HashSet<String> soundNames = new HashSet<>(resourceManager.getSoundNames());
-        for (HashMap<String, ArrayList<BlockBean>> fileBlocks : blockMap.values()) {
-            for (ArrayList<BlockBean> blocks : fileBlocks.values()) {
-                for (BlockBean blockBean : blocks) {
-                    if (blockBean.opCode.equals("mediaplayerCreate")
-                            && !soundNames.contains(blockBean.parameters.get(1)))
-                        blockBean.parameters.set(1, "");
-                    if (blockBean.opCode.equals("soundpoolLoad")
-                            && !soundNames.contains(blockBean.parameters.get(1)))
-                        blockBean.parameters.set(1, "");
-                }
-            }
-        }
-    }
-
     public void addVariable(String fileName, int variableType, String variableName) {
         if (!variableMap.containsKey(fileName)) variableMap.put(fileName, new ArrayList<>());
         variableMap.get(fileName).add(new Pair<>(variableType, variableName));
     }
 
     public boolean hasLogicBackup() {
-        return hasDistinctBackup(
-                SketchwarePaths.getBackupPath(projectId) + File.separator + "logic",
-                SketchwarePaths.getDataPath(projectId) + File.separator + "logic");
+        return ProjectMetadataFile.changedBackup(fileUtil, projectId, "logic") != null;
     }
 
     public ArrayList<VariableReference> findVariableReferences(
@@ -1172,23 +1127,7 @@ public class ProjectDataStore {
     }
 
     public boolean hasViewBackup() {
-        return hasDistinctBackup(
-                SketchwarePaths.getBackupPath(projectId) + File.separator + "view",
-                SketchwarePaths.getDataPath(projectId) + File.separator + "view");
-    }
-
-    private boolean hasDistinctBackup(String backupPath, String dataPath) {
-        if (!fileUtil.exists(backupPath)) return false;
-        byte[] backupBytes = fileUtil.readFileBytes(backupPath);
-        if (backupBytes == null || backupBytes.length == 0) return false;
-        byte[] dataBytes = fileUtil.readFileBytes(dataPath);
-        return dataBytes == null || !Arrays.equals(backupBytes, dataBytes);
-    }
-
-    private boolean hasUsableBackup(String backupPath) {
-        if (!fileUtil.exists(backupPath)) return false;
-        byte[] backupBytes = fileUtil.readFileBytes(backupPath);
-        return backupBytes != null && backupBytes.length > 0;
+        return ProjectMetadataFile.changedBackup(fileUtil, projectId, "view") != null;
     }
 
     public boolean hasComponent(String fileName, int componentType, String componentId) {
@@ -1217,9 +1156,7 @@ public class ProjectDataStore {
     }
 
     public void loadLogicFromData() {
-        String logicPath = SketchwarePaths.getDataPath(projectId) + File.separator + "logic";
-        if (!fileUtil.exists(logicPath)) return;
-        loadLogicFromPath(logicPath, "logic data");
+        loadLogicIfPresent(ProjectMetadataFile.data(fileUtil, projectId, "logic"));
     }
 
     public boolean hasListVariable(String fileName, int listType, String listName) {
@@ -1257,9 +1194,11 @@ public class ProjectDataStore {
     }
 
     public void loadLogicFromBackup() {
-        String logicPath = SketchwarePaths.getBackupPath(projectId) + File.separator + "logic";
-        if (!hasUsableBackup(logicPath)) return;
-        loadLogicFromPath(logicPath, "logic backup");
+        loadLogicIfPresent(ProjectMetadataFile.backup(fileUtil, projectId, "logic"));
+    }
+
+    public boolean loadChangedLogicBackup() {
+        return loadLogicIfPresent(ProjectMetadataFile.changedBackup(fileUtil, projectId, "logic"));
     }
 
     public boolean hasComponentOfType(String fileName, int componentType) {
@@ -1304,9 +1243,7 @@ public class ProjectDataStore {
     }
 
     public void loadViewFromData() {
-        String viewPath = SketchwarePaths.getDataPath(projectId) + File.separator + "view";
-        if (!fileUtil.exists(viewPath)) return;
-        loadViewFromPath(viewPath, "view data");
+        loadViewIfPresent(ProjectMetadataFile.data(fileUtil, projectId, "view"));
     }
 
     public void removeComponentsByType(String fileName, int componentType) {
@@ -1342,9 +1279,11 @@ public class ProjectDataStore {
     }
 
     public void loadViewFromBackup() {
-        String viewPath = SketchwarePaths.getBackupPath(projectId) + File.separator + "view";
-        if (!hasUsableBackup(viewPath)) return;
-        loadViewFromPath(viewPath, "view backup");
+        loadViewIfPresent(ProjectMetadataFile.backup(fileUtil, projectId, "view"));
+    }
+
+    public boolean loadChangedViewBackup() {
+        return loadViewIfPresent(ProjectMetadataFile.changedBackup(fileUtil, projectId, "view"));
     }
 
     public boolean hasView(String fileName, String viewId) {
@@ -1449,22 +1388,9 @@ public class ProjectDataStore {
     }
 
     public boolean saveAllData() {
-        if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        String basePath = SketchwarePaths.getDataPath(projectId);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        CompletableFuture<Boolean> viewFuture =
-                CompletableFuture.supplyAsync(
-                        () -> saveViewFile(basePath + File.separator + "view"), pool);
-        CompletableFuture<Boolean> logicFuture =
-                CompletableFuture.supplyAsync(
-                        () -> saveLogicFile(basePath + File.separator + "logic"), pool);
-        boolean viewOk = viewFuture.join();
-        boolean logicOk = logicFuture.join();
-        pool.shutdown();
-        if (viewOk && logicOk) {
-            deleteBackupFiles();
-        }
-        return viewOk && logicOk;
+        if (!saveViewAndLogic(SketchwarePaths.getDataPath(projectId))) return false;
+        deleteBackupFiles();
+        return true;
     }
 
     @SuppressWarnings("unchecked")
@@ -1504,19 +1430,25 @@ public class ProjectDataStore {
     }
 
     public boolean saveAllBackup() {
+        return saveViewAndLogic(SketchwarePaths.getBackupPath(projectId));
+    }
+
+    private boolean saveViewAndLogic(String directory) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        String basePath = SketchwarePaths.getBackupPath(projectId);
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        CompletableFuture<Boolean> viewFuture =
-                CompletableFuture.supplyAsync(
-                        () -> saveViewFile(basePath + File.separator + "view"), pool);
-        CompletableFuture<Boolean> logicFuture =
-                CompletableFuture.supplyAsync(
-                        () -> saveLogicFile(basePath + File.separator + "logic"), pool);
-        boolean viewOk = viewFuture.join();
-        boolean logicOk = logicFuture.join();
-        pool.shutdown();
-        return viewOk && logicOk;
+        try {
+            var view =
+                    CompletableFuture.supplyAsync(
+                            () -> saveViewFile(directory + File.separator + "view"), pool);
+            var logic =
+                    CompletableFuture.supplyAsync(
+                            () -> saveLogicFile(directory + File.separator + "logic"), pool);
+            // Both writers must finish before a failed save can be rolled back.
+            CompletableFuture.allOf(view, logic).join();
+            return view.join() && logic.join();
+        } finally {
+            pool.shutdown();
+        }
     }
 
     public void removeBlockEntry(String fileName, String blockKey) {

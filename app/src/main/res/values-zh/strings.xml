@@ -167,6 +167,7 @@
     <string name="design_quit_message_confirm_save">退出前是否要保存更改？</string>
     <string name="design_quit_title_exit_projet">退出项目</string>
     <string name="design_restore_data_message_confirm">出现问题，之前的数据未保存。是否要恢复？</string>
+    <string name="design_discard_failed">无法恢复原文件，已保留备份。请重试。</string>
     <string name="design_restore_data_title">恢复项目数据</string>
     <string name="design_run">运行</string>
     <string name="design_stop">停止</string>
@@ -2020,7 +2021,6 @@
     <string name="style_hint_parent">样式父级</string>
     <string name="style_title_create">创建新样式</string>
     <string name="style_title_edit">编辑样式</string>
-    <string name="styles_error_already_exists">\"%s\" 已存在</string>
 
     <!-- ========== XML 命令 ========== -->
     <string name="xml_cmd_add_new_command">添加新命令</string>

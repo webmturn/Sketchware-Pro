@@ -1,38 +1,27 @@
 package pro.sketchware.activities.editor.manage.image;
 
-
-import pro.sketchware.util.Helper;
-import androidx.activity.OnBackPressedCallback;
-import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.viewpager.widget.ViewPager;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-
-import java.io.IOException;
-import java.lang.ref.WeakReference;
-
-import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.activities.editor.manage.image.fragments.ImageCollectionFragment;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.activities.editor.manage.image.fragments.ImageListFragment;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.MediaSave;
+import pro.sketchware.activities.editor.manage.image.fragments.ImageCollectionFragment;
+import pro.sketchware.activities.editor.manage.image.fragments.ImageListFragment;
+import pro.sketchware.core.project.ImageCollectionManager;
+import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.databinding.ManageImageBinding;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
 
-public class ManageImageActivity extends BaseAppCompatActivity implements ViewPager.OnPageChangeListener {
+public class ManageImageActivity extends BaseAppCompatActivity
+        implements ViewPager.OnPageChangeListener {
     private String sc_id;
     private ImageListFragment projectImagesFragment;
     private ImageCollectionFragment collectionImagesFragment;
@@ -44,12 +33,10 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
     }
 
     @Override
-    public void onPageScrollStateChanged(int state) {
-    }
+    public void onPageScrollStateChanged(int state) {}
 
     @Override
-    public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
-    }
+    public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {}
 
     public void setCurrentPage(int i) {
         binding.viewPager.setCurrentItem(i);
@@ -66,34 +53,22 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (projectImagesFragment.isSelecting) {
-                    projectImagesFragment.setSelectionMode(false);
-                } else if (collectionImagesFragment.isSelecting()) {
-                    collectionImagesFragment.unselectAll();
-                    binding.layoutBtnImport.setVisibility(View.GONE);
-                } else {
-                    showLoadingDialog();
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> new SaveImagesAsyncTask(ManageImageActivity.this).execute(), 500L);
-                }
-            }
-        });
         binding = ManageImageBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         setSupportActionBar(binding.topAppBar);
         binding.topAppBar.setTitle(R.string.design_actionbar_title_manager_image);
-        binding.topAppBar.setNavigationOnClickListener(v -> {
-            if (!UIHelper.isClickThrottled()) {
-                getOnBackPressedDispatcher().onBackPressed();
-            }
-        });
+        binding.topAppBar.setNavigationOnClickListener(
+                v -> {
+                    if (!UIHelper.isClickThrottled()) {
+                        getOnBackPressedDispatcher().onBackPressed();
+                    }
+                });
         if (savedInstanceState == null) {
             sc_id = getIntent().getStringExtra("sc_id");
         } else {
@@ -105,6 +80,7 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
             return;
         }
 
+        MediaSave.bind(this, this::cancelSelection, this::saveChanges);
         binding.viewPager.setAdapter(new PagerAdapter(getSupportFragmentManager()));
         binding.viewPager.setOffscreenPageLimit(2);
         binding.viewPager.addOnPageChangeListener(this);
@@ -141,49 +117,31 @@ public class ManageImageActivity extends BaseAppCompatActivity implements ViewPa
         }
     }
 
-    private static class SaveImagesAsyncTask {
-        private final WeakReference<ManageImageActivity> activity;
-
-        public SaveImagesAsyncTask(ManageImageActivity activity) {
-            this.activity = new WeakReference<>(activity);
+    private boolean cancelSelection() {
+        if (projectImagesFragment.isSelecting) {
+            projectImagesFragment.setSelectionMode(false);
+        } else if (collectionImagesFragment.isSelecting()) {
+            collectionImagesFragment.unselectAll();
+            binding.layoutBtnImport.setVisibility(View.GONE);
+        } else {
+            return false;
         }
+        return true;
+    }
 
-        public void execute() {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(activity), "ManageImageActivity$SaveImagesAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
-        }
+    private void saveChanges(MediaSave save) {
+        var current = ProjectDataManager.getResourceManager(sc_id).images;
+        save.start(
+                this,
+                projectImagesFragment.getImages(),
+                current,
+                projectImagesFragment::saveImages);
+    }
 
-        private void onSuccess() {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            activity.setResult(Activity.RESULT_OK);
-            activity.finish();
-            ImageCollectionManager.getInstance().clearCollections();
-        }
-
-        private void doWork() throws IOException {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            activity.projectImagesFragment.saveImages();
-        }
-
-        private void onError(Throwable error) {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return Helper.getResString(R.string.common_error_an_error_occurred) + "[" + errorMessage + "]";
-        }
+    @Override
+    public void onDestroy() {
+        if (isFinishing()) ImageCollectionManager.getInstance().clearCollections();
+        super.onDestroy();
     }
 
     private class PagerAdapter extends FragmentPagerAdapter {

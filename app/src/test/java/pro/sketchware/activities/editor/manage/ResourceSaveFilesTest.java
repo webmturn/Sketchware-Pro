@@ -1,4 +1,4 @@
-package pro.sketchware.activities.editor.manage.image.fragments;
+package pro.sketchware.activities.editor.manage;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -13,7 +13,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-public class ImageSaveFilesTest {
+public class ResourceSaveFilesTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
@@ -22,7 +22,7 @@ public class ImageSaveFilesTest {
         Path first = root.resolve("images/icon.png");
         Path second = root.resolve("thumbs/icon.png");
         Path staged;
-        try (var files = new ImageSaveFiles(root)) {
+        try (var files = new ResourceSaveFiles(root)) {
             staged = write(files.stage(first), "first image");
 
             IOException collision = assertThrows(IOException.class, () -> files.stage(second));
@@ -42,7 +42,7 @@ public class ImageSaveFilesTest {
         Path image = root.resolve("images/icon.xml");
         Path svg = root.resolve("converted-vectors/icon.svg");
         Path staged;
-        try (var files = new ImageSaveFiles(root)) {
+        try (var files = new ResourceSaveFiles(root)) {
             staged = write(files.stage(image), "vector");
             write(files.stage(svg), "source");
             files.publish();
@@ -59,7 +59,7 @@ public class ImageSaveFilesTest {
         Path added = root.resolve("converted-vectors/new.svg");
         Path blocked = folder.newFolder("blocked.xml").toPath();
         Path staged;
-        try (var files = new ImageSaveFiles(root)) {
+        try (var files = new ResourceSaveFiles(root)) {
             staged = write(files.stage(original), "changed");
             write(files.stage(added), "added");
             write(files.stage(blocked), "blocked");

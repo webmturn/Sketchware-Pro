@@ -2,13 +2,14 @@ package pro.sketchware.core.project;
 
 /**
  * Singleton factory for obtaining project-scoped manager instances.
- * <p>
- * Each manager is cached and associated with a single project ID ({@code sc_id}).
- * If a different project ID is requested, the previous manager is closed and a new
- * one is created. All managers follow the same lifecycle:
+ *
+ * <p>Each manager is cached and associated with a single project ID ({@code sc_id}). If a different
+ * project ID is requested, the previous manager is closed and a new one is created. All managers
+ * follow the same lifecycle:
+ *
  * <ol>
- *   <li>{@code getXxxManager(sc_id)} — creates or returns cached instance</li>
- *   <li>{@code closeXxxManager()} — persists pending changes to backup and releases the instance</li>
+ *   <li>{@code getXxxManager(sc_id)} — creates or returns cached instance
+ *   <li>{@code closeXxxManager()} — persists pending changes to backup and releases the instance
  * </ol>
  *
  * @see ProjectDataStore
@@ -40,8 +41,12 @@ public class ProjectDataManager {
         LibraryManager libraries = libraryManager;
         return (data == null || !projectId.equals(data.projectId) || data.canSave())
                 && (files == null || !projectId.equals(files.projectId) || files.canSave())
-                && (resources == null || !projectId.equals(resources.projectId) || resources.canSave())
-                && (libraries == null || !projectId.equals(libraries.projectId) || libraries.canSave());
+                && (resources == null
+                        || !projectId.equals(resources.projectId)
+                        || resources.canSave())
+                && (libraries == null
+                        || !projectId.equals(libraries.projectId)
+                        || libraries.canSave());
     }
 
     public static synchronized boolean hasProjectBackup(String projectId) {
@@ -54,29 +59,31 @@ public class ProjectDataManager {
 
     /** Recovery stays in memory; failed backups never authorize writing over the original. */
     public static synchronized boolean loadProjectBackup(String projectId) {
-        ProjectDataStore data = getProjectDataManager(projectId);
-        ProjectFileManager files = getFileManager(projectId);
-        ResourceManager resources = getResourceManager(projectId);
-        LibraryManager libraries = getLibraryManager(projectId);
-        if (data.hasViewBackup()) data.loadViewFromBackup();
-        if (data.hasLogicBackup()) data.loadLogicFromBackup();
-        if (files.hasBackup()) files.loadFromBackup();
-        if (resources.hasBackup()) resources.loadFromBackup();
-        if (libraries.hasBackup()) libraries.loadFromBackup();
+        requireProjectId(projectId);
+        // canSaveProject opens missing managers with backup preference. Only cached ones need a
+        // refresh.
+        if (projectDataStore != null && projectId.equals(projectDataStore.projectId)) {
+            projectDataStore.loadChangedViewBackup();
+            projectDataStore.loadChangedLogicBackup();
+        }
+        if (projectFileManager != null && projectId.equals(projectFileManager.projectId)) {
+            projectFileManager.loadChangedBackup();
+        }
+        if (resourceManager != null && projectId.equals(resourceManager.projectId)) {
+            resourceManager.loadChangedBackup();
+        }
+        if (libraryManager != null && projectId.equals(libraryManager.projectId)) {
+            libraryManager.loadChangedBackup();
+        }
         return canSaveProject(projectId);
     }
 
     /** A fresh editor must check canonical files even if a UI helper already opened a backup. */
     public static synchronized void reloadProjectFromData(String projectId) {
-        ProjectDataStore data = getProjectDataManager(projectId, false);
-        ProjectFileManager files = getFileManager(projectId, false);
-        ResourceManager resources = getResourceManager(projectId, false);
-        LibraryManager libraries = getLibraryManager(projectId, false);
-        data.loadViewFromData();
-        data.loadLogicFromData();
-        files.loadFromData();
-        resources.loadFromData();
-        libraries.loadFromData();
+        getProjectDataManager(projectId, false);
+        getFileManager(projectId, false);
+        getResourceManager(projectId, false);
+        getLibraryManager(projectId, false);
     }
 
     private static void requireProjectId(String sc_id) {
@@ -85,16 +92,22 @@ public class ProjectDataManager {
         }
     }
 
-    private static IllegalStateException createManagerCloseFailure(String managerName, String currentProjectId, String requestedProjectId) {
-        return new IllegalStateException("Failed to save " + managerName + " backup for project "
-                + currentProjectId + " before switching to project " + requestedProjectId);
+    private static IllegalStateException createManagerCloseFailure(
+            String managerName, String currentProjectId, String requestedProjectId) {
+        return new IllegalStateException(
+                "Failed to save "
+                        + managerName
+                        + " backup for project "
+                        + currentProjectId
+                        + " before switching to project "
+                        + requestedProjectId);
     }
 
     /**
      * Clears all cached manager instances without saving.
-     * <p>
-     * Unlike the individual {@code closeXxx()} methods, this does not persist
-     * pending changes to backup or data files.
+     *
+     * <p>Unlike the individual {@code closeXxx()} methods, this does not persist pending changes to
+     * backup or data files.
      */
     public static synchronized void clearAll() {
         projectDataStore = null;
@@ -105,9 +118,9 @@ public class ProjectDataManager {
 
     /**
      * Discards unsaved changes for all cached manager instances and releases them.
-     * <p>
-     * This removes backup files and temporary resource copies so discarded edits
-     * are not offered for restore later.
+     *
+     * <p>This removes backup files and temporary resource copies so discarded edits are not offered
+     * for restore later.
      */
     public static synchronized void discardAll() {
         if (projectDataStore != null) {
@@ -127,9 +140,8 @@ public class ProjectDataManager {
     }
 
     /**
-     * Saves pending changes via {@link ProjectDataStore#saveAllBackup()} and
-     * releases the cached {@link ProjectDataStore} instance.
-     * Does nothing if no data manager is currently open.
+     * Saves pending changes via {@link ProjectDataStore#saveAllBackup()} and releases the cached
+     * {@link ProjectDataStore} instance. Does nothing if no data manager is currently open.
      */
     public static synchronized boolean closeDataManager() {
         if (projectDataStore != null) {
@@ -143,9 +155,8 @@ public class ProjectDataManager {
     }
 
     /**
-     * Saves pending changes via {@link ProjectFileManager#saveToBackup()} and
-     * releases the cached {@link ProjectFileManager} instance.
-     * Does nothing if no file manager is currently open.
+     * Saves pending changes via {@link ProjectFileManager#saveToBackup()} and releases the cached
+     * {@link ProjectFileManager} instance. Does nothing if no file manager is currently open.
      */
     public static synchronized boolean closeFileManager() {
         if (projectFileManager != null) {
@@ -159,9 +170,8 @@ public class ProjectDataManager {
     }
 
     /**
-     * Saves pending changes via {@link LibraryManager#saveToBackup()} and
-     * releases the cached {@link LibraryManager} instance.
-     * Does nothing if no library manager is currently open.
+     * Saves pending changes via {@link LibraryManager#saveToBackup()} and releases the cached
+     * {@link LibraryManager} instance. Does nothing if no library manager is currently open.
      */
     public static synchronized boolean closeLibraryManager() {
         if (libraryManager != null) {
@@ -175,9 +185,8 @@ public class ProjectDataManager {
     }
 
     /**
-     * Saves pending changes via {@link ResourceManager#saveToBackup()} and
-     * releases the cached {@link ResourceManager} instance.
-     * Does nothing if no resource manager is currently open.
+     * Saves pending changes via {@link ResourceManager#saveToBackup()} and releases the cached
+     * {@link ResourceManager} instance. Does nothing if no resource manager is currently open.
      */
     public static synchronized boolean closeResourceManager() {
         if (resourceManager != null) {
@@ -191,8 +200,8 @@ public class ProjectDataManager {
     }
 
     /**
-     * Returns the cached {@link ProjectDataStore} for the given project,
-     * creating one if necessary. Loads from backup if available.
+     * Returns the cached {@link ProjectDataStore} for the given project, creating one if necessary.
+     * Loads from backup if available.
      *
      * @param sc_id the project identifier (e.g. {@code "601"})
      * @return the project data store instance
@@ -205,8 +214,8 @@ public class ProjectDataManager {
      * Returns the cached {@link ProjectDataStore} for the given project.
      *
      * @param sc_id the project identifier (e.g. {@code "601"})
-     * @param load  if {@code true}, prefers backup files over data files;
-     *              if {@code false}, always loads from the canonical data files
+     * @param load if {@code true}, prefers backup files over data files; if {@code false}, always
+     *     loads from the canonical data files
      * @return the project data store instance
      */
     public static synchronized ProjectDataStore getProjectDataManager(String sc_id, boolean load) {
@@ -217,30 +226,17 @@ public class ProjectDataManager {
                 throw createManagerCloseFailure("project data", currentProjectId, sc_id);
             }
         }
-        if (projectDataStore == null) {
-            projectDataStore = new ProjectDataStore(sc_id);
-            if (!load) {
-                projectDataStore.loadViewFromData();
-                projectDataStore.loadLogicFromData();
-            } else {
-                if (projectDataStore.hasViewBackup()) {
-                    projectDataStore.loadViewFromBackup();
-                } else {
-                    projectDataStore.loadViewFromData();
-                }
-                if (projectDataStore.hasLogicBackup()) {
-                    projectDataStore.loadLogicFromBackup();
-                } else {
-                    projectDataStore.loadLogicFromData();
-                }
-            }
-        }
+        if (load && projectDataStore != null) return projectDataStore;
+        if (projectDataStore == null) projectDataStore = new ProjectDataStore(sc_id);
+        if (!load || !projectDataStore.loadChangedViewBackup()) projectDataStore.loadViewFromData();
+        if (!load || !projectDataStore.loadChangedLogicBackup())
+            projectDataStore.loadLogicFromData();
         return projectDataStore;
     }
 
     /**
-     * Returns the cached {@link ProjectFileManager} for the given project,
-     * creating one if necessary. Loads from backup if available.
+     * Returns the cached {@link ProjectFileManager} for the given project, creating one if
+     * necessary. Loads from backup if available.
      *
      * @param sc_id the project identifier
      * @return the project file manager instance
@@ -253,7 +249,7 @@ public class ProjectDataManager {
      * Returns the cached {@link ProjectFileManager} for the given project.
      *
      * @param sc_id the project identifier
-     * @param load  if {@code true}, prefers backup files; if {@code false}, loads from data files
+     * @param load if {@code true}, prefers backup files; if {@code false}, loads from data files
      * @return the project file manager instance
      */
     public static synchronized ProjectFileManager getFileManager(String sc_id, boolean load) {
@@ -264,22 +260,15 @@ public class ProjectDataManager {
                 throw createManagerCloseFailure("project file", currentProjectId, sc_id);
             }
         }
-        if (projectFileManager == null) {
-            projectFileManager = new ProjectFileManager(sc_id);
-            if (!load) {
-                projectFileManager.loadFromData();
-            } else if (projectFileManager.hasBackup()) {
-                projectFileManager.loadFromBackup();
-            } else {
-                projectFileManager.loadFromData();
-            }
-        }
+        if (load && projectFileManager != null) return projectFileManager;
+        if (projectFileManager == null) projectFileManager = new ProjectFileManager(sc_id);
+        if (!load || !projectFileManager.loadChangedBackup()) projectFileManager.loadFromData();
         return projectFileManager;
     }
 
     /**
-     * Returns the cached {@link LibraryManager} for the given project,
-     * creating one if necessary. Loads from backup if available.
+     * Returns the cached {@link LibraryManager} for the given project, creating one if necessary.
+     * Loads from backup if available.
      *
      * @param sc_id the project identifier
      * @return the library manager instance
@@ -292,33 +281,29 @@ public class ProjectDataManager {
      * Returns the cached {@link LibraryManager} for the given project.
      *
      * @param sc_id the project identifier
-     * @param load  if {@code true}, prefers backup files; if {@code false}, loads from data files
+     * @param load if {@code true}, prefers backup files; if {@code false}, loads from data files
      * @return the library manager instance
      */
     public static synchronized LibraryManager getLibraryManager(String sc_id, boolean load) {
         requireProjectId(sc_id);
         if (libraryManager != null && !sc_id.equals(libraryManager.projectId)) {
             String currentProjectId = libraryManager.projectId;
-            if (!closeLibraryManager()) {
+            if (libraryManager.failedInitialLoad()) {
+                // A failed first read has no edits to save. Leave the backup untouched.
+                libraryManager = null;
+            } else if (!closeLibraryManager()) {
                 throw createManagerCloseFailure("library", currentProjectId, sc_id);
             }
         }
-        if (libraryManager == null) {
-            libraryManager = new LibraryManager(sc_id);
-            if (!load) {
-                libraryManager.loadFromData();
-            } else if (libraryManager.hasBackup()) {
-                libraryManager.loadFromBackup();
-            } else {
-                libraryManager.loadFromData();
-            }
-        }
+        if (load && libraryManager != null) return libraryManager;
+        if (libraryManager == null) libraryManager = new LibraryManager(sc_id);
+        if (!load || !libraryManager.loadChangedBackup()) libraryManager.loadFromData();
         return libraryManager;
     }
 
     /**
-     * Returns the cached {@link ResourceManager} for the given project,
-     * creating one if necessary. Loads from backup if available.
+     * Returns the cached {@link ResourceManager} for the given project, creating one if necessary.
+     * Loads from backup if available.
      *
      * @param sc_id the project identifier
      * @return the resource manager instance
@@ -331,7 +316,7 @@ public class ProjectDataManager {
      * Returns the cached {@link ResourceManager} for the given project.
      *
      * @param sc_id the project identifier
-     * @param load  if {@code true}, prefers backup files; if {@code false}, loads from data files
+     * @param load if {@code true}, prefers backup files; if {@code false}, loads from data files
      * @return the resource manager instance
      */
     public static synchronized ResourceManager getResourceManager(String sc_id, boolean load) {
@@ -342,16 +327,9 @@ public class ProjectDataManager {
                 throw createManagerCloseFailure("resource", currentProjectId, sc_id);
             }
         }
-        if (resourceManager == null) {
-            resourceManager = new ResourceManager(sc_id);
-            if (!load) {
-                resourceManager.loadFromData();
-            } else if (resourceManager.hasBackup()) {
-                resourceManager.loadFromBackup();
-            } else {
-                resourceManager.loadFromData();
-            }
-        }
+        if (load && resourceManager != null) return resourceManager;
+        if (resourceManager == null) resourceManager = new ResourceManager(sc_id);
+        if (!load || !resourceManager.loadChangedBackup()) resourceManager.loadFromData();
         return resourceManager;
     }
 }

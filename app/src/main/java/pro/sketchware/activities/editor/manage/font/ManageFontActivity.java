@@ -1,101 +1,81 @@
 package pro.sketchware.activities.editor.manage.font;
 
-import androidx.activity.OnBackPressedCallback;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.viewpager.widget.ViewPager;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-
-import java.lang.ref.WeakReference;
-
-import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.core.project.FontCollectionManager;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.util.Helper;
+import java.util.List;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.MediaImport;
+import pro.sketchware.activities.editor.manage.MediaSave;
+import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.databinding.ManageFontBinding;
+import pro.sketchware.util.Helper;
 
 public class ManageFontActivity extends BaseAppCompatActivity {
 
     public ImportFontFragment projectFontsFragment;
     public FontManagerFragment collectionFontsFragment;
     public ManageFontBinding binding;
-    private String sc_id;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (projectFontsFragment.isSelecting) {
-                    projectFontsFragment.setSelectingMode(false);
-                } else if (collectionFontsFragment.isSelecting()) {
-                    collectionFontsFragment.resetSelection();
-                } else {
-                    showLoadingDialog();
-                    try {
-                        new Handler(Looper.getMainLooper()).postDelayed(() -> new SaveAsyncTask(ManageFontActivity.this).execute(), 500L);
-                    } catch (Exception e) {
-                        dismissLoadingDialog();
-                    }
-                }
-            }
-        });
-
-        binding = ManageFontBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
-
-        if (!isStoragePermissionGranted()) {
-            finish();
-        }
-
-        binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!UIHelper.isClickThrottled()) {
-                getOnBackPressedDispatcher().onBackPressed();
-            }
-        });
-
-        sc_id = savedInstanceState == null ? getIntent().getStringExtra("sc_id") : savedInstanceState.getString("sc_id");
-
-        if (sc_id == null || sc_id.isEmpty()) {
+        String projectId = getIntent().getStringExtra("sc_id");
+        if (projectId == null || projectId.isEmpty() || !isStoragePermissionGranted()) {
             finish();
             return;
         }
 
+        binding = ManageFontBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
+        MediaSave.bind(this, this::cancelSelection, save -> saveChanges(save, projectId));
+
         binding.viewPager.setAdapter(new TabLayoutAdapter(getSupportFragmentManager()));
         binding.viewPager.setOffscreenPageLimit(2);
-        binding.viewPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
-            @Override
-            public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
-            }
+        binding.viewPager.addOnPageChangeListener(
+                new ViewPager.OnPageChangeListener() {
+                    @Override
+                    public void onPageScrolled(
+                            int position, float positionOffset, int positionOffsetPixels) {}
 
-            @Override
-            public void onPageSelected(int position) {
-                binding.layoutBtnGroup.setVisibility(View.GONE);
-                binding.layoutBtnImport.setVisibility(View.GONE);
-                collectionFontsFragment.resetSelection();
-                projectFontsFragment.setSelectingMode(false);
-                changeFabState(position == 0);
-            }
+                    @Override
+                    public void onPageSelected(int position) {
+                        binding.layoutBtnGroup.setVisibility(View.GONE);
+                        binding.layoutBtnImport.setVisibility(View.GONE);
+                        collectionFontsFragment.resetSelection();
+                        projectFontsFragment.setSelectingMode(false);
+                        changeFabState(position == 0);
+                    }
 
-            @Override
-            public void onPageScrollStateChanged(int state) {
-            }
-        });
+                    @Override
+                    public void onPageScrollStateChanged(int state) {}
+                });
 
         binding.tabLayout.setupWithViewPager(binding.viewPager);
+    }
+
+    private boolean cancelSelection() {
+        if (projectFontsFragment.isSelecting) {
+            projectFontsFragment.setSelectingMode(false);
+        } else if (collectionFontsFragment.isSelecting()) {
+            collectionFontsFragment.resetSelection();
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private void saveChanges(MediaSave save, String projectId) {
+        var draft = List.copyOf(projectFontsFragment.getProjectResourceBeans());
+        var current = ProjectDataManager.getResourceManager(projectId).fonts;
+        save.start(this, draft, current, () -> MediaImport.FONT.save(projectId, draft));
     }
 
     public void changeFabState(boolean state) {
@@ -113,57 +93,6 @@ public class ManageFontActivity extends BaseAppCompatActivity {
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
-        }
-    }
-
-    @Override
-    public void onSaveInstanceState(Bundle outState) {
-        outState.putString("sc_id", sc_id);
-        super.onSaveInstanceState(outState);
-    }
-
-    private static class SaveAsyncTask {
-        private final WeakReference<ManageFontActivity> activityWeakReference;
-
-        public SaveAsyncTask(ManageFontActivity activity) {
-            activityWeakReference = new WeakReference<>(activity);
-        }
-
-        public void execute() {
-            var activity = activityWeakReference.get();
-            if (activity == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(activity), "ManageFontActivity$SaveAsyncTask",
-                    this::doWork, this::onSuccess, this::onError);
-        }
-
-        private void onSuccess() {
-            var activity = activityWeakReference.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            activity.setResult(RESULT_OK);
-            activity.finish();
-            FontCollectionManager.getInstance().clearCollections();
-        }
-
-        private void doWork() {
-            var activity = activityWeakReference.get();
-            if (activity == null) return;
-            activity.projectFontsFragment.processResources();
-        }
-
-        private void onError(Throwable error) {
-            var activity = activityWeakReference.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return Helper.getResString(R.string.common_error_an_error_occurred) + "[" + errorMessage + "]";
         }
     }
 

@@ -260,27 +260,13 @@ public class ImageSaveConsistencyTest {
                         missing.isNew = true;
                         missing.savedPos = 2;
                         fragment.getImages().add(missing);
-                        activity.showLoadingDialog();
-                        try {
-                            Class<?> loader =
-                                    Class.forName(
-                                            ManageImageActivity.class.getName()
-                                                    + "$SaveImagesAsyncTask");
-                            var constructor =
-                                    loader.getDeclaredConstructor(ManageImageActivity.class);
-                            constructor.setAccessible(true);
-                            var execute = loader.getDeclaredMethod("execute");
-                            execute.setAccessible(true);
-                            execute.invoke(constructor.newInstance(activity));
-                            BackgroundTasks.runSerial(
-                                    TaskHost.of(activity),
-                                    "ImageSaveTestDrain",
-                                    () -> {},
-                                    completed::countDown,
-                                    null);
-                        } catch (Exception e) {
-                            throw new AssertionError(e);
-                        }
+                        activity.getOnBackPressedDispatcher().onBackPressed();
+                        BackgroundTasks.runSerial(
+                                TaskHost.of(activity),
+                                "ImageSaveTestDrain",
+                                () -> {},
+                                completed::countDown,
+                                null);
                     });
             assertTrue(completed.await(10, TimeUnit.SECONDS));
             scenario.onActivity(
