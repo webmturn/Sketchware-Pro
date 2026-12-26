@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.Enumeration;
@@ -157,24 +156,6 @@ public class BackupFactory {
         } catch (Exception e) {
             return false;
         }
-    }
-
-    public static String getNewScId() {
-        File myscList = new File(SketchwarePaths.getProjectListBasePath());
-
-        ArrayList<String> list = new ArrayList<>();
-        FileUtil.listDir(myscList.getAbsolutePath(), list);
-        //noinspection Java8ListSort
-        Collections.sort(list, String.CASE_INSENSITIVE_ORDER);
-
-        int id = 600;
-        for (String path : list) {
-            try {
-                id = Math.max(id, Integer.parseInt(new File(path).getName()));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return String.valueOf(id + 1);
     }
 
     /************************ UTILITIES ************************/
