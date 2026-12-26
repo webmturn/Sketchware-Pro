@@ -8,12 +8,15 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.google.firebase.analytics.FirebaseAnalytics;
+import pro.sketchware.R;
+import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UI;
 import pro.sketchware.util.locale.LanguageOverrideManager;
 import pro.sketchware.util.locale.LanguageOverrideResources;
@@ -51,6 +54,21 @@ public abstract class BaseAppCompatActivity extends AppCompatActivity {
         if (progressDialog != null && progressDialog.isShowing()) {
             progressDialog.setMessage(message);
         }
+    }
+
+    protected void showLoadingError(Throwable error) {
+        String message = getString(R.string.common_error_an_error_occurred);
+        String detail = error.getMessage();
+        if (detail != null && !detail.isEmpty()) message += "[" + detail + "]";
+        showLoadingError(message);
+    }
+
+    protected void showLoadingError(String message) {
+        dismissLoadingDialog();
+        if (message == null || message.isEmpty()) {
+            message = getString(R.string.common_error_an_error_occurred);
+        }
+        SketchToast.warning(this, message, Toast.LENGTH_LONG).show();
     }
 
     public void dismissLoadingDialog() {

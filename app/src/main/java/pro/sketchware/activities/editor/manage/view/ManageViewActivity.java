@@ -316,9 +316,7 @@ public class ManageViewActivity extends BaseAppCompatActivity
 
         private void onError(Throwable error) {
             var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
+            if (activity != null) activity.showLoadingError(error.getMessage());
         }
 
         private void doWork() {
@@ -336,14 +334,6 @@ public class ManageViewActivity extends BaseAppCompatActivity
                 Log.e("ManageViewActivity", e.getMessage(), e);
                 throw new RuntimeException(Helper.getResString(R.string.common_error_unknown), e);
             }
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return errorMessage;
         }
     }
 

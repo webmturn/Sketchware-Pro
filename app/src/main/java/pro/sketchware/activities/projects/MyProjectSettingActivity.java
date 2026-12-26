@@ -51,7 +51,6 @@ import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.MapValueHelper;
-import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
@@ -691,20 +690,7 @@ public class MyProjectSettingActivity extends BaseAppCompatActivity
 
         private void onError(Throwable error) {
             var activity = this.activity.get();
-            if (activity == null) return;
-            activity.dismissLoadingDialog();
-            SketchToast.warning(activity, buildErrorMessage(error), 1).show();
-        }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return Helper.getResString(R.string.common_error_an_error_occurred)
-                    + "["
-                    + errorMessage
-                    + "]";
+            if (activity != null) activity.showLoadingError(error);
         }
     }
 
