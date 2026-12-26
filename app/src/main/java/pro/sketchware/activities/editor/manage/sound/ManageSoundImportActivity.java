@@ -1,14 +1,11 @@
 package pro.sketchware.activities.editor.manage.sound;
 
-
-import android.util.Log;
-import androidx.activity.OnBackPressedCallback;
 import android.content.Intent;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
-import pro.sketchware.util.AudioMetadata;
 import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,27 +15,26 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.widgets.EasyDeleteEditText;
 import com.bumptech.glide.Glide;
-
 import java.io.IOException;
 import java.util.ArrayList;
-
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.validation.XmlNameValidator;
+import pro.sketchware.util.AudioMetadata;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.util.Helper;
-import pro.sketchware.R;
+import pro.sketchware.widgets.EasyDeleteEditText;
 
-public class ManageSoundImportActivity extends BaseAppCompatActivity implements View.OnClickListener {
+public class ManageSoundImportActivity extends BaseAppCompatActivity
+        implements View.OnClickListener {
     private XmlNameValidator nameValidator;
     private boolean mediaPlayerIsPrepared;
     private ImageView img_album;
@@ -86,7 +82,11 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
                 }
                 names = names + duplicateName;
             }
-            SketchToast.toast(getApplicationContext(), message + "\n[" + names + "]", SketchToast.TOAST_WARNING).show();
+            SketchToast.toast(
+                            getApplicationContext(),
+                            message + "\n[" + names + "]",
+                            SketchToast.TOAST_WARNING)
+                    .show();
             return true;
         }
         return false;
@@ -149,13 +149,16 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                setResult(RESULT_OK);
-                finish();
-            }
-        });
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+                            @Override
+                            public void handleOnBackPressed() {
+                                setResult(RESULT_OK);
+                                finish();
+                            }
+                        });
         if (!super.isStoragePermissionGranted()) {
             finish();
         }
@@ -172,7 +175,8 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
         adapter = new ItemAdapter();
         RecyclerView recycler_list = findViewById(R.id.recycler_list);
         recycler_list.setAdapter(adapter);
-        recycler_list.setLayoutManager(new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
+        recycler_list.setLayoutManager(
+                new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
         projectSounds = getIntent().getParcelableArrayListExtra("project_sounds");
         selectedCollections = getIntent().getParcelableArrayListExtra("selected_collections");
         tv_currentnum.setText(String.valueOf(1));
@@ -182,17 +186,24 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
         ed_input_edittext.setText(selectedCollections.get(0).resName);
         ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_sound_hint_enter_sound_name));
-        nameValidator = new XmlNameValidator(getApplicationContext(), ed_input.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedProjectSoundNames(), getReservedSelectedCollectionNames());
+        nameValidator =
+                new XmlNameValidator(
+                        getApplicationContext(),
+                        ed_input.getTextInputLayout(),
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getReservedProjectSoundNames(),
+                        getReservedSelectedCollectionNames());
         chk_samename = findViewById(R.id.chk_samename);
-        chk_samename.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                nameValidator.setCurrentName(null);
-                nameValidator.setBatchCount(selectedCollections.size());
-            } else {
-                nameValidator.setCurrentName(selectedCollections.get(selectedItem).resName);
-                nameValidator.setBatchCount(1);
-            }
-        });
+        chk_samename.setOnCheckedChangeListener(
+                (buttonView, isChecked) -> {
+                    if (isChecked) {
+                        nameValidator.setCurrentName(null);
+                        nameValidator.setBatchCount(selectedCollections.size());
+                    } else {
+                        nameValidator.setCurrentName(selectedCollections.get(selectedItem).resName);
+                        nameValidator.setBatchCount(1);
+                    }
+                });
         Button btn_decide = findViewById(R.id.btn_decide);
         btn_decide.setText(Helper.getResString(R.string.design_manager_change_name_button));
         btn_decide.setOnClickListener(this);
@@ -245,9 +256,19 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
             }
         }
         if (!duplicateCollections.isEmpty()) {
-            SketchToast.warning(getApplicationContext(), Helper.getResString(R.string.design_manager_message_collection_name_conflict), SketchToast.TOAST_WARNING).show();
+            SketchToast.warning(
+                            getApplicationContext(),
+                            Helper.getResString(
+                                    R.string.design_manager_message_collection_name_conflict),
+                            SketchToast.TOAST_WARNING)
+                    .show();
         } else {
-            SketchToast.toast(getApplicationContext(), Helper.getResString(R.string.design_manager_message_collection_name_no_conflict), SketchToast.TOAST_NORMAL).show();
+            SketchToast.toast(
+                            getApplicationContext(),
+                            Helper.getResString(
+                                    R.string.design_manager_message_collection_name_no_conflict),
+                            SketchToast.TOAST_NORMAL)
+                    .show();
         }
         selectedCollections = new ArrayList<>();
         selectedCollections.addAll(duplicateCollections);
@@ -264,10 +285,11 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
     private void showPreview(int i) {
         mediaPlayer = new MediaPlayer();
         mediaPlayer.setAudioAttributes(AudioMetadata.MEDIA_PLAYER_AUDIO_ATTRIBUTES);
-        mediaPlayer.setOnPreparedListener(mp -> {
-            mediaPlayerIsPrepared = true;
-            img_play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
-        });
+        mediaPlayer.setOnPreparedListener(
+                mp -> {
+                    mediaPlayerIsPrepared = true;
+                    img_play.setImageResource(R.drawable.ic_play_circle_outline_black_36dp);
+                });
         mediaPlayer.setOnCompletionListener(mp -> mediaPlayerIsPrepared = false);
         try {
             String filePath = selectedCollections.get(i).resFullName;
@@ -288,12 +310,16 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
         return false;
     }
 
-    private void loadSoundEmbeddedPicture(String filePath, ImageView target, int position) throws IOException {
+    private void loadSoundEmbeddedPicture(String filePath, ImageView target, int position)
+            throws IOException {
         MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
         try {
             mediaMetadataRetriever.setDataSource(filePath);
             if (mediaMetadataRetriever.getEmbeddedPicture() != null) {
-                Glide.with(getApplicationContext()).load(mediaMetadataRetriever.getEmbeddedPicture()).centerCrop().into(target);
+                Glide.with(getApplicationContext())
+                        .load(mediaMetadataRetriever.getEmbeddedPicture())
+                        .centerCrop()
+                        .into(target);
             } else {
                 target.setImageResource(R.drawable.default_album_art_200dp);
                 if (position != -1 && selectedItem != position) {
@@ -310,8 +336,7 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
     }
 
     private class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
-        public ItemAdapter() {
-        }
+        public ItemAdapter() {}
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder viewHolder, int position) {
@@ -337,7 +362,9 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.manage_import_list_item, parent, false));
+            return new ViewHolder(
+                    LayoutInflater.from(parent.getContext())
+                            .inflate(R.layout.manage_import_list_item, parent, false));
         }
 
         @Override
@@ -357,24 +384,27 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity implements 
                 img_conflict = itemView.findViewById(R.id.img_conflict);
                 img = itemView.findViewById(R.id.img);
                 tv_name = itemView.findViewById(R.id.tv_name);
-                img.setOnClickListener(v -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        pausePlayback();
-                        selectedItem = getLayoutPosition();
-                        if (selectedItem == RecyclerView.NO_POSITION) return;
-                        showPreview(selectedItem);
-                        tv_currentnum.setText(String.valueOf(selectedItem + 1));
-                        ed_input_edittext.setText(selectedCollections.get(selectedItem).resName);
-                        if (chk_samename.isChecked()) {
-                            nameValidator.setCurrentName(null);
-                            nameValidator.setBatchCount(selectedCollections.size());
-                        } else {
-                            nameValidator.setCurrentName(selectedCollections.get(selectedItem).resName);
-                            nameValidator.setBatchCount(1);
-                        }
-                        adapter.notifyDataSetChanged();
-                    }
-                });
+                img.setOnClickListener(
+                        v -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                pausePlayback();
+                                selectedItem = getLayoutPosition();
+                                if (selectedItem == RecyclerView.NO_POSITION) return;
+                                showPreview(selectedItem);
+                                tv_currentnum.setText(String.valueOf(selectedItem + 1));
+                                ed_input_edittext.setText(
+                                        selectedCollections.get(selectedItem).resName);
+                                if (chk_samename.isChecked()) {
+                                    nameValidator.setCurrentName(null);
+                                    nameValidator.setBatchCount(selectedCollections.size());
+                                } else {
+                                    nameValidator.setCurrentName(
+                                            selectedCollections.get(selectedItem).resName);
+                                    nameValidator.setBatchCount(1);
+                                }
+                                adapter.notifyDataSetChanged();
+                            }
+                        });
             }
         }
     }

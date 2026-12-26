@@ -1,6 +1,5 @@
 package pro.sketchware.activities.editor.manage.font;
 
-import androidx.activity.OnBackPressedCallback;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.os.Bundle;
@@ -12,27 +11,25 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-
 import java.util.ArrayList;
-
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.validation.XmlNameValidator;
+import pro.sketchware.databinding.ManageFontImportBinding;
+import pro.sketchware.util.FontPreview;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.util.Helper;
-import pro.sketchware.util.FontPreview;
-import pro.sketchware.R;
-import pro.sketchware.databinding.ManageFontImportBinding;
 
 @SuppressLint("NotifyDataSetChanged")
-public class ManageFontImportActivity extends BaseAppCompatActivity implements View.OnClickListener {
+public class ManageFontImportActivity extends BaseAppCompatActivity
+        implements View.OnClickListener {
 
     private EditText nameInput;
     private ItemAdapter itemAdapter;
@@ -53,7 +50,10 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
 
     private void showPreview(int position) {
         String fontFilePath = selectedCollection.get(position).resFullName;
-        FontPreview.bind(binding.textFont, fontFilePath, R.string.design_manager_font_description_example_sentence);
+        FontPreview.bind(
+                binding.textFont,
+                fontFilePath,
+                R.string.design_manager_font_description_example_sentence);
     }
 
     private ArrayList<String> getReservedSelectedCollectionNames() {
@@ -91,8 +91,14 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
                 names += name;
             }
 
-            SketchToast.toast(getApplicationContext(), Helper.getResString(R.string.common_message_name_unavailable)
-                    + "\n[" + names + "]", SketchToast.TOAST_WARNING).show();
+            SketchToast.toast(
+                            getApplicationContext(),
+                            Helper.getResString(R.string.common_message_name_unavailable)
+                                    + "\n["
+                                    + names
+                                    + "]",
+                            SketchToast.TOAST_WARNING)
+                    .show();
             return true;
         } else {
             return false;
@@ -141,13 +147,16 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                setResult(RESULT_OK);
-                finish();
-            }
-        });
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+                            @Override
+                            public void handleOnBackPressed() {
+                                setResult(RESULT_OK);
+                                finish();
+                            }
+                        });
         if (!super.isStoragePermissionGranted()) {
             finish();
         }
@@ -156,11 +165,13 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
         binding.imgBackbtn.setOnClickListener(this);
         binding.tvSendbtn.setText(Helper.getResString(R.string.common_word_import).toUpperCase());
         binding.tvSendbtn.setOnClickListener(this);
-        binding.tvSamename.setText(Helper.getResString(R.string.design_manager_font_title_apply_same_naming));
+        binding.tvSamename.setText(
+                Helper.getResString(R.string.design_manager_font_title_apply_same_naming));
         itemAdapter = new ItemAdapter();
         binding.recyclerList.setHasFixedSize(true);
         binding.recyclerList.setAdapter(itemAdapter);
-        binding.recyclerList.setLayoutManager(new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
+        binding.recyclerList.setLayoutManager(
+                new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
         projectFonts = getIntent().getParcelableArrayListExtra("project_fonts");
         selectedCollection = getIntent().getParcelableArrayListExtra("selected_collections");
         binding.tvCurrentnum.setText(String.valueOf(1));
@@ -168,17 +179,25 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
         nameInput = binding.edInput.getEditText();
         nameInput.setText(selectedCollection.get(0).resName);
         nameInput.setPrivateImeOptions("defaultInputmode=english;");
-        binding.edInput.setHint(Helper.getResString(R.string.design_manager_font_hint_enter_font_name));
-        nameValidator = new XmlNameValidator(getApplicationContext(), binding.edInput.getTextInputLayout(), BlockConstants.RESERVED_KEYWORDS, getReservedProjectImageNames(), getReservedSelectedCollectionNames());
-        binding.chkSamename.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                nameValidator.setCurrentName(null);
-                nameValidator.setBatchCount(selectedCollection.size());
-            } else {
-                nameValidator.setCurrentName(selectedCollection.get(selectedItem).resName);
-                nameValidator.setBatchCount(1);
-            }
-        });
+        binding.edInput.setHint(
+                Helper.getResString(R.string.design_manager_font_hint_enter_font_name));
+        nameValidator =
+                new XmlNameValidator(
+                        getApplicationContext(),
+                        binding.edInput.getTextInputLayout(),
+                        BlockConstants.RESERVED_KEYWORDS,
+                        getReservedProjectImageNames(),
+                        getReservedSelectedCollectionNames());
+        binding.chkSamename.setOnCheckedChangeListener(
+                (buttonView, isChecked) -> {
+                    if (isChecked) {
+                        nameValidator.setCurrentName(null);
+                        nameValidator.setBatchCount(selectedCollection.size());
+                    } else {
+                        nameValidator.setCurrentName(selectedCollection.get(selectedItem).resName);
+                        nameValidator.setBatchCount(1);
+                    }
+                });
         Button btnDecide = findViewById(R.id.btn_decide);
         btnDecide.setText(R.string.design_manager_change_name_button);
         btnDecide.setOnClickListener(this);
@@ -214,9 +233,19 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
         }
 
         if (!duplicateCollections.isEmpty()) {
-            SketchToast.warning(getApplicationContext(), Helper.getResString(R.string.design_manager_message_collection_name_conflict), 1).show();
+            SketchToast.warning(
+                            getApplicationContext(),
+                            Helper.getResString(
+                                    R.string.design_manager_message_collection_name_conflict),
+                            1)
+                    .show();
         } else {
-            SketchToast.toast(getApplicationContext(), Helper.getResString(R.string.design_manager_message_collection_name_no_conflict), 0).show();
+            SketchToast.toast(
+                            getApplicationContext(),
+                            Helper.getResString(
+                                    R.string.design_manager_message_collection_name_no_conflict),
+                            0)
+                    .show();
         }
 
         selectedCollection = new ArrayList<>();
@@ -226,8 +255,7 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
 
     public class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
 
-        public ItemAdapter() {
-        }
+        public ItemAdapter() {}
 
         @Override
         public int getItemCount() {
@@ -254,7 +282,9 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.manage_import_list_item, parent, false));
+            return new ViewHolder(
+                    LayoutInflater.from(parent.getContext())
+                            .inflate(R.layout.manage_import_list_item, parent, false));
         }
 
         public class ViewHolder extends RecyclerView.ViewHolder {
@@ -269,24 +299,26 @@ public class ManageFontImportActivity extends BaseAppCompatActivity implements V
                 imgConflict = itemView.findViewById(R.id.img_conflict);
                 img = itemView.findViewById(R.id.img);
                 tvName = itemView.findViewById(R.id.tv_name);
-                img.setOnClickListener(view -> {
-                    if (!UIHelper.isClickThrottled()) {
-                        selectedItem = getLayoutPosition();
-                        if (selectedItem == RecyclerView.NO_POSITION) return;
-                        showPreview(selectedItem);
-                        binding.tvCurrentnum.setText(String.valueOf(selectedItem + 1));
-                        nameInput.setText(selectedCollection.get(selectedItem).resName);
-                        if (binding.chkSamename.isChecked()) {
-                            nameValidator.setCurrentName(null);
-                            nameValidator.setBatchCount(selectedCollection.size());
-                        } else {
-                            nameValidator.setCurrentName(selectedCollection.get(selectedItem).resName);
-                            nameValidator.setBatchCount(1);
-                        }
+                img.setOnClickListener(
+                        view -> {
+                            if (!UIHelper.isClickThrottled()) {
+                                selectedItem = getLayoutPosition();
+                                if (selectedItem == RecyclerView.NO_POSITION) return;
+                                showPreview(selectedItem);
+                                binding.tvCurrentnum.setText(String.valueOf(selectedItem + 1));
+                                nameInput.setText(selectedCollection.get(selectedItem).resName);
+                                if (binding.chkSamename.isChecked()) {
+                                    nameValidator.setCurrentName(null);
+                                    nameValidator.setBatchCount(selectedCollection.size());
+                                } else {
+                                    nameValidator.setCurrentName(
+                                            selectedCollection.get(selectedItem).resName);
+                                    nameValidator.setBatchCount(1);
+                                }
 
-                        itemAdapter.notifyDataSetChanged();
-                    }
-                });
+                                itemAdapter.notifyDataSetChanged();
+                            }
+                        });
             }
         }
     }

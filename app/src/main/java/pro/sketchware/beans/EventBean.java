@@ -2,42 +2,43 @@ package pro.sketchware.beans;
 
 import android.os.Parcel;
 import android.os.Parcelable;
-
 import com.google.gson.annotations.Expose;
-
-import pro.sketchware.core.project.ProjectDataStore;
-import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.R;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.util.Helper;
 
 /**
  * Represents an event handler attached to a view or component in the logic editor.
- * <p>
- * Events are categorized by {@link #eventType}:
+ *
+ * <p>Events are categorized by {@link #eventType}:
+ *
  * <ul>
- *   <li>{@link #EVENT_TYPE_VIEW} — UI view events (onClick, onLongClick, etc.)</li>
- *   <li>{@link #EVENT_TYPE_COMPONENT} — component callbacks (onResponse, onComplete, etc.)</li>
- *   <li>{@link #EVENT_TYPE_ACTIVITY} — activity lifecycle events (onCreate, onResume, etc.)</li>
- *   <li>{@link #EVENT_TYPE_DRAWER_VIEW} — drawer view events</li>
+ *   <li>{@link #EVENT_TYPE_VIEW} — UI view events (onClick, onLongClick, etc.)
+ *   <li>{@link #EVENT_TYPE_COMPONENT} — component callbacks (onResponse, onComplete, etc.)
+ *   <li>{@link #EVENT_TYPE_ACTIVITY} — activity lifecycle events (onCreate, onResume, etc.)
+ *   <li>{@link #EVENT_TYPE_DRAWER_VIEW} — drawer view events
  * </ul>
- * The {@link #targetId} identifies the view/component this event belongs to,
- * and {@link #targetType} specifies the view/component type constant.
+ *
+ * The {@link #targetId} identifies the view/component this event belongs to, and {@link
+ * #targetType} specifies the view/component type constant.
  *
  * @see ProjectDataStore
  * @see BlockBean
  */
 public class EventBean extends CollapsibleBean implements Parcelable {
-    public static final Parcelable.Creator<EventBean> CREATOR = new Parcelable.Creator<>() {
-        @Override
-        public EventBean createFromParcel(Parcel source) {
-            return new EventBean(source);
-        }
+    public static final Parcelable.Creator<EventBean> CREATOR =
+            new Parcelable.Creator<>() {
+                @Override
+                public EventBean createFromParcel(Parcel source) {
+                    return new EventBean(source);
+                }
 
-        @Override
-        public EventBean[] newArray(int size) {
-            return new EventBean[size];
-        }
-    };
+                @Override
+                public EventBean[] newArray(int size) {
+                    return new EventBean[size];
+                }
+            };
 
     public static final int EVENT_TYPE_VIEW = 1;
     public static final int EVENT_TYPE_COMPONENT = 2;
@@ -47,22 +48,18 @@ public class EventBean extends CollapsibleBean implements Parcelable {
 
     public static final String SEPARATOR = "_";
 
-    @Expose
-    public String eventName;
-    @Expose
-    public int eventType;
-    @Expose
-    public String targetId;
-    @Expose
-    public int targetType;
+    @Expose public String eventName;
+    @Expose public int eventType;
+    @Expose public String targetId;
+    @Expose public int targetType;
 
     /**
      * Constructs an event with all fields.
      *
-     * @param eventType  the event category (see {@code EVENT_TYPE_*} constants)
+     * @param eventType the event category (see {@code EVENT_TYPE_*} constants)
      * @param targetType the view/component type constant
-     * @param targetId   the target view ID or component ID
-     * @param eventName  the event name (e.g. {@code "onClick"}, {@code "onResponse"})
+     * @param targetId the target view ID or component ID
+     * @param eventName the event name (e.g. {@code "onClick"}, {@code "onResponse"})
      */
     public EventBean(int eventType, int targetType, String targetId, String eventName) {
         this.eventType = eventType;
@@ -94,12 +91,13 @@ public class EventBean extends CollapsibleBean implements Parcelable {
     /**
      * Deletes this event and its associated block chain from the project data store.
      *
-     * @param sc_id           the project identifier
-     * @param event           the event to delete
+     * @param sc_id the project identifier
+     * @param event the event to delete
      * @param projectFileBean the file containing this event
      */
     public static void deleteEvent(String sc_id, EventBean event, ProjectFileBean projectFileBean) {
-        ProjectDataManager.getProjectDataManager(sc_id).removeEvent(projectFileBean.getJavaName(), event.targetId, event.eventName);
+        ProjectDataManager.getProjectDataManager(sc_id)
+                .removeEvent(projectFileBean.getJavaName(), event.targetId, event.eventName);
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
         String javaName = projectFileBean.getJavaName();
         projectDataStore.removeBlockEntry(javaName, event.targetId + "_" + event.eventName);
@@ -140,8 +138,8 @@ public class EventBean extends CollapsibleBean implements Parcelable {
     }
 
     /**
-     * Returns the composite key used to identify this event's block chain
-     * in the block map (format: {@code "targetId_eventName"}).
+     * Returns the composite key used to identify this event's block chain in the block map (format:
+     * {@code "targetId_eventName"}).
      *
      * @return the event key string
      */
@@ -149,8 +147,7 @@ public class EventBean extends CollapsibleBean implements Parcelable {
         return targetId + SEPARATOR + eventName;
     }
 
-    public void print() {
-    }
+    public void print() {}
 
     @Override
     public void writeToParcel(Parcel dest, int flags) {

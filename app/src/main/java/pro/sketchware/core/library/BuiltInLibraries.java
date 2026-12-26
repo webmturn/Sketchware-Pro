@@ -1,30 +1,31 @@
 package pro.sketchware.core.library;
 
-import pro.sketchware.R;
-import pro.sketchware.util.Helper;
 import android.os.Parcel;
 import android.os.Parcelable;
-
 import androidx.annotation.NonNull;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
-
-import pro.sketchware.util.io.ZipUtil;
+import pro.sketchware.R;
+import pro.sketchware.SketchApplication;
 import pro.sketchware.core.build.BuildProgressReceiver;
 import pro.sketchware.core.build.BuildStage;
 import pro.sketchware.core.build.ProjectBuilder;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.io.EncryptedFileUtil;
-import pro.sketchware.SketchApplication;
+import pro.sketchware.util.io.ZipUtil;
 
 public class BuiltInLibraries {
-    public static final File EXTRACTED_COMPILE_ASSETS_PATH = new File(SketchApplication.getAppContext().getFilesDir(), "libs");
-    public static final File EXTRACTED_BUILT_IN_LIBRARIES_PATH = new File(EXTRACTED_COMPILE_ASSETS_PATH, "libs");
-    public static final File EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH = new File(EXTRACTED_COMPILE_ASSETS_PATH, "dexs");
+    public static final File EXTRACTED_COMPILE_ASSETS_PATH =
+            new File(SketchApplication.getAppContext().getFilesDir(), "libs");
+    public static final File EXTRACTED_BUILT_IN_LIBRARIES_PATH =
+            new File(EXTRACTED_COMPILE_ASSETS_PATH, "libs");
+    public static final File EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH =
+            new File(EXTRACTED_COMPILE_ASSETS_PATH, "dexs");
 
-    // None final so that field values won't be optimized into code, and to allow easy changing of library names due to that
+    // None final so that field values won't be optimized into code, and to allow easy changing of
+    // library names due to that
 
     public static String ANDROIDX_ACTIVITY = "activity-1.11.0";
     public static String ANDROIDX_ANNOTATION_EXPERIMENTAL = "annotation-experimental-1.4.1";
@@ -67,7 +68,8 @@ public class BuiltInLibraries {
     public static String ANDROIDX_LIFECYCLE_RUNTIME = "lifecycle-runtime-2.6.2";
     public static String ANDROIDX_LIFECYCLE_SERVICE = "lifecycle-service-2.6.2";
     public static String ANDROIDX_LIFECYCLE_VIEWMODEL = "lifecycle-viewmodel-2.6.2";
-    public static String ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE = "lifecycle-viewmodel-savedstate-2.6.2";
+    public static String ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE =
+            "lifecycle-viewmodel-savedstate-2.6.2";
     public static String ANDROIDX_LOADER = "loader-1.0.0";
     public static String ANDROIDX_LOCALBROADCASTMANAGER = "localbroadcastmanager-1.0.0";
     public static String ANDROIDX_MEDIA = "media-1.0.0";
@@ -122,7 +124,8 @@ public class BuiltInLibraries {
     public static String HTTP_LEGACY_ANDROID = "http-legacy-android-28";
     public static String JETBRAINS_ANNOTATIONS = "annotations-23.0.0";
     public static String JETBRAINS_KOTLINX_COROUTINES_ANDROID = "kotlinx-coroutines-android-1.8.1";
-    public static String JETBRAINS_KOTLINX_COROUTINES_CORE_JVM = "kotlinx-coroutines-core-jvm-1.8.1";
+    public static String JETBRAINS_KOTLINX_COROUTINES_CORE_JVM =
+            "kotlinx-coroutines-core-jvm-1.8.1";
     public static String JETBRAINS_KOTLIN_STDLIB = "kotlin-stdlib-2.2.0";
     public static String JSPECIFY = "jspecify-1.0.0";
     public static String LOTTIE = "lottie-6.6.10";
@@ -149,8 +152,10 @@ public class BuiltInLibraries {
     public static String PLAY_SERVICES_LOCATION = "play-services-location-18.0.0";
     public static String PLAY_SERVICES_MAPS = "play-services-maps-17.0.1";
     public static String PLAY_SERVICES_MEASUREMENT_BASE = "play-services-measurement-base-20.1.2";
-    public static String PLAY_SERVICES_MEASUREMENT_SDK_API = "play-services-measurement-sdk-api-20.1.2";
-    public static String PLAY_SERVICES_PLACES_PLACEREPORT = "play-services-places-placereport-17.0.0";
+    public static String PLAY_SERVICES_MEASUREMENT_SDK_API =
+            "play-services-measurement-sdk-api-20.1.2";
+    public static String PLAY_SERVICES_PLACES_PLACEREPORT =
+            "play-services-places-placereport-17.0.0";
     public static String PLAY_SERVICES_CLOUD_MESSAGING = "play-services-cloud-messaging-17.2.0";
     public static String PLAY_SERVICES_FIDO = "play-services-fido-20.1.0";
     public static String PLAY_SERVICES_STATS = "play-services-stats-17.0.2";
@@ -163,400 +168,743 @@ public class BuiltInLibraries {
     public static String WAVE_SIDE_BAR = "wave-side-bar";
 
     public static final BuiltInLibrary[] KNOWN_BUILT_IN_LIBRARIES = {
-            new BuiltInLibrary(ANDROIDX_ACTIVITY, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_KTX, ANDROIDX_CORE_VIEWTREE,
-                    ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    ANDROIDX_SAVEDSTATE, ANDROIDX_TRACING, JETBRAINS_KOTLIN_STDLIB,
-                    JETBRAINS_KOTLINX_COROUTINES_CORE_JVM), "androidx.activity"),
-
-            new BuiltInLibrary(ANDROIDX_ANNOTATION_EXPERIMENTAL, List.of(JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_ANNOTATION_JVM, List.of(JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_APPCOMPAT, List.of(ANDROIDX_ACTIVITY, ANDROIDX_ANNOTATION_JVM, ANDROIDX_APPCOMPAT_RESOURCES,
-                    ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE_KTX, ANDROIDX_CORE,
-                    ANDROIDX_CURSORADAPTER, ANDROIDX_CUSTOMVIEW, ANDROIDX_DRAWERLAYOUT,
-                    ANDROIDX_EMOJI2_VIEWS_HELPER, ANDROIDX_EMOJI2, ANDROIDX_FRAGMENT,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    ANDROIDX_SAVEDSTATE, JETBRAINS_KOTLIN_STDLIB), "androidx.appcompat"),
-
-            new BuiltInLibrary(ANDROIDX_APPCOMPAT_RESOURCES, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_APPCOMPAT, ANDROIDX_COLLECTION_JVM,
-                    ANDROIDX_CORE, ANDROIDX_VECTORDRAWABLE_ANIMATED,
-                    ANDROIDX_VECTORDRAWABLE), "androidx.appcompat.resources"),
-
-            new BuiltInLibrary(ANDROIDX_ASYNCLAYOUTINFLATER, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE), "androidx.asynclayoutinflater"),
-
-            new BuiltInLibrary(ANDROIDX_BROWSER, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CONCURRENT_FUTURES,
-                    ANDROIDX_CORE, ANDROIDX_INTERPOLATOR), "androidx.browser"),
-
-            new BuiltInLibrary(ANDROIDX_CARDVIEW, List.of(ANDROIDX_ANNOTATION_JVM), "androidx.cardview"),
-
-            new BuiltInLibrary(ANDROIDX_COLLECTION_JVM, List.of(ANDROIDX_ANNOTATION_JVM, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_CONCURRENT_FUTURES, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_CONSTRAINTLAYOUT, List.of(ANDROIDX_APPCOMPAT, ANDROIDX_CONSTRAINTLAYOUT_CORE, ANDROIDX_CORE), "androidx.constraintlayout.widget"),
-
-            new BuiltInLibrary(ANDROIDX_CONSTRAINTLAYOUT_CORE, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_COORDINATORLAYOUT, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE,
-                    ANDROIDX_CUSTOMVIEW, JSPECIFY), "androidx.coordinatorlayout"),
-
-            new BuiltInLibrary(ANDROIDX_CORE, List.of(ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_ANNOTATION_JVM,
-                    ANDROIDX_COLLECTION_JVM, ANDROIDX_CONCURRENT_FUTURES,
-                    ANDROIDX_CORE_KTX, ANDROIDX_CORE_VIEWTREE, ANDROIDX_INTERPOLATOR,
-                    ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_TRACING, ANDROIDX_VERSIONEDPARCELABLE,
-                    JETBRAINS_KOTLIN_STDLIB, JETBRAINS_KOTLINX_COROUTINES_CORE_JVM,
-                    JSPECIFY), "androidx.core"),
-
-            new BuiltInLibrary(ANDROIDX_CORE_COMMON, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_CORE_KTX, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_CORE_RUNTIME, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_COMMON)),
-
-            new BuiltInLibrary(ANDROIDX_CORE_VIEWTREE, List.of(JETBRAINS_KOTLIN_STDLIB), "androidx.core.viewtree"),
-
-            new BuiltInLibrary(ANDROIDX_CURSORADAPTER, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_CUSTOMVIEW, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE)),
-
-            new BuiltInLibrary(ANDROIDX_CUSTOMVIEW_POOLINGCONTAINER, List.of(ANDROIDX_CORE_KTX, JETBRAINS_KOTLIN_STDLIB), "androidx.customview.poolingcontainer"),
-
-            new BuiltInLibrary(ANDROIDX_DOCUMENTFILE, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_DRAWERLAYOUT, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW), "androidx.drawerlayout"),
-
-            new BuiltInLibrary(ANDROIDX_DYNAMICANIMATION, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, JSPECIFY)),
-
-            new BuiltInLibrary(ANDROIDX_EMOJI2, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE,
-                    ANDROIDX_EMOJI2_VIEWS_HELPER, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_PROCESS, ANDROIDX_STARTUP_RUNTIME)),
-
-            new BuiltInLibrary(ANDROIDX_EMOJI2_VIEWS_HELPER, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_EMOJI2)),
-
-            new BuiltInLibrary(ANDROIDX_EXIFINTERFACE, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_FRAGMENT, List.of(ANDROIDX_ACTIVITY, ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_ANNOTATION_JVM,
-                    ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE_KTX,
-                    ANDROIDX_LIFECYCLE_LIVEDATA_CORE, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    ANDROIDX_LOADER, ANDROIDX_SAVEDSTATE, ANDROIDX_VIEWPAGER,
-                    JETBRAINS_KOTLIN_STDLIB), "androidx.fragment"),
-
-            new BuiltInLibrary(ANDROIDX_GRAPHICS_SHAPES_ANDROID, List.of(ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_ANNOTATION_JVM,
-                    ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE_KTX, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_INTERPOLATOR, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_LEGACY_SUPPORT_CORE_UI, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_ASYNCLAYOUTINFLATER, ANDROIDX_COORDINATORLAYOUT,
-                    ANDROIDX_CORE, ANDROIDX_CURSORADAPTER, ANDROIDX_CUSTOMVIEW,
-                    ANDROIDX_DRAWERLAYOUT, ANDROIDX_INTERPOLATOR,
-                    ANDROIDX_LEGACY_SUPPORT_CORE_UTILS, ANDROIDX_SLIDINGPANELAYOUT,
-                    ANDROIDX_SWIPEREFRESHLAYOUT, ANDROIDX_VIEWPAGER)),
-
-            new BuiltInLibrary(ANDROIDX_LEGACY_SUPPORT_CORE_UTILS, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_DOCUMENTFILE, ANDROIDX_LOADER,
-                    ANDROIDX_LOCALBROADCASTMANAGER)),
-
-            new BuiltInLibrary(ANDROIDX_LEGACY_SUPPORT_V13, List.of(ANDROIDX_LEGACY_SUPPORT_V4)),
-
-            new BuiltInLibrary(ANDROIDX_LEGACY_SUPPORT_V4, List.of(ANDROIDX_CORE, ANDROIDX_FRAGMENT, ANDROIDX_LEGACY_SUPPORT_CORE_UI,
-                    ANDROIDX_LEGACY_SUPPORT_CORE_UTILS, ANDROIDX_MEDIA)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_COMMON, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
-                    ANDROIDX_LIFECYCLE_LIVEDATA, ANDROIDX_LIFECYCLE_PROCESS,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_SERVICE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    JETBRAINS_KOTLIN_STDLIB, JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_LIVEDATA, List.of(ANDROIDX_CORE_COMMON, ANDROIDX_CORE_RUNTIME, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_LIVEDATA_CORE, ANDROIDX_LIFECYCLE_PROCESS,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_SERVICE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_LIVEDATA_CORE, List.of(ANDROIDX_CORE_COMMON, ANDROIDX_CORE_RUNTIME, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_LIVEDATA, ANDROIDX_LIFECYCLE_PROCESS,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_SERVICE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_PROCESS, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_LIVEDATA_CORE, ANDROIDX_LIFECYCLE_LIVEDATA,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_SERVICE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    ANDROIDX_STARTUP_RUNTIME, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_RUNTIME, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_COMMON, ANDROIDX_CORE_RUNTIME,
-                    ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
-                    ANDROIDX_LIFECYCLE_LIVEDATA, ANDROIDX_LIFECYCLE_PROCESS,
-                    ANDROIDX_LIFECYCLE_SERVICE, ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL, JETBRAINS_KOTLIN_STDLIB), "androidx.lifecycle.runtime"),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_SERVICE, List.of(ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
-                    ANDROIDX_LIFECYCLE_LIVEDATA, ANDROIDX_LIFECYCLE_PROCESS,
-                    ANDROIDX_LIFECYCLE_RUNTIME, ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_VIEWMODEL, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_LIVEDATA_CORE, ANDROIDX_LIFECYCLE_LIVEDATA,
-                    ANDROIDX_LIFECYCLE_PROCESS, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_LIFECYCLE_SERVICE, ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
-                    JETBRAINS_KOTLIN_STDLIB), "androidx.lifecycle.viewmodel"),
-
-            new BuiltInLibrary(ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_KTX, ANDROIDX_LIFECYCLE_COMMON,
-                    ANDROIDX_LIFECYCLE_LIVEDATA_CORE, ANDROIDX_LIFECYCLE_LIVEDATA,
-                    ANDROIDX_LIFECYCLE_PROCESS, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_LIFECYCLE_SERVICE, ANDROIDX_LIFECYCLE_VIEWMODEL,
-                    ANDROIDX_SAVEDSTATE, JETBRAINS_KOTLIN_STDLIB,
-                    JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
-
-            new BuiltInLibrary(ANDROIDX_LOADER, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_LIFECYCLE_LIVEDATA,
-                    ANDROIDX_LIFECYCLE_VIEWMODEL)),
-
-            new BuiltInLibrary(ANDROIDX_LOCALBROADCASTMANAGER, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_MEDIA, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_VERSIONEDPARCELABLE), "androidx.media"),
-
-            new BuiltInLibrary(ANDROIDX_MULTIDEX),
-
-            new BuiltInLibrary(ANDROIDX_RECYCLERVIEW, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE,
-                    ANDROIDX_CUSTOMVIEW_POOLINGCONTAINER, ANDROIDX_CUSTOMVIEW,
-                    ANDROIDX_VIEWPAGER2), "androidx.recyclerview"),
-
-            new BuiltInLibrary(ANDROIDX_ROOM_COMMON, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_ROOM_RUNTIME, List.of(ANDROIDX_CORE_RUNTIME, ANDROIDX_ROOM_COMMON, ANDROIDX_SQLITE_FRAMEWORK,
-                    ANDROIDX_SQLITE)),
-
-            new BuiltInLibrary(ANDROIDX_SAVEDSTATE, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_COMMON, ANDROIDX_LIFECYCLE_COMMON,
-                    JETBRAINS_KOTLIN_STDLIB), "androidx.savedstate"),
-
-            new BuiltInLibrary(ANDROIDX_SLIDINGPANELAYOUT, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW)),
-
-            new BuiltInLibrary(ANDROIDX_SQLITE, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_SQLITE_FRAMEWORK, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_SQLITE)),
-
-            new BuiltInLibrary(ANDROIDX_STARTUP_RUNTIME, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_TRACING), "androidx.startup"),
-
-            new BuiltInLibrary(ANDROIDX_SWIPEREFRESHLAYOUT, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_INTERPOLATOR)),
-
-            new BuiltInLibrary(ANDROIDX_TRACING, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_TRANSITION, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE,
-                    ANDROIDX_DYNAMICANIMATION), "androidx.transition"),
-
-            new BuiltInLibrary(ANDROIDX_VECTORDRAWABLE, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE)),
-
-            new BuiltInLibrary(ANDROIDX_VECTORDRAWABLE_ANIMATED, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_INTERPOLATOR, ANDROIDX_VECTORDRAWABLE)),
-
-            new BuiltInLibrary(ANDROIDX_VERSIONEDPARCELABLE, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM)),
-
-            new BuiltInLibrary(ANDROIDX_VIEWPAGER, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW)),
-
-            new BuiltInLibrary(ANDROIDX_VIEWPAGER2, List.of(ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_ANNOTATION_JVM,
-                    ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_FRAGMENT,
-                    ANDROIDX_RECYCLERVIEW), "androidx.viewpager2"),
-
-            new BuiltInLibrary(ANDROIDX_WORK_RUNTIME, List.of(ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_CORE, ANDROIDX_LIFECYCLE_LIVEDATA,
-                    ANDROIDX_LIFECYCLE_SERVICE, ANDROIDX_ROOM_RUNTIME,
-                    ANDROIDX_SQLITE_FRAMEWORK, ANDROIDX_SQLITE, ANDROIDX_STARTUP_RUNTIME), "androidx.work"),
-
-            new BuiltInLibrary(ANDROID_YOUTUBE_PLAYER, List.of(ANDROIDX_APPCOMPAT, ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_RECYCLERVIEW,
-                    JETBRAINS_KOTLIN_STDLIB), "com.pierfrancescosoffritti.androidyoutubeplayer"),
-
-            new BuiltInLibrary(AUTO_VALUE_ANNOTATIONS),
-
-            new BuiltInLibrary(CIRCLEIMAGEVIEW, List.of(), "de.hdodenhof.circleimageview"),
-
-            new BuiltInLibrary(CODEVIEW, List.of(), "br.tiagohm.codeview"),
-
-            new BuiltInLibrary(ERROR_PRONE_ANNOTATIONS),
-
-            new BuiltInLibrary(FIREBASE_ANNOTATIONS),
-
-            new BuiltInLibrary(FIREBASE_APPCHECK, List.of(FIREBASE_APPCHECK_INTEROP, FIREBASE_COMMON, FIREBASE_COMMON_KTX,
-                    FIREBASE_COMPONENTS, FIREBASE_ANNOTATIONS,
-                    PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(FIREBASE_APPCHECK_INTEROP),
-
-            new BuiltInLibrary(FIREBASE_AUTH, List.of(FIREBASE_ANNOTATIONS, FIREBASE_APPCHECK_INTEROP, FIREBASE_AUTH_INTEROP,
-                    FIREBASE_COMMON, FIREBASE_COMMON_KTX, FIREBASE_COMPONENTS,
-                    ANDROIDX_BROWSER, ANDROIDX_COLLECTION_JVM, ANDROIDX_FRAGMENT, ANDROIDX_LOCALBROADCASTMANAGER,
-                    PLAY_SERVICES_AUTH_API_PHONE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS,
-                    PLAY_INTEGRITY, RECAPTCHA, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(FIREBASE_AUTH_INTEROP, List.of(FIREBASE_ANNOTATIONS, FIREBASE_COMMON,
-                    PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(FIREBASE_COMMON, List.of(FIREBASE_COMPONENTS, FIREBASE_ANNOTATIONS,
-                    PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS,
-                    ANDROIDX_CONCURRENT_FUTURES, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(FIREBASE_COMMON_KTX, List.of(FIREBASE_COMMON, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(FIREBASE_COMPONENTS, List.of(FIREBASE_ANNOTATIONS, ANDROIDX_ANNOTATION_JVM,
-                    ERROR_PRONE_ANNOTATIONS)),
-
-            new BuiltInLibrary(FIREBASE_DATABASE, List.of(FIREBASE_APPCHECK_INTEROP, FIREBASE_AUTH_INTEROP, FIREBASE_COMMON,
-                    FIREBASE_COMMON_KTX, FIREBASE_COMPONENTS, FIREBASE_DATABASE_COLLECTION,
-                    PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS,
-                    ANDROIDX_ANNOTATION_JVM, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(FIREBASE_DATABASE_COLLECTION, List.of(PLAY_SERVICES_BASE)),
-
-            new BuiltInLibrary(FIREBASE_DATATRANSPORT, List.of(FIREBASE_COMMON, FIREBASE_COMPONENTS,
-                    TRANSPORT_API, TRANSPORT_RUNTIME, TRANSPORT_BACKEND_CCT)),
-
-            new BuiltInLibrary(FIREBASE_ENCODERS),
-
-            new BuiltInLibrary(FIREBASE_ENCODERS_JSON, List.of(FIREBASE_ENCODERS)),
-
-            new BuiltInLibrary(FIREBASE_ENCODERS_PROTO, List.of(FIREBASE_ENCODERS)),
-
-            new BuiltInLibrary(FIREBASE_IID_INTEROP, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(FIREBASE_INSTALLATIONS, List.of(FIREBASE_ANNOTATIONS, FIREBASE_COMMON, FIREBASE_COMMON_KTX,
-                    FIREBASE_COMPONENTS, FIREBASE_INSTALLATIONS_INTEROP,
-                    PLAY_SERVICES_TASKS, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(FIREBASE_INSTALLATIONS_INTEROP),
-
-            new BuiltInLibrary(FIREBASE_MEASUREMENT_CONNECTOR, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(FIREBASE_MESSAGING, List.of(FIREBASE_COMMON, FIREBASE_COMMON_KTX, FIREBASE_COMPONENTS,
-                    FIREBASE_DATATRANSPORT, FIREBASE_ENCODERS, FIREBASE_ENCODERS_JSON,
-                    FIREBASE_ENCODERS_PROTO, FIREBASE_IID_INTEROP, FIREBASE_INSTALLATIONS,
-                    FIREBASE_INSTALLATIONS_INTEROP, FIREBASE_MEASUREMENT_CONNECTOR,
-                    PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_CLOUD_MESSAGING,
-                    PLAY_SERVICES_STATS, PLAY_SERVICES_TASKS,
-                    ERROR_PRONE_ANNOTATIONS, JETBRAINS_KOTLIN_STDLIB,
-                    TRANSPORT_API, TRANSPORT_RUNTIME, TRANSPORT_BACKEND_CCT), "com.google.firebase.messaging"),
-
-            new BuiltInLibrary(FIREBASE_STORAGE, List.of(FIREBASE_ANNOTATIONS, FIREBASE_APPCHECK, FIREBASE_APPCHECK_INTEROP,
-                    FIREBASE_AUTH_INTEROP, FIREBASE_COMMON, FIREBASE_COMMON_KTX, FIREBASE_COMPONENTS,
-                    PLAY_SERVICES_BASE, PLAY_SERVICES_TASKS,
-                    ANDROIDX_ANNOTATION_JVM, JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(GLIDE, List.of(ANDROIDX_EXIFINTERFACE, ANDROIDX_FRAGMENT, ANDROIDX_TRACING,
-                    ANDROIDX_VECTORDRAWABLE_ANIMATED, GLIDE_ANNOTATIONS,
-                    GLIDE_DISKLRUCACHE, GLIDE_GIFDECODER), "com.bumptech.glide"),
-
-            new BuiltInLibrary(GLIDE_ANNOTATIONS),
-
-            new BuiltInLibrary(GLIDE_DISKLRUCACHE),
-
-            new BuiltInLibrary(GLIDE_GIFDECODER, List.of(ANDROIDX_ANNOTATION_JVM)),
-
-            new BuiltInLibrary(GSON, List.of(ERROR_PRONE_ANNOTATIONS)),
-
-            new BuiltInLibrary(HTTP_LEGACY_ANDROID),
-
-            new BuiltInLibrary(JETBRAINS_ANNOTATIONS),
-
-            new BuiltInLibrary(JETBRAINS_KOTLINX_COROUTINES_ANDROID, List.of(JETBRAINS_KOTLIN_STDLIB, JETBRAINS_KOTLINX_COROUTINES_CORE_JVM)),
-
-            new BuiltInLibrary(JETBRAINS_KOTLINX_COROUTINES_CORE_JVM, List.of(JETBRAINS_KOTLIN_STDLIB, JETBRAINS_ANNOTATIONS)),
-
-            new BuiltInLibrary(JETBRAINS_KOTLIN_STDLIB, List.of(JETBRAINS_ANNOTATIONS)),
-
-            new BuiltInLibrary(JSPECIFY),
-
-            new BuiltInLibrary(LOTTIE, List.of(ANDROIDX_APPCOMPAT, OKIO_JVM), "com.airbnb.lottie"),
-
-            new BuiltInLibrary(MATERIAL, List.of(ANDROIDX_ACTIVITY, ANDROIDX_ANNOTATION_EXPERIMENTAL, ANDROIDX_ANNOTATION_JVM,
-                    ANDROIDX_APPCOMPAT, ANDROIDX_CARDVIEW, ANDROIDX_CONSTRAINTLAYOUT,
-                    ANDROIDX_COORDINATORLAYOUT, ANDROIDX_CORE, ANDROIDX_DRAWERLAYOUT,
-                    ANDROIDX_DYNAMICANIMATION, ANDROIDX_FRAGMENT,
-                    ANDROIDX_GRAPHICS_SHAPES_ANDROID, ANDROIDX_LIFECYCLE_RUNTIME,
-                    ANDROIDX_RECYCLERVIEW, ANDROIDX_TRANSITION, ANDROIDX_VECTORDRAWABLE,
-                    ANDROIDX_VIEWPAGER2, ERROR_PRONE_ANNOTATIONS, JETBRAINS_KOTLIN_STDLIB), "com.google.android.material"),
-
-            new BuiltInLibrary(OKHTTP_ANDROID, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_STARTUP_RUNTIME, OKIO_JVM,
-                    JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(OKIO_JVM, List.of(JETBRAINS_KOTLIN_STDLIB)),
-
-            new BuiltInLibrary(OTPVIEW, List.of(ANDROIDX_APPCOMPAT, ANDROIDX_CORE_KTX), "affan.ahmad.otp"),
-
-            new BuiltInLibrary(PATTERN_LOCK_VIEW, List.of(ANDROIDX_CORE, JETBRAINS_ANNOTATIONS), "com.andrognito.patternlockview"),
-
-            new BuiltInLibrary(PLAY_SERVICES_ADS, List.of(ANDROIDX_BROWSER, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, PLAY_SERVICES_ADS_BASE,
-                    PLAY_SERVICES_ADS_IDENTIFIER, PLAY_SERVICES_ADS_LITE,
-                    PLAY_SERVICES_APPSET, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS), "com.google.android.gms.ads.impl"),
-
-            new BuiltInLibrary(PLAY_SERVICES_ADS_BASE, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_SERVICES_ADS_IDENTIFIER, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_SERVICES_ADS_LITE, List.of(ANDROIDX_WORK_RUNTIME, PLAY_SERVICES_ADS_BASE, PLAY_SERVICES_BASEMENT,
-                    PLAY_SERVICES_MEASUREMENT_SDK_API, USER_MESSAGING_PLATFORM), "com.google.android.gms.ads"),
-
-            new BuiltInLibrary(PLAY_SERVICES_APPSET, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_AUTH, List.of(ANDROIDX_FRAGMENT, ANDROIDX_LOADER, PLAY_SERVICES_AUTH_API_PHONE,
-                    PLAY_SERVICES_AUTH_BASE, PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT,
-                    PLAY_SERVICES_TASKS), "com.google.android.gms.auth.api"),
-
-            new BuiltInLibrary(PLAY_SERVICES_AUTH_API_PHONE, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_AUTH_BASE, List.of(ANDROIDX_COLLECTION_JVM, PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT,
-                    PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_BASE, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_FRAGMENT, PLAY_SERVICES_BASEMENT,
-                    PLAY_SERVICES_TASKS), "com.google.android.gms.base"),
-
-            new BuiltInLibrary(PLAY_SERVICES_BASEMENT, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_FRAGMENT), "com.google.android.gms.common"),
-
-            new BuiltInLibrary(PLAY_SERVICES_GASS, List.of(PLAY_SERVICES_ADS_BASE, PLAY_SERVICES_ADS_IDENTIFIER, PLAY_SERVICES_ADS_LITE,
-                    PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_GCM, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_LEGACY_SUPPORT_CORE_UTILS,
-                    PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_IID,
-                    PLAY_SERVICES_STATS), "com.google.android.gms.gcm"),
-
-            new BuiltInLibrary(PLAY_SERVICES_IID, List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, PLAY_SERVICES_BASE,
-                    PLAY_SERVICES_BASEMENT, PLAY_SERVICES_STATS, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_LOCATION, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_PLACES_PLACEREPORT,
-                    PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_MAPS, List.of(ANDROIDX_FRAGMENT, PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT), "com.google.android.gms.maps"),
-
-            new BuiltInLibrary(PLAY_SERVICES_MEASUREMENT_BASE, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_SERVICES_MEASUREMENT_SDK_API, List.of(PLAY_SERVICES_BASEMENT, PLAY_SERVICES_MEASUREMENT_BASE)),
-
-            new BuiltInLibrary(PLAY_SERVICES_PLACES_PLACEREPORT, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_SERVICES_STATS, List.of(ANDROIDX_LEGACY_SUPPORT_CORE_UTILS, PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_SERVICES_TASKS, List.of(PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(PLAY_CORE_COMMON),
-
-            new BuiltInLibrary(PLAY_INTEGRITY, List.of(PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS, PLAY_CORE_COMMON)),
-
-            new BuiltInLibrary(PLAY_SERVICES_CLOUD_MESSAGING, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(PLAY_SERVICES_FIDO, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
-
-            new BuiltInLibrary(RECAPTCHA, List.of(PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS, PLAY_INTEGRITY,
-                    JETBRAINS_KOTLIN_STDLIB, JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
-
-            new BuiltInLibrary(TRANSPORT_API),
-
-            new BuiltInLibrary(TRANSPORT_BACKEND_CCT, List.of(TRANSPORT_API, TRANSPORT_RUNTIME)),
-
-            new BuiltInLibrary(TRANSPORT_RUNTIME, List.of(TRANSPORT_API)),
-
-            new BuiltInLibrary(USER_MESSAGING_PLATFORM, List.of(ANDROIDX_ANNOTATION_JVM, PLAY_SERVICES_ADS_IDENTIFIER, PLAY_SERVICES_BASEMENT)),
-
-            new BuiltInLibrary(WAVE_SIDE_BAR, List.of(), "com.sayuti.lib"),
-
+        new BuiltInLibrary(
+                ANDROIDX_ACTIVITY,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE_KTX,
+                        ANDROIDX_CORE_VIEWTREE,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        ANDROIDX_SAVEDSTATE,
+                        ANDROIDX_TRACING,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        JETBRAINS_KOTLINX_COROUTINES_CORE_JVM),
+                "androidx.activity"),
+        new BuiltInLibrary(ANDROIDX_ANNOTATION_EXPERIMENTAL, List.of(JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(ANDROIDX_ANNOTATION_JVM, List.of(JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_APPCOMPAT,
+                List.of(
+                        ANDROIDX_ACTIVITY,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_APPCOMPAT_RESOURCES,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE_KTX,
+                        ANDROIDX_CORE,
+                        ANDROIDX_CURSORADAPTER,
+                        ANDROIDX_CUSTOMVIEW,
+                        ANDROIDX_DRAWERLAYOUT,
+                        ANDROIDX_EMOJI2_VIEWS_HELPER,
+                        ANDROIDX_EMOJI2,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        ANDROIDX_SAVEDSTATE,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "androidx.appcompat"),
+        new BuiltInLibrary(
+                ANDROIDX_APPCOMPAT_RESOURCES,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_APPCOMPAT,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_VECTORDRAWABLE_ANIMATED,
+                        ANDROIDX_VECTORDRAWABLE),
+                "androidx.appcompat.resources"),
+        new BuiltInLibrary(
+                ANDROIDX_ASYNCLAYOUTINFLATER,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE),
+                "androidx.asynclayoutinflater"),
+        new BuiltInLibrary(
+                ANDROIDX_BROWSER,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CONCURRENT_FUTURES,
+                        ANDROIDX_CORE,
+                        ANDROIDX_INTERPOLATOR),
+                "androidx.browser"),
+        new BuiltInLibrary(
+                ANDROIDX_CARDVIEW, List.of(ANDROIDX_ANNOTATION_JVM), "androidx.cardview"),
+        new BuiltInLibrary(
+                ANDROIDX_COLLECTION_JVM, List.of(ANDROIDX_ANNOTATION_JVM, JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(ANDROIDX_CONCURRENT_FUTURES, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_CONSTRAINTLAYOUT,
+                List.of(ANDROIDX_APPCOMPAT, ANDROIDX_CONSTRAINTLAYOUT_CORE, ANDROIDX_CORE),
+                "androidx.constraintlayout.widget"),
+        new BuiltInLibrary(ANDROIDX_CONSTRAINTLAYOUT_CORE, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_COORDINATORLAYOUT,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_CUSTOMVIEW,
+                        JSPECIFY),
+                "androidx.coordinatorlayout"),
+        new BuiltInLibrary(
+                ANDROIDX_CORE,
+                List.of(
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CONCURRENT_FUTURES,
+                        ANDROIDX_CORE_KTX,
+                        ANDROIDX_CORE_VIEWTREE,
+                        ANDROIDX_INTERPOLATOR,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_TRACING,
+                        ANDROIDX_VERSIONEDPARCELABLE,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        JETBRAINS_KOTLINX_COROUTINES_CORE_JVM,
+                        JSPECIFY),
+                "androidx.core"),
+        new BuiltInLibrary(ANDROIDX_CORE_COMMON, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_CORE_KTX,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_CORE_RUNTIME, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE_COMMON)),
+        new BuiltInLibrary(
+                ANDROIDX_CORE_VIEWTREE, List.of(JETBRAINS_KOTLIN_STDLIB), "androidx.core.viewtree"),
+        new BuiltInLibrary(ANDROIDX_CURSORADAPTER, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_CUSTOMVIEW,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE)),
+        new BuiltInLibrary(
+                ANDROIDX_CUSTOMVIEW_POOLINGCONTAINER,
+                List.of(ANDROIDX_CORE_KTX, JETBRAINS_KOTLIN_STDLIB),
+                "androidx.customview.poolingcontainer"),
+        new BuiltInLibrary(ANDROIDX_DOCUMENTFILE, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_DRAWERLAYOUT,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW),
+                "androidx.drawerlayout"),
+        new BuiltInLibrary(
+                ANDROIDX_DYNAMICANIMATION,
+                List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, JSPECIFY)),
+        new BuiltInLibrary(
+                ANDROIDX_EMOJI2,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_EMOJI2_VIEWS_HELPER,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_STARTUP_RUNTIME)),
+        new BuiltInLibrary(
+                ANDROIDX_EMOJI2_VIEWS_HELPER,
+                List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_EMOJI2)),
+        new BuiltInLibrary(ANDROIDX_EXIFINTERFACE, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_FRAGMENT,
+                List.of(
+                        ANDROIDX_ACTIVITY,
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE_KTX,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        ANDROIDX_LOADER,
+                        ANDROIDX_SAVEDSTATE,
+                        ANDROIDX_VIEWPAGER,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "androidx.fragment"),
+        new BuiltInLibrary(
+                ANDROIDX_GRAPHICS_SHAPES_ANDROID,
+                List.of(
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE_KTX,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(ANDROIDX_INTERPOLATOR, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_LEGACY_SUPPORT_CORE_UI,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_ASYNCLAYOUTINFLATER,
+                        ANDROIDX_COORDINATORLAYOUT,
+                        ANDROIDX_CORE,
+                        ANDROIDX_CURSORADAPTER,
+                        ANDROIDX_CUSTOMVIEW,
+                        ANDROIDX_DRAWERLAYOUT,
+                        ANDROIDX_INTERPOLATOR,
+                        ANDROIDX_LEGACY_SUPPORT_CORE_UTILS,
+                        ANDROIDX_SLIDINGPANELAYOUT,
+                        ANDROIDX_SWIPEREFRESHLAYOUT,
+                        ANDROIDX_VIEWPAGER)),
+        new BuiltInLibrary(
+                ANDROIDX_LEGACY_SUPPORT_CORE_UTILS,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_DOCUMENTFILE,
+                        ANDROIDX_LOADER,
+                        ANDROIDX_LOCALBROADCASTMANAGER)),
+        new BuiltInLibrary(ANDROIDX_LEGACY_SUPPORT_V13, List.of(ANDROIDX_LEGACY_SUPPORT_V4)),
+        new BuiltInLibrary(
+                ANDROIDX_LEGACY_SUPPORT_V4,
+                List.of(
+                        ANDROIDX_CORE,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_LEGACY_SUPPORT_CORE_UI,
+                        ANDROIDX_LEGACY_SUPPORT_CORE_UTILS,
+                        ANDROIDX_MEDIA)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_COMMON,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_LIVEDATA,
+                List.of(
+                        ANDROIDX_CORE_COMMON,
+                        ANDROIDX_CORE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                List.of(
+                        ANDROIDX_CORE_COMMON,
+                        ANDROIDX_CORE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_PROCESS,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        ANDROIDX_STARTUP_RUNTIME,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_RUNTIME,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE_COMMON,
+                        ANDROIDX_CORE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "androidx.lifecycle.runtime"),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_SERVICE,
+                List.of(
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_VIEWMODEL,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "androidx.lifecycle.viewmodel"),
+        new BuiltInLibrary(
+                ANDROIDX_LIFECYCLE_VIEWMODEL_SAVEDSTATE,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE_KTX,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_LIFECYCLE_LIVEDATA_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_PROCESS,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL,
+                        ANDROIDX_SAVEDSTATE,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
+        new BuiltInLibrary(
+                ANDROIDX_LOADER,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_VIEWMODEL)),
+        new BuiltInLibrary(ANDROIDX_LOCALBROADCASTMANAGER, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_MEDIA,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_VERSIONEDPARCELABLE),
+                "androidx.media"),
+        new BuiltInLibrary(ANDROIDX_MULTIDEX),
+        new BuiltInLibrary(
+                ANDROIDX_RECYCLERVIEW,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_CUSTOMVIEW_POOLINGCONTAINER,
+                        ANDROIDX_CUSTOMVIEW,
+                        ANDROIDX_VIEWPAGER2),
+                "androidx.recyclerview"),
+        new BuiltInLibrary(ANDROIDX_ROOM_COMMON, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_ROOM_RUNTIME,
+                List.of(
+                        ANDROIDX_CORE_RUNTIME,
+                        ANDROIDX_ROOM_COMMON,
+                        ANDROIDX_SQLITE_FRAMEWORK,
+                        ANDROIDX_SQLITE)),
+        new BuiltInLibrary(
+                ANDROIDX_SAVEDSTATE,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_CORE_COMMON,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "androidx.savedstate"),
+        new BuiltInLibrary(
+                ANDROIDX_SLIDINGPANELAYOUT,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW)),
+        new BuiltInLibrary(ANDROIDX_SQLITE, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_SQLITE_FRAMEWORK, List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_SQLITE)),
+        new BuiltInLibrary(
+                ANDROIDX_STARTUP_RUNTIME,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_LIFECYCLE_COMMON, ANDROIDX_TRACING),
+                "androidx.startup"),
+        new BuiltInLibrary(
+                ANDROIDX_SWIPEREFRESHLAYOUT,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_INTERPOLATOR)),
+        new BuiltInLibrary(ANDROIDX_TRACING, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_TRANSITION,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_DYNAMICANIMATION),
+                "androidx.transition"),
+        new BuiltInLibrary(
+                ANDROIDX_VECTORDRAWABLE,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE)),
+        new BuiltInLibrary(
+                ANDROIDX_VECTORDRAWABLE_ANIMATED,
+                List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_INTERPOLATOR, ANDROIDX_VECTORDRAWABLE)),
+        new BuiltInLibrary(
+                ANDROIDX_VERSIONEDPARCELABLE,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_COLLECTION_JVM)),
+        new BuiltInLibrary(
+                ANDROIDX_VIEWPAGER,
+                List.of(ANDROIDX_ANNOTATION_JVM, ANDROIDX_CORE, ANDROIDX_CUSTOMVIEW)),
+        new BuiltInLibrary(
+                ANDROIDX_VIEWPAGER2,
+                List.of(
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_RECYCLERVIEW),
+                "androidx.viewpager2"),
+        new BuiltInLibrary(
+                ANDROIDX_WORK_RUNTIME,
+                List.of(
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_CORE,
+                        ANDROIDX_LIFECYCLE_LIVEDATA,
+                        ANDROIDX_LIFECYCLE_SERVICE,
+                        ANDROIDX_ROOM_RUNTIME,
+                        ANDROIDX_SQLITE_FRAMEWORK,
+                        ANDROIDX_SQLITE,
+                        ANDROIDX_STARTUP_RUNTIME),
+                "androidx.work"),
+        new BuiltInLibrary(
+                ANDROID_YOUTUBE_PLAYER,
+                List.of(
+                        ANDROIDX_APPCOMPAT,
+                        ANDROIDX_LIFECYCLE_COMMON,
+                        ANDROIDX_RECYCLERVIEW,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "com.pierfrancescosoffritti.androidyoutubeplayer"),
+        new BuiltInLibrary(AUTO_VALUE_ANNOTATIONS),
+        new BuiltInLibrary(CIRCLEIMAGEVIEW, List.of(), "de.hdodenhof.circleimageview"),
+        new BuiltInLibrary(CODEVIEW, List.of(), "br.tiagohm.codeview"),
+        new BuiltInLibrary(ERROR_PRONE_ANNOTATIONS),
+        new BuiltInLibrary(FIREBASE_ANNOTATIONS),
+        new BuiltInLibrary(
+                FIREBASE_APPCHECK,
+                List.of(
+                        FIREBASE_APPCHECK_INTEROP,
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        FIREBASE_ANNOTATIONS,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(FIREBASE_APPCHECK_INTEROP),
+        new BuiltInLibrary(
+                FIREBASE_AUTH,
+                List.of(
+                        FIREBASE_ANNOTATIONS,
+                        FIREBASE_APPCHECK_INTEROP,
+                        FIREBASE_AUTH_INTEROP,
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        ANDROIDX_BROWSER,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_LOCALBROADCASTMANAGER,
+                        PLAY_SERVICES_AUTH_API_PHONE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS,
+                        PLAY_INTEGRITY,
+                        RECAPTCHA,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                FIREBASE_AUTH_INTEROP,
+                List.of(
+                        FIREBASE_ANNOTATIONS,
+                        FIREBASE_COMMON,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                FIREBASE_COMMON,
+                List.of(
+                        FIREBASE_COMPONENTS,
+                        FIREBASE_ANNOTATIONS,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS,
+                        ANDROIDX_CONCURRENT_FUTURES,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(FIREBASE_COMMON_KTX, List.of(FIREBASE_COMMON, JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                FIREBASE_COMPONENTS,
+                List.of(FIREBASE_ANNOTATIONS, ANDROIDX_ANNOTATION_JVM, ERROR_PRONE_ANNOTATIONS)),
+        new BuiltInLibrary(
+                FIREBASE_DATABASE,
+                List.of(
+                        FIREBASE_APPCHECK_INTEROP,
+                        FIREBASE_AUTH_INTEROP,
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        FIREBASE_DATABASE_COLLECTION,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS,
+                        ANDROIDX_ANNOTATION_JVM,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(FIREBASE_DATABASE_COLLECTION, List.of(PLAY_SERVICES_BASE)),
+        new BuiltInLibrary(
+                FIREBASE_DATATRANSPORT,
+                List.of(
+                        FIREBASE_COMMON,
+                        FIREBASE_COMPONENTS,
+                        TRANSPORT_API,
+                        TRANSPORT_RUNTIME,
+                        TRANSPORT_BACKEND_CCT)),
+        new BuiltInLibrary(FIREBASE_ENCODERS),
+        new BuiltInLibrary(FIREBASE_ENCODERS_JSON, List.of(FIREBASE_ENCODERS)),
+        new BuiltInLibrary(FIREBASE_ENCODERS_PROTO, List.of(FIREBASE_ENCODERS)),
+        new BuiltInLibrary(
+                FIREBASE_IID_INTEROP, List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(
+                FIREBASE_INSTALLATIONS,
+                List.of(
+                        FIREBASE_ANNOTATIONS,
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        FIREBASE_INSTALLATIONS_INTEROP,
+                        PLAY_SERVICES_TASKS,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(FIREBASE_INSTALLATIONS_INTEROP),
+        new BuiltInLibrary(FIREBASE_MEASUREMENT_CONNECTOR, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(
+                FIREBASE_MESSAGING,
+                List.of(
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        FIREBASE_DATATRANSPORT,
+                        FIREBASE_ENCODERS,
+                        FIREBASE_ENCODERS_JSON,
+                        FIREBASE_ENCODERS_PROTO,
+                        FIREBASE_IID_INTEROP,
+                        FIREBASE_INSTALLATIONS,
+                        FIREBASE_INSTALLATIONS_INTEROP,
+                        FIREBASE_MEASUREMENT_CONNECTOR,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_CLOUD_MESSAGING,
+                        PLAY_SERVICES_STATS,
+                        PLAY_SERVICES_TASKS,
+                        ERROR_PRONE_ANNOTATIONS,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        TRANSPORT_API,
+                        TRANSPORT_RUNTIME,
+                        TRANSPORT_BACKEND_CCT),
+                "com.google.firebase.messaging"),
+        new BuiltInLibrary(
+                FIREBASE_STORAGE,
+                List.of(
+                        FIREBASE_ANNOTATIONS,
+                        FIREBASE_APPCHECK,
+                        FIREBASE_APPCHECK_INTEROP,
+                        FIREBASE_AUTH_INTEROP,
+                        FIREBASE_COMMON,
+                        FIREBASE_COMMON_KTX,
+                        FIREBASE_COMPONENTS,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_TASKS,
+                        ANDROIDX_ANNOTATION_JVM,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                GLIDE,
+                List.of(
+                        ANDROIDX_EXIFINTERFACE,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_TRACING,
+                        ANDROIDX_VECTORDRAWABLE_ANIMATED,
+                        GLIDE_ANNOTATIONS,
+                        GLIDE_DISKLRUCACHE,
+                        GLIDE_GIFDECODER),
+                "com.bumptech.glide"),
+        new BuiltInLibrary(GLIDE_ANNOTATIONS),
+        new BuiltInLibrary(GLIDE_DISKLRUCACHE),
+        new BuiltInLibrary(GLIDE_GIFDECODER, List.of(ANDROIDX_ANNOTATION_JVM)),
+        new BuiltInLibrary(GSON, List.of(ERROR_PRONE_ANNOTATIONS)),
+        new BuiltInLibrary(HTTP_LEGACY_ANDROID),
+        new BuiltInLibrary(JETBRAINS_ANNOTATIONS),
+        new BuiltInLibrary(
+                JETBRAINS_KOTLINX_COROUTINES_ANDROID,
+                List.of(JETBRAINS_KOTLIN_STDLIB, JETBRAINS_KOTLINX_COROUTINES_CORE_JVM)),
+        new BuiltInLibrary(
+                JETBRAINS_KOTLINX_COROUTINES_CORE_JVM,
+                List.of(JETBRAINS_KOTLIN_STDLIB, JETBRAINS_ANNOTATIONS)),
+        new BuiltInLibrary(JETBRAINS_KOTLIN_STDLIB, List.of(JETBRAINS_ANNOTATIONS)),
+        new BuiltInLibrary(JSPECIFY),
+        new BuiltInLibrary(LOTTIE, List.of(ANDROIDX_APPCOMPAT, OKIO_JVM), "com.airbnb.lottie"),
+        new BuiltInLibrary(
+                MATERIAL,
+                List.of(
+                        ANDROIDX_ACTIVITY,
+                        ANDROIDX_ANNOTATION_EXPERIMENTAL,
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_APPCOMPAT,
+                        ANDROIDX_CARDVIEW,
+                        ANDROIDX_CONSTRAINTLAYOUT,
+                        ANDROIDX_COORDINATORLAYOUT,
+                        ANDROIDX_CORE,
+                        ANDROIDX_DRAWERLAYOUT,
+                        ANDROIDX_DYNAMICANIMATION,
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_GRAPHICS_SHAPES_ANDROID,
+                        ANDROIDX_LIFECYCLE_RUNTIME,
+                        ANDROIDX_RECYCLERVIEW,
+                        ANDROIDX_TRANSITION,
+                        ANDROIDX_VECTORDRAWABLE,
+                        ANDROIDX_VIEWPAGER2,
+                        ERROR_PRONE_ANNOTATIONS,
+                        JETBRAINS_KOTLIN_STDLIB),
+                "com.google.android.material"),
+        new BuiltInLibrary(
+                OKHTTP_ANDROID,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        ANDROIDX_STARTUP_RUNTIME,
+                        OKIO_JVM,
+                        JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(OKIO_JVM, List.of(JETBRAINS_KOTLIN_STDLIB)),
+        new BuiltInLibrary(
+                OTPVIEW, List.of(ANDROIDX_APPCOMPAT, ANDROIDX_CORE_KTX), "affan.ahmad.otp"),
+        new BuiltInLibrary(
+                PATTERN_LOCK_VIEW,
+                List.of(ANDROIDX_CORE, JETBRAINS_ANNOTATIONS),
+                "com.andrognito.patternlockview"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_ADS,
+                List.of(
+                        ANDROIDX_BROWSER,
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        PLAY_SERVICES_ADS_BASE,
+                        PLAY_SERVICES_ADS_IDENTIFIER,
+                        PLAY_SERVICES_ADS_LITE,
+                        PLAY_SERVICES_APPSET,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS),
+                "com.google.android.gms.ads.impl"),
+        new BuiltInLibrary(PLAY_SERVICES_ADS_BASE, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(PLAY_SERVICES_ADS_IDENTIFIER, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_ADS_LITE,
+                List.of(
+                        ANDROIDX_WORK_RUNTIME,
+                        PLAY_SERVICES_ADS_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_MEASUREMENT_SDK_API,
+                        USER_MESSAGING_PLATFORM),
+                "com.google.android.gms.ads"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_APPSET,
+                List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_AUTH,
+                List.of(
+                        ANDROIDX_FRAGMENT,
+                        ANDROIDX_LOADER,
+                        PLAY_SERVICES_AUTH_API_PHONE,
+                        PLAY_SERVICES_AUTH_BASE,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS),
+                "com.google.android.gms.auth.api"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_AUTH_API_PHONE,
+                List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_AUTH_BASE,
+                List.of(
+                        ANDROIDX_COLLECTION_JVM,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_BASE,
+                List.of(
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_FRAGMENT,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS),
+                "com.google.android.gms.base"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_BASEMENT,
+                List.of(ANDROIDX_COLLECTION_JVM, ANDROIDX_CORE, ANDROIDX_FRAGMENT),
+                "com.google.android.gms.common"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_GASS,
+                List.of(
+                        PLAY_SERVICES_ADS_BASE,
+                        PLAY_SERVICES_ADS_IDENTIFIER,
+                        PLAY_SERVICES_ADS_LITE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_GCM,
+                List.of(
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        ANDROIDX_LEGACY_SUPPORT_CORE_UTILS,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_IID,
+                        PLAY_SERVICES_STATS),
+                "com.google.android.gms.gcm"),
+        new BuiltInLibrary(
+                PLAY_SERVICES_IID,
+                List.of(
+                        ANDROIDX_COLLECTION_JVM,
+                        ANDROIDX_CORE,
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_STATS,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_LOCATION,
+                List.of(
+                        PLAY_SERVICES_BASE,
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_PLACES_PLACEREPORT,
+                        PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_MAPS,
+                List.of(ANDROIDX_FRAGMENT, PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT),
+                "com.google.android.gms.maps"),
+        new BuiltInLibrary(PLAY_SERVICES_MEASUREMENT_BASE, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_MEASUREMENT_SDK_API,
+                List.of(PLAY_SERVICES_BASEMENT, PLAY_SERVICES_MEASUREMENT_BASE)),
+        new BuiltInLibrary(PLAY_SERVICES_PLACES_PLACEREPORT, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_STATS,
+                List.of(ANDROIDX_LEGACY_SUPPORT_CORE_UTILS, PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(PLAY_SERVICES_TASKS, List.of(PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(PLAY_CORE_COMMON),
+        new BuiltInLibrary(
+                PLAY_INTEGRITY,
+                List.of(PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS, PLAY_CORE_COMMON)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_CLOUD_MESSAGING,
+                List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                PLAY_SERVICES_FIDO,
+                List.of(PLAY_SERVICES_BASE, PLAY_SERVICES_BASEMENT, PLAY_SERVICES_TASKS)),
+        new BuiltInLibrary(
+                RECAPTCHA,
+                List.of(
+                        PLAY_SERVICES_BASEMENT,
+                        PLAY_SERVICES_TASKS,
+                        PLAY_INTEGRITY,
+                        JETBRAINS_KOTLIN_STDLIB,
+                        JETBRAINS_KOTLINX_COROUTINES_ANDROID)),
+        new BuiltInLibrary(TRANSPORT_API),
+        new BuiltInLibrary(TRANSPORT_BACKEND_CCT, List.of(TRANSPORT_API, TRANSPORT_RUNTIME)),
+        new BuiltInLibrary(TRANSPORT_RUNTIME, List.of(TRANSPORT_API)),
+        new BuiltInLibrary(
+                USER_MESSAGING_PLATFORM,
+                List.of(
+                        ANDROIDX_ANNOTATION_JVM,
+                        PLAY_SERVICES_ADS_IDENTIFIER,
+                        PLAY_SERVICES_BASEMENT)),
+        new BuiltInLibrary(WAVE_SIDE_BAR, List.of(), "com.sayuti.lib"),
     };
 
     public static File getLibraryPath(String libraryName) {
@@ -580,19 +928,23 @@ public class BuiltInLibraries {
     }
 
     public static String getLibraryDexFilePath(String libraryName) {
-        return new File(EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH, libraryName + ".dex").getAbsolutePath();
+        return new File(EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH, libraryName + ".dex")
+                .getAbsolutePath();
     }
 
     /**
      * @throws IllegalArgumentException Thrown if the specified library doesn't have any assets.
      */
     public static File getLibraryAssets(String libraryName) {
-        pro.sketchware.core.library.BuiltInLibrary library = new pro.sketchware.core.library.BuiltInLibrary(libraryName);
+        pro.sketchware.core.library.BuiltInLibrary library =
+                new pro.sketchware.core.library.BuiltInLibrary(libraryName);
 
         if (library.hasAssets()) {
-            return new File(EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "assets");
+            return new File(
+                    EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "assets");
         } else {
-            throw new IllegalArgumentException("Built-in library '" + libraryName + "' doesn't have any assets.");
+            throw new IllegalArgumentException(
+                    "Built-in library '" + libraryName + "' doesn't have any assets.");
         }
     }
 
@@ -604,12 +956,15 @@ public class BuiltInLibraries {
     }
 
     public static File getLibraryResources(String libraryName) {
-        pro.sketchware.core.library.BuiltInLibrary library = new pro.sketchware.core.library.BuiltInLibrary(libraryName);
+        pro.sketchware.core.library.BuiltInLibrary library =
+                new pro.sketchware.core.library.BuiltInLibrary(libraryName);
 
         if (library.hasResources()) {
-            return new File(EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "res");
+            return new File(
+                    EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "res");
         } else {
-            throw new IllegalArgumentException("Built-in library '" + libraryName + "' doesn't have any resources.");
+            throw new IllegalArgumentException(
+                    "Built-in library '" + libraryName + "' doesn't have any resources.");
         }
     }
 
@@ -618,7 +973,8 @@ public class BuiltInLibraries {
     }
 
     public static File getLibraryProguardConfiguration(String libraryName) {
-        return new File(EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "proguard.txt");
+        return new File(
+                EXTRACTED_BUILT_IN_LIBRARIES_PATH, libraryName + File.separator + "proguard.txt");
     }
 
     public static String getLibraryProguardConfigurationPath(String libraryName) {
@@ -628,7 +984,9 @@ public class BuiltInLibraries {
     public static void extractCompileAssets(@NonNull BuildProgressReceiver... progressReceivers) {
         if (!EXTRACTED_COMPILE_ASSETS_PATH.exists()) {
             if (!EXTRACTED_COMPILE_ASSETS_PATH.mkdirs()) {
-                throw new RuntimeException(new IOException("Failed to create directory " + EXTRACTED_COMPILE_ASSETS_PATH));
+                throw new RuntimeException(
+                        new IOException(
+                                "Failed to create directory " + EXTRACTED_COMPILE_ASSETS_PATH));
             }
         }
 
@@ -636,12 +994,22 @@ public class BuiltInLibraries {
         String libsArchiveName = "libs.zip";
         String testkeyArchiveName = "testkey.zip";
 
-        String dexsArchivePath = new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, dexsArchiveName).getAbsolutePath();
-        String libsArchivePath = new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, libsArchiveName).getAbsolutePath();
-        String testkeyArchivePath = new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, testkeyArchiveName).getAbsolutePath();
-        String dexsDirectoryPath = BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH.getAbsolutePath();
-        String libsDirectoryPath = BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARIES_PATH.getAbsolutePath();
-        String testkeyDirectoryPath = new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, "testkey").getAbsolutePath();
+        String dexsArchivePath =
+                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, dexsArchiveName)
+                        .getAbsolutePath();
+        String libsArchivePath =
+                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, libsArchiveName)
+                        .getAbsolutePath();
+        String testkeyArchivePath =
+                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, testkeyArchiveName)
+                        .getAbsolutePath();
+        String dexsDirectoryPath =
+                BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARY_DEX_FILES_PATH.getAbsolutePath();
+        String libsDirectoryPath =
+                BuiltInLibraries.EXTRACTED_BUILT_IN_LIBRARIES_PATH.getAbsolutePath();
+        String testkeyDirectoryPath =
+                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, "testkey")
+                        .getAbsolutePath();
 
         String baseAssetsPath = "libs" + File.separator;
         EncryptedFileUtil fileUtil = new EncryptedFileUtil(false);
@@ -650,80 +1018,121 @@ public class BuiltInLibraries {
 
         if (ProjectBuilder.hasFileChanged(baseAssetsPath + dexsArchiveName, dexsArchivePath)) {
             for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(Helper.getResString(R.string.build_progress_extracting_built_in_libraries__dex_files), BuildStage.EXTRACT_LIBRARY_DEX);
+                receiver.onProgress(
+                        Helper.getResString(
+                                R.string.build_progress_extracting_built_in_libraries__dex_files),
+                        BuildStage.EXTRACT_LIBRARY_DEX);
             }
             /* Delete the directory */
             fileUtil.deleteDirectoryByPath(dexsDirectoryPath);
             /* Create the directories */
             fileUtil.mkdirs(dexsDirectoryPath);
             /* Extract dexs.zip to dexs/ */
-            try { new ZipUtil().extractZipFile(dexsArchivePath, dexsDirectoryPath); } catch (java.io.FileNotFoundException e) { throw new RuntimeException(e); }
+            try {
+                new ZipUtil().extractZipFile(dexsArchivePath, dexsDirectoryPath);
+            } catch (java.io.FileNotFoundException e) {
+                throw new RuntimeException(e);
+            }
         }
         if (ProjectBuilder.hasFileChanged(baseAssetsPath + libsArchiveName, libsArchivePath)) {
             for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(Helper.getResString(R.string.build_progress_extracting_built_in_libraries__resources), BuildStage.EXTRACT_LIBRARY_RESOURCES);
+                receiver.onProgress(
+                        Helper.getResString(
+                                R.string.build_progress_extracting_built_in_libraries__resources),
+                        BuildStage.EXTRACT_LIBRARY_RESOURCES);
             }
             /* Delete the directory */
             fileUtil.deleteDirectoryByPath(libsDirectoryPath);
             /* Create the directories */
             fileUtil.mkdirs(libsDirectoryPath);
             /* Extract libs.zip to libs/ */
-            try { new ZipUtil().extractZipFile(libsArchivePath, libsDirectoryPath); } catch (java.io.FileNotFoundException e) { throw new RuntimeException(e); }
+            try {
+                new ZipUtil().extractZipFile(libsArchivePath, libsDirectoryPath);
+            } catch (java.io.FileNotFoundException e) {
+                throw new RuntimeException(e);
+            }
         }
         maybeExtractCoreLambdaStubsJar();
-        if (ProjectBuilder.hasFileChanged(baseAssetsPath + testkeyArchiveName, testkeyArchivePath)) {
+        if (ProjectBuilder.hasFileChanged(
+                baseAssetsPath + testkeyArchiveName, testkeyArchivePath)) {
             for (BuildProgressReceiver receiver : progressReceivers) {
-                receiver.onProgress(Helper.getResString(R.string.build_progress_extracting_built_in_signing_keys), BuildStage.EXTRACT_SIGNING_KEYS);
+                receiver.onProgress(
+                        Helper.getResString(
+                                R.string.build_progress_extracting_built_in_signing_keys),
+                        BuildStage.EXTRACT_SIGNING_KEYS);
             }
             /* Delete the directory */
             fileUtil.deleteDirectoryByPath(testkeyDirectoryPath);
             /* Create the directories */
             fileUtil.mkdirs(testkeyDirectoryPath);
             /* Extract testkey.zip to testkey/ */
-            try { new ZipUtil().extractZipFile(testkeyArchivePath, testkeyDirectoryPath); } catch (java.io.FileNotFoundException e) { throw new RuntimeException(e); }
+            try {
+                new ZipUtil().extractZipFile(testkeyArchivePath, testkeyDirectoryPath);
+            } catch (java.io.FileNotFoundException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 
     public static void maybeExtractAndroidJar(@NonNull BuildProgressReceiver... receivers) {
         String androidJarArchiveName = "android.jar.zip";
-        String androidJarPath = new File(EXTRACTED_COMPILE_ASSETS_PATH, androidJarArchiveName).getAbsolutePath();
-        if (ProjectBuilder.hasFileChanged("libs" + File.separator + androidJarArchiveName, androidJarPath)) {
+        String androidJarPath =
+                new File(EXTRACTED_COMPILE_ASSETS_PATH, androidJarArchiveName).getAbsolutePath();
+        if (ProjectBuilder.hasFileChanged(
+                "libs" + File.separator + androidJarArchiveName, androidJarPath)) {
             for (BuildProgressReceiver receiver : receivers) {
-                receiver.onProgress(Helper.getResString(R.string.build_progress_extracting_built_in_android_jar), BuildStage.EXTRACT_ANDROID_JAR);
+                receiver.onProgress(
+                        Helper.getResString(
+                                R.string.build_progress_extracting_built_in_android_jar),
+                        BuildStage.EXTRACT_ANDROID_JAR);
             }
             /* Delete android.jar */
-            new EncryptedFileUtil().deleteFileByPath(EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath() + File.separator + "android.jar");
+            new EncryptedFileUtil()
+                    .deleteFileByPath(
+                            EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath()
+                                    + File.separator
+                                    + "android.jar");
             /* Extract android.jar.zip to android.jar */
-            try { new ZipUtil().extractZipFile(androidJarPath, EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath()); } catch (java.io.FileNotFoundException e) { throw new RuntimeException(e); }
+            try {
+                new ZipUtil()
+                        .extractZipFile(
+                                androidJarPath, EXTRACTED_COMPILE_ASSETS_PATH.getAbsolutePath());
+            } catch (java.io.FileNotFoundException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 
     public static void maybeExtractCoreLambdaStubsJar() {
         String coreLambdaStubsJarName = "core-lambda-stubs.jar";
-        String coreLambdaStubsJarPath = new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, coreLambdaStubsJarName).getAbsolutePath();
-        ProjectBuilder.hasFileChanged("libs" + File.separator + coreLambdaStubsJarName, coreLambdaStubsJarPath);
+        String coreLambdaStubsJarPath =
+                new File(BuiltInLibraries.EXTRACTED_COMPILE_ASSETS_PATH, coreLambdaStubsJarName)
+                        .getAbsolutePath();
+        ProjectBuilder.hasFileChanged(
+                "libs" + File.separator + coreLambdaStubsJarName, coreLambdaStubsJarPath);
     }
 
     public static class BuiltInLibrary implements Parcelable {
-        public static final Creator<BuiltInLibrary> CREATOR = new Creator<>() {
-            @Override
-            public BuiltInLibrary createFromParcel(Parcel in) {
-                return new BuiltInLibrary(in);
-            }
+        public static final Creator<BuiltInLibrary> CREATOR =
+                new Creator<>() {
+                    @Override
+                    public BuiltInLibrary createFromParcel(Parcel in) {
+                        return new BuiltInLibrary(in);
+                    }
 
-            @Override
-            public BuiltInLibrary[] newArray(int size) {
-                return new BuiltInLibrary[size];
-            }
-        };
+                    @Override
+                    public BuiltInLibrary[] newArray(int size) {
+                        return new BuiltInLibrary[size];
+                    }
+                };
         private final String name;
         private final List<String> dependencyNames;
         private final String packageName;
         private final boolean hasResources;
 
         /**
-         * @param packageName Can be <code>null</code> for no resources, though then
-         *                    {@link #BuiltInLibrary(String, List)} is advised.
+         * @param packageName Can be <code>null</code> for no resources, though then {@link
+         *     #BuiltInLibrary(String, List)} is advised.
          */
         public BuiltInLibrary(String name, List<String> dependencyNames, String packageName) {
             this.name = name;
@@ -732,16 +1141,12 @@ public class BuiltInLibraries {
             hasResources = packageName != null;
         }
 
-        /**
-         * Constructs a {@link BuiltInLibrary} with specified dependencies but no resources.
-         */
+        /** Constructs a {@link BuiltInLibrary} with specified dependencies but no resources. */
         public BuiltInLibrary(String name, List<String> dependencyNames) {
             this(name, dependencyNames, null);
         }
 
-        /**
-         * Constructs a {@link BuiltInLibrary} with no dependencies and resources.
-         */
+        /** Constructs a {@link BuiltInLibrary} with no dependencies and resources. */
         public BuiltInLibrary(String name) {
             this(name, List.of());
         }
@@ -782,12 +1187,18 @@ public class BuiltInLibraries {
         @Override
         @NonNull
         public String toString() {
-            return "BuiltInLibrary{" +
-                    "name='" + name + '\'' +
-                    ", dependencyNames=" + dependencyNames +
-                    ", packageName='" + packageName + '\'' +
-                    ", hasResources=" + hasResources +
-                    '}';
+            return "BuiltInLibrary{"
+                    + "name='"
+                    + name
+                    + '\''
+                    + ", dependencyNames="
+                    + dependencyNames
+                    + ", packageName='"
+                    + packageName
+                    + '\''
+                    + ", hasResources="
+                    + hasResources
+                    + '}';
         }
 
         @Override

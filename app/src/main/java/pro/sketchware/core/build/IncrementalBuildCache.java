@@ -1,7 +1,6 @@
 package pro.sketchware.core.build;
 
 import com.google.gson.Gson;
-
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -13,16 +12,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.CRC32;
-
-import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.LogUtil;
 
 /**
- * Tracks CRC32 hashes of Java source files and classpath between builds,
- * enabling incremental Java compilation (skip recompiling unchanged files).
- * <p>
- * Cache is stored as JSON at {@code bin/build_hashes.json}.
- * A missing or corrupt cache file forces a full recompile on the next build.
+ * Tracks CRC32 hashes of Java source files and classpath between builds, enabling incremental Java
+ * compilation (skip recompiling unchanged files).
+ *
+ * <p>Cache is stored as JSON at {@code bin/build_hashes.json}. A missing or corrupt cache file
+ * forces a full recompile on the next build.
  */
 public class IncrementalBuildCache {
 
@@ -72,17 +70,26 @@ public class IncrementalBuildCache {
             CacheData data = new Gson().fromJson(content, CacheData.class);
             if (data != null) {
                 fileHashes = data.fileHashes != null ? data.fileHashes : new HashMap<>();
-                compiledClassBasePaths = data.compiledClassBasePaths != null ? data.compiledClassBasePaths : new HashMap<>();
+                compiledClassBasePaths =
+                        data.compiledClassBasePaths != null
+                                ? data.compiledClassBasePaths
+                                : new HashMap<>();
                 classpathHash = data.classpathHash;
                 rJavaHash = data.rJavaHash;
-                rJavaFileHashes = data.rJavaFileHashes != null ? data.rJavaFileHashes : new HashMap<>();
-                requiresFullRebuildMigration = shouldRequireFullRebuildMigration(data.cacheFormatVersion);
+                rJavaFileHashes =
+                        data.rJavaFileHashes != null ? data.rJavaFileHashes : new HashMap<>();
+                requiresFullRebuildMigration =
+                        shouldRequireFullRebuildMigration(data.cacheFormatVersion);
                 if (requiresFullRebuildMigration) {
-                    LogUtil.d(TAG, "Loaded incompatible or incomplete build cache metadata; next build will do a one-time full rebuild migration");
+                    LogUtil.d(
+                            TAG,
+                            "Loaded incompatible or incomplete build cache metadata; next build will do a one-time full rebuild migration");
                 }
             }
         } catch (Exception e) {
-            LogUtil.w(TAG, "Failed to read build hash cache, will do full recompile: " + e.getMessage());
+            LogUtil.w(
+                    TAG,
+                    "Failed to read build hash cache, will do full recompile: " + e.getMessage());
         }
     }
 
@@ -111,8 +118,8 @@ public class IncrementalBuildCache {
     }
 
     /**
-     * Returns true if the given Java file's content has changed since the last
-     * successful build (or if it was never seen before).
+     * Returns true if the given Java file's content has changed since the last successful build (or
+     * if it was never seen before).
      */
     public boolean isDirtyFile(File javaFile) {
         Long stored = fileHashes.get(javaFile.getAbsolutePath());
@@ -140,8 +147,8 @@ public class IncrementalBuildCache {
     }
 
     /**
-     * Returns a snapshot of all absolute file paths currently stored in the hash cache.
-     * Used to detect source files that existed in a previous build but have since been deleted.
+     * Returns a snapshot of all absolute file paths currently stored in the hash cache. Used to
+     * detect source files that existed in a previous build but have since been deleted.
      */
     public Set<String> getAllCachedFilePaths() {
         return new HashSet<>(fileHashes.keySet());
@@ -164,7 +171,7 @@ public class IncrementalBuildCache {
     private boolean shouldRequireFullRebuildMigration(int cacheFormatVersion) {
         return !fileHashes.isEmpty()
                 && (cacheFormatVersion != CACHE_FORMAT_VERSION
-                || compiledClassBasePaths.size() < fileHashes.size());
+                        || compiledClassBasePaths.size() < fileHashes.size());
     }
 
     /** Returns true if the classpath has changed since the last successful build. */
@@ -178,9 +185,9 @@ public class IncrementalBuildCache {
     }
 
     /**
-     * Returns true if any file in the R.java directory has changed since the
-     * last successful build.  A change here means resource IDs may have been
-     * reassigned, so all Activity classes must be fully recompiled.
+     * Returns true if any file in the R.java directory has changed since the last successful build.
+     * A change here means resource IDs may have been reassigned, so all Activity classes must be
+     * fully recompiled.
      */
     public boolean isRJavaChanged(String rJavaDirectoryPath) {
         long current = computeDirectoryCRC32(new File(rJavaDirectoryPath));
@@ -281,7 +288,9 @@ public class IncrementalBuildCache {
                 while ((len = fis.read(buf)) != -1) crc.update(buf, 0, len);
                 crc.update(0);
             } catch (IOException e) {
-                LogUtil.d("IncrementalBuildCache", "Failed to compute CRC for " + file.getName() + ": " + e.getMessage());
+                LogUtil.d(
+                        "IncrementalBuildCache",
+                        "Failed to compute CRC for " + file.getName() + ": " + e.getMessage());
             }
         }
         return crc.getValue();

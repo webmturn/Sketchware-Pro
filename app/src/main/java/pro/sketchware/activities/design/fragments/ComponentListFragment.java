@@ -1,7 +1,5 @@
 package pro.sketchware.activities.design.fragments;
 
-
-import pro.sketchware.util.Helper;
 import android.content.Intent;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
@@ -10,38 +8,35 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.lifecycle.ViewModelProvider;
-
-import pro.sketchware.beans.ComponentBean;
-import pro.sketchware.beans.EventBean;
-import pro.sketchware.beans.ProjectFileBean;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Set;
+import pro.sketchware.R;
 import pro.sketchware.activities.design.DesignEditorViewModel;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.component.AddComponentBottomSheet;
 import pro.sketchware.activities.editor.component.ComponentEventButton;
-import pro.sketchware.widgets.base.CollapsibleViewHolder;
-import pro.sketchware.widgets.CollapsibleButton;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Set;
-
-import pro.sketchware.R;
+import pro.sketchware.beans.ComponentBean;
+import pro.sketchware.beans.EventBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.databinding.FrComponentListBinding;
 import pro.sketchware.databinding.FrLogicListItemComponentBinding;
 import pro.sketchware.databinding.FrLogicListItemEventPreviewBinding;
-import pro.sketchware.core.codegen.EventRegistry;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
+import pro.sketchware.widgets.CollapsibleButton;
+import pro.sketchware.widgets.base.CollapsibleViewHolder;
 
 public class ComponentListFragment extends DesignProjectFragment implements View.OnClickListener {
 
@@ -67,15 +62,22 @@ public class ComponentListFragment extends DesignProjectFragment implements View
 
     @Override
     public void onClick(View v) {
-        if (binding != null && projectFile != null && !UIHelper.isClickThrottled()
-                && v.getId() == binding.fab.getId() && !getParentFragmentManager().isStateSaved()) {
-            AddComponentBottomSheet addComponentBottomSheet = AddComponentBottomSheet.newInstance(sc_id, projectFile);
+        if (binding != null
+                && projectFile != null
+                && !UIHelper.isClickThrottled()
+                && v.getId() == binding.fab.getId()
+                && !getParentFragmentManager().isStateSaved()) {
+            AddComponentBottomSheet addComponentBottomSheet =
+                    AddComponentBottomSheet.newInstance(sc_id, projectFile);
             addComponentBottomSheet.show(getParentFragmentManager(), null);
         }
     }
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+    public View onCreateView(
+            @NonNull LayoutInflater inflater,
+            @Nullable ViewGroup container,
+            @Nullable Bundle savedInstanceState) {
         sc_id = requireProjectId();
         binding = FrComponentListBinding.inflate(inflater, container, false);
         initialize();
@@ -88,19 +90,29 @@ public class ComponentListFragment extends DesignProjectFragment implements View
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
                 .activeProjectFile()
-                .observe(getViewLifecycleOwner(), projectFile -> {
-                    if (projectFile != null) {
-                        setProjectFile(projectFile);
-                        refreshData();
-                    }
-                });
-        getParentFragmentManager().setFragmentResultListener(AddComponentBottomSheet.resultKey(sc_id),
-                getViewLifecycleOwner(), (key, result) -> {
-                    if (projectFile != null && projectFile.getJavaName()
-                            .equals(result.getString(AddComponentBottomSheet.RESULT_JAVA_FILE))) {
-                        refreshData();
-                    }
-                });
+                .observe(
+                        getViewLifecycleOwner(),
+                        projectFile -> {
+                            if (projectFile != null) {
+                                setProjectFile(projectFile);
+                                refreshData();
+                            }
+                        });
+        getParentFragmentManager()
+                .setFragmentResultListener(
+                        AddComponentBottomSheet.resultKey(sc_id),
+                        getViewLifecycleOwner(),
+                        (key, result) -> {
+                            if (projectFile != null
+                                    && projectFile
+                                            .getJavaName()
+                                            .equals(
+                                                    result.getString(
+                                                            AddComponentBottomSheet
+                                                                    .RESULT_JAVA_FILE))) {
+                                refreshData();
+                            }
+                        });
     }
 
     public void unselectAll() {
@@ -116,7 +128,8 @@ public class ComponentListFragment extends DesignProjectFragment implements View
         binding.componentList.setHasFixedSize(true);
         binding.emptyMessage.setVisibility(View.GONE);
         binding.emptyMessage.setText(R.string.component_message_no_components);
-        binding.componentList.setLayoutManager(new LinearLayoutManager(requireContext(), RecyclerView.VERTICAL, false));
+        binding.componentList.setLayoutManager(
+                new LinearLayoutManager(requireContext(), RecyclerView.VERTICAL, false));
         adapter = new Adapter();
         binding.componentList.setAdapter(adapter);
         binding.fab.setOnClickListener(this);
@@ -127,7 +140,8 @@ public class ComponentListFragment extends DesignProjectFragment implements View
     }
 
     private void openEvent(String targetId, String eventName) {
-        Intent intent = new Intent(requireActivity().getApplicationContext(), LogicEditorActivity.class);
+        Intent intent =
+                new Intent(requireActivity().getApplicationContext(), LogicEditorActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("id", targetId);
@@ -137,10 +151,10 @@ public class ComponentListFragment extends DesignProjectFragment implements View
     }
 
     private class Adapter extends RecyclerView.Adapter<Adapter.ViewHolder> {
-        private static final ConcatAdapter.Config EVENTS_ADAPTER_CONFIG = new ConcatAdapter.Config.Builder()
-                .setIsolateViewTypes(false)
-                .build();
-        private final RecyclerView.RecycledViewPool eventViewHolders = new RecyclerView.RecycledViewPool();
+        private static final ConcatAdapter.Config EVENTS_ADAPTER_CONFIG =
+                new ConcatAdapter.Config.Builder().setIsolateViewTypes(false).build();
+        private final RecyclerView.RecycledViewPool eventViewHolders =
+                new RecyclerView.RecycledViewPool();
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
@@ -152,7 +166,9 @@ public class ComponentListFragment extends DesignProjectFragment implements View
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new ViewHolder(FrLogicListItemComponentBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
+            return new ViewHolder(
+                    FrLogicListItemComponentBinding.inflate(
+                            LayoutInflater.from(parent.getContext()), parent, false));
         }
 
         @Override
@@ -181,36 +197,40 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                 binding.componentEvents.animate().cancel();
                 binding.imgMenu.animate().cancel();
                 binding.imgMenu.animate().setStartDelay(0).setDuration(COLLAPSE_DURATION_MS);
-                // The card's height reveals its contents; keep event buttons in their final position.
+                // The card's height reveals its contents; keep event buttons in their final
+                // position.
                 binding.componentEvents.setTranslationX(0.0f);
                 binding.componentEvents.setAlpha(1.0f);
                 binding.componentOption
                         .getDeleteButton()
                         .getLabel()
                         .setText(R.string.component_context_menu_title_delete_component);
-                binding.componentOption.setButtonOnClickListener(v -> {
-                    int lastSelectedItem = getLayoutPosition();
-                    if (lastSelectedItem == RecyclerView.NO_POSITION) return;
-                    ComponentBean bean =
-                            projectData().getComponent(projectFile.getJavaName(), lastSelectedItem);
-                    if (v instanceof CollapsibleButton) {
-                        bean.isConfirmation = true;
-                        setAnimateNextTransformation(true);
-                        notifyItemChanged(lastSelectedItem);
-                    } else {
-                        int id = v.getId();
-                        if (id == R.id.confirm_no) {
-                            bean.isConfirmation = false;
-                            setAnimateNextTransformation(true);
-                            notifyItemChanged(lastSelectedItem);
-                        } else if (id == R.id.confirm_yes) {
-                            projectData().removeComponent(projectFile.getJavaName(), bean);
-                            bean.isConfirmation = false;
-                            notifyItemRemoved(lastSelectedItem);
-                            notifyItemRangeChanged(lastSelectedItem, getItemCount());
-                        }
-                    }
-                });
+                binding.componentOption.setButtonOnClickListener(
+                        v -> {
+                            int lastSelectedItem = getLayoutPosition();
+                            if (lastSelectedItem == RecyclerView.NO_POSITION) return;
+                            ComponentBean bean =
+                                    projectData()
+                                            .getComponent(
+                                                    projectFile.getJavaName(), lastSelectedItem);
+                            if (v instanceof CollapsibleButton) {
+                                bean.isConfirmation = true;
+                                setAnimateNextTransformation(true);
+                                notifyItemChanged(lastSelectedItem);
+                            } else {
+                                int id = v.getId();
+                                if (id == R.id.confirm_no) {
+                                    bean.isConfirmation = false;
+                                    setAnimateNextTransformation(true);
+                                    notifyItemChanged(lastSelectedItem);
+                                } else if (id == R.id.confirm_yes) {
+                                    projectData().removeComponent(projectFile.getJavaName(), bean);
+                                    bean.isConfirmation = false;
+                                    notifyItemRemoved(lastSelectedItem);
+                                    notifyItemRangeChanged(lastSelectedItem, getItemCount());
+                                }
+                            }
+                        });
                 onDoneInitializingViews();
                 setOnClickCollapseConfig(v -> v != binding.getRoot());
                 binding.componentEvents.setRecycledViewPool(eventViewHolders);
@@ -221,29 +241,33 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                 binding.componentEvents.setItemAnimator(null);
                 AddedEventsAdapter addedEventsAdapter = new AddedEventsAdapter();
                 AvailableEventsAdapter availableEventsAdapter = new AvailableEventsAdapter();
-                availableEventsAdapter.setOnEventClickListener(event -> {
-                    var newAddedEvents = new ArrayList<>(addedEventsAdapter.getCurrentList());
-                    newAddedEvents.add(event);
-                    addedEventsAdapter.submitList(newAddedEvents);
-                    var newAvailableEvents = new ArrayList<>(availableEventsAdapter.getCurrentList());
-                    newAvailableEvents.remove(event.eventName);
-                    availableEventsAdapter.submitList(newAvailableEvents);
-                    openEvent(event.targetId, event.eventName);
-                });
-                ConcatAdapter componentEventsAdapter = new ConcatAdapter(
-                        EVENTS_ADAPTER_CONFIG, addedEventsAdapter, availableEventsAdapter);
+                availableEventsAdapter.setOnEventClickListener(
+                        event -> {
+                            var newAddedEvents =
+                                    new ArrayList<>(addedEventsAdapter.getCurrentList());
+                            newAddedEvents.add(event);
+                            addedEventsAdapter.submitList(newAddedEvents);
+                            var newAvailableEvents =
+                                    new ArrayList<>(availableEventsAdapter.getCurrentList());
+                            newAvailableEvents.remove(event.eventName);
+                            availableEventsAdapter.submitList(newAvailableEvents);
+                            openEvent(event.targetId, event.eventName);
+                        });
+                ConcatAdapter componentEventsAdapter =
+                        new ConcatAdapter(
+                                EVENTS_ADAPTER_CONFIG, addedEventsAdapter, availableEventsAdapter);
 
                 binding.tvComponentType.setText(
                         ComponentBean.getComponentName(requireContext(), componentBean.type));
-                binding.imgIcon.setImageResource(
-                        ComponentBean.getIconResource(componentBean.type));
+                binding.imgIcon.setImageResource(ComponentBean.getIconResource(componentBean.type));
 
                 switch (componentBean.type) {
-                    case ComponentBean.COMPONENT_TYPE_SHAREDPREF -> binding.tvComponentId
-                            .setText(componentBean.componentId + " : " + componentBean.param1);
+                    case ComponentBean.COMPONENT_TYPE_SHAREDPREF ->
+                            binding.tvComponentId.setText(
+                                    componentBean.componentId + " : " + componentBean.param1);
                     case ComponentBean.COMPONENT_TYPE_FIREBASE,
-                         ComponentBean.COMPONENT_TYPE_FIREBASE_STORAGE,
-                         ComponentBean.COMPONENT_TYPE_FILE_PICKER -> {
+                            ComponentBean.COMPONENT_TYPE_FIREBASE_STORAGE,
+                            ComponentBean.COMPONENT_TYPE_FILE_PICKER -> {
                         String path = componentBean.param1;
                         if (path.isEmpty()) {
                             path = "/";
@@ -256,7 +280,10 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                 ArrayList<EventBean> addedEvents =
                         projectData().getComponentEvents(projectFile.getJavaName(), componentBean);
                 ArrayList<String> availableEvents =
-                        new ArrayList<>(Arrays.asList(EventRegistry.getComponentEventsForClass(componentBean.getClassInfo())));
+                        new ArrayList<>(
+                                Arrays.asList(
+                                        EventRegistry.getComponentEventsForClass(
+                                                componentBean.getClassInfo())));
 
                 binding.eventsPreview.removeAllViews();
                 binding.eventsPreview.setAlpha(1.0f);
@@ -290,15 +317,18 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                     for (EventBean event : addedEvents) {
                         if (availableEvents.contains(event.eventName)) {
                             FrLogicListItemEventPreviewBinding previewBinding =
-                                    FrLogicListItemEventPreviewBinding.inflate(LayoutInflater.from(requireContext()));
+                                    FrLogicListItemEventPreviewBinding.inflate(
+                                            LayoutInflater.from(requireContext()));
 
                             LinearLayout.LayoutParams layoutParams =
                                     new LinearLayout.LayoutParams(
                                             ViewGroup.LayoutParams.WRAP_CONTENT,
                                             ViewGroup.LayoutParams.WRAP_CONTENT);
-                            layoutParams.setMargins(0, 0, (int) ViewUtil.dpToPx(requireContext(), 4.0f), 0);
+                            layoutParams.setMargins(
+                                    0, 0, (int) ViewUtil.dpToPx(requireContext(), 4.0f), 0);
                             previewBinding.getRoot().setLayoutParams(layoutParams);
-                            previewBinding.icon.setImageResource(EventRegistry.getEventIconResource(event.eventName));
+                            previewBinding.icon.setImageResource(
+                                    EventRegistry.getEventIconResource(event.eventName));
                             previewBinding.iconBg.setBackgroundResource(
                                     R.drawable.circle_bg_surface);
                             binding.eventsPreview.addView(previewBinding.getRoot());
@@ -308,14 +338,17 @@ public class ComponentListFragment extends DesignProjectFragment implements View
 
                     for (String eventName : availableEvents) {
                         FrLogicListItemEventPreviewBinding previewBinding =
-                                FrLogicListItemEventPreviewBinding.inflate(LayoutInflater.from(requireContext()));
+                                FrLogicListItemEventPreviewBinding.inflate(
+                                        LayoutInflater.from(requireContext()));
                         LinearLayout.LayoutParams layoutParams2 =
                                 new LinearLayout.LayoutParams(
                                         ViewGroup.LayoutParams.WRAP_CONTENT,
                                         ViewGroup.LayoutParams.WRAP_CONTENT);
-                        layoutParams2.setMargins(0, 0, (int) ViewUtil.dpToPx(requireContext(), 4.0f), 0);
+                        layoutParams2.setMargins(
+                                0, 0, (int) ViewUtil.dpToPx(requireContext(), 4.0f), 0);
                         previewBinding.getRoot().setLayoutParams(layoutParams2);
-                        previewBinding.icon.setImageResource(EventRegistry.getEventIconResource(eventName));
+                        previewBinding.icon.setImageResource(
+                                EventRegistry.getEventIconResource(eventName));
                         ColorMatrix colorMatrix = new ColorMatrix();
                         colorMatrix.setSaturation(0.0f);
                         previewBinding.icon.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
@@ -380,8 +413,12 @@ public class ComponentListFragment extends DesignProjectFragment implements View
 
             private void animateEventPreview(float targetAlpha) {
                 binding.eventsPreview.animate().cancel();
-                binding.eventsPreview.animate().alpha(targetAlpha).setStartDelay(0)
-                        .setDuration(COLLAPSE_DURATION_MS).start();
+                binding.eventsPreview
+                        .animate()
+                        .alpha(targetAlpha)
+                        .setStartDelay(0)
+                        .setDuration(COLLAPSE_DURATION_MS)
+                        .start();
             }
 
             private interface EventClickListener {
@@ -389,17 +426,20 @@ public class ComponentListFragment extends DesignProjectFragment implements View
             }
 
             private class AddedEventsAdapter extends ListAdapter<EventBean, EventViewHolder> {
-                private static final DiffUtil.ItemCallback<EventBean> DIFF_CALLBACK = new DiffUtil.ItemCallback<>() {
-                    @Override
-                    public boolean areItemsTheSame(@NonNull EventBean oldItem, @NonNull EventBean newItem) {
-                        return oldItem.equals(newItem);
-                    }
+                private static final DiffUtil.ItemCallback<EventBean> DIFF_CALLBACK =
+                        new DiffUtil.ItemCallback<>() {
+                            @Override
+                            public boolean areItemsTheSame(
+                                    @NonNull EventBean oldItem, @NonNull EventBean newItem) {
+                                return oldItem.equals(newItem);
+                            }
 
-                    @Override
-                    public boolean areContentsTheSame(@NonNull EventBean oldItem, @NonNull EventBean newItem) {
-                        return true;
-                    }
-                };
+                            @Override
+                            public boolean areContentsTheSame(
+                                    @NonNull EventBean oldItem, @NonNull EventBean newItem) {
+                                return true;
+                            }
+                        };
 
                 public AddedEventsAdapter() {
                     super(DIFF_CALLBACK);
@@ -417,27 +457,33 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                     var event = getItem(position);
                     holder.button.onEventAdded();
                     holder.button.getName().setText(EventRegistry.getEventName(event.eventName));
-                    holder.button.getIcon().setImageResource(EventRegistry.getEventIconResource(event.eventName));
-                    holder.button.setClickListener(v -> {
-                        if (!UIHelper.isClickThrottled()) {
-                            openEvent(event.targetId, event.eventName);
-                        }
-                    });
+                    holder.button
+                            .getIcon()
+                            .setImageResource(EventRegistry.getEventIconResource(event.eventName));
+                    holder.button.setClickListener(
+                            v -> {
+                                if (!UIHelper.isClickThrottled()) {
+                                    openEvent(event.targetId, event.eventName);
+                                }
+                            });
                 }
             }
 
             private class AvailableEventsAdapter extends ListAdapter<String, EventViewHolder> {
-                private static final DiffUtil.ItemCallback<String> DIFF_CALLBACK = new DiffUtil.ItemCallback<>() {
-                    @Override
-                    public boolean areItemsTheSame(@NonNull String oldItem, @NonNull String newItem) {
-                        return oldItem.equals(newItem);
-                    }
+                private static final DiffUtil.ItemCallback<String> DIFF_CALLBACK =
+                        new DiffUtil.ItemCallback<>() {
+                            @Override
+                            public boolean areItemsTheSame(
+                                    @NonNull String oldItem, @NonNull String newItem) {
+                                return oldItem.equals(newItem);
+                            }
 
-                    @Override
-                    public boolean areContentsTheSame(@NonNull String oldItem, @NonNull String newItem) {
-                        return true;
-                    }
-                };
+                            @Override
+                            public boolean areContentsTheSame(
+                                    @NonNull String oldItem, @NonNull String newItem) {
+                                return true;
+                            }
+                        };
                 private EventClickListener listener;
 
                 public AvailableEventsAdapter() {
@@ -460,21 +506,34 @@ public class ComponentListFragment extends DesignProjectFragment implements View
                     var eventName = getItem(position);
                     holder.button.onEventAvailableToAdd();
                     holder.button.getName().setText(EventRegistry.getEventName(eventName));
-                    holder.button.getIcon().setImageResource(EventRegistry.getEventIconResource(eventName));
-                    holder.button.setClickListener(v -> {
-                        if (!UIHelper.isClickThrottled()) {
-                            int componentPos = getLayoutPosition();
-                            if (componentPos == RecyclerView.NO_POSITION) return;
-                            var component = components.get(componentPos);
-                            var event = new EventBean(EventBean.EVENT_TYPE_COMPONENT, component.type, component.componentId, eventName);
-                            projectData().addEventBean(projectFile.getJavaName(), event);
-                            SketchToast.toast(requireContext(), Helper.getResString(R.string.event_message_new_event), 0).show();
-                            holder.button.onEventAdded();
-                            if (listener != null) {
-                                listener.onEventClick(event);
-                            }
-                        }
-                    });
+                    holder.button
+                            .getIcon()
+                            .setImageResource(EventRegistry.getEventIconResource(eventName));
+                    holder.button.setClickListener(
+                            v -> {
+                                if (!UIHelper.isClickThrottled()) {
+                                    int componentPos = getLayoutPosition();
+                                    if (componentPos == RecyclerView.NO_POSITION) return;
+                                    var component = components.get(componentPos);
+                                    var event =
+                                            new EventBean(
+                                                    EventBean.EVENT_TYPE_COMPONENT,
+                                                    component.type,
+                                                    component.componentId,
+                                                    eventName);
+                                    projectData().addEventBean(projectFile.getJavaName(), event);
+                                    SketchToast.toast(
+                                                    requireContext(),
+                                                    Helper.getResString(
+                                                            R.string.event_message_new_event),
+                                                    0)
+                                            .show();
+                                    holder.button.onEventAdded();
+                                    if (listener != null) {
+                                        listener.onEventClick(event);
+                                    }
+                                }
+                            });
                 }
             }
 

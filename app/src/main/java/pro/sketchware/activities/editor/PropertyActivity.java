@@ -1,9 +1,6 @@
 package pro.sketchware.activities.editor;
 
 import android.content.Intent;
-import androidx.activity.OnBackPressedCallback;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.os.Bundle;
@@ -17,35 +14,33 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.ViewPropertyAnimatorCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.BlockBean;
-import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
-import pro.sketchware.activities.editor.property.PropertyResourceItem;
-import pro.sketchware.activities.editor.property.ViewPropertyItems;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.widgets.CustomScrollView;
-
 import java.util.ArrayList;
 import java.util.Map;
-
-import pro.sketchware.core.callback.PropertyChangedCallback;
-import pro.sketchware.core.project.ViewHistoryManager;
-import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.activities.editor.property.UserExperienceLevel;
-import pro.sketchware.core.project.ProjectSettings;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
+import pro.sketchware.activities.editor.property.PropertyResourceItem;
+import pro.sketchware.activities.editor.property.UserExperienceLevel;
+import pro.sketchware.activities.editor.property.ViewPropertyItems;
+import pro.sketchware.beans.BlockBean;
+import pro.sketchware.beans.ProjectFileBean;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.core.callback.PropertyChangedCallback;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectSettings;
+import pro.sketchware.core.project.ViewHistoryManager;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.widgets.CustomScrollView;
 
 public class PropertyActivity extends BaseAppCompatActivity implements PropertyChangedCallback {
 
@@ -61,8 +56,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
     private LinearLayout content;
 
     @Override
-    public void onPropertyChanged(String key, Object value) {
-    }
+    public void onPropertyChanged(String key, Object value) {}
 
     public void setupPropertyItems() {
         propertyItems.setProjectFileBean(projectFileBean);
@@ -81,7 +75,8 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
             }
         }
 
-        if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_IMAGEVIEW && !imageNames.contains(viewBean.image.resName)) {
+        if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_IMAGEVIEW
+                && !imageNames.contains(viewBean.image.resName)) {
             viewBean.image.resName = "default_image";
             resourceProperty = content.findViewWithTag("property_image");
             if (resourceProperty != null) {
@@ -90,8 +85,10 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         }
 
         for (String fileName : ProjectDataManager.getFileManager(sc_id).getXmlNames()) {
-            for (ViewBean bean : ProjectDataManager.getProjectDataManager(sc_id).getViews(fileName)) {
-                if (bean.type == ViewBean.VIEW_TYPE_WIDGET_IMAGEVIEW && !imageNames.contains(bean.image.resName)) {
+            for (ViewBean bean :
+                    ProjectDataManager.getProjectDataManager(sc_id).getViews(fileName)) {
+                if (bean.type == ViewBean.VIEW_TYPE_WIDGET_IMAGEVIEW
+                        && !imageNames.contains(bean.image.resName)) {
                     bean.image.resName = "default_image";
                     isImageEdited = true;
                 }
@@ -104,13 +101,17 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         }
 
         for (String fileName : ProjectDataManager.getFileManager(sc_id).getJavaNames()) {
-            for (Map.Entry<String, ArrayList<BlockBean>> entry : ProjectDataManager.getProjectDataManager(sc_id).getBlockMap(fileName).entrySet()) {
+            for (Map.Entry<String, ArrayList<BlockBean>> entry :
+                    ProjectDataManager.getProjectDataManager(sc_id)
+                            .getBlockMap(fileName)
+                            .entrySet()) {
                 for (BlockBean bean : entry.getValue()) {
                     if ("setImage".equals(bean.opCode)) {
                         if (!imageNames.contains(bean.parameters.get(1))) {
                             bean.parameters.set(1, "default_image");
                         }
-                    } else if ("setBgResource".equals(bean.opCode) && !imageNames.contains(bean.parameters.get(1))) {
+                    } else if ("setBgResource".equals(bean.opCode)
+                            && !imageNames.contains(bean.parameters.get(1))) {
                         bean.parameters.set(1, "NONE");
                     }
                 }
@@ -121,12 +122,17 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
     public void saveAndFinish() {
         ViewBean viewBean;
         if (this.viewBean.id.equals("_fab")) {
-            viewBean = ProjectDataManager.getProjectDataManager(sc_id).getFabView(projectFileBean.getXmlName());
+            viewBean =
+                    ProjectDataManager.getProjectDataManager(sc_id)
+                            .getFabView(projectFileBean.getXmlName());
         } else {
-            viewBean = ProjectDataManager.getProjectDataManager(sc_id).getViewBean(projectFileBean.getXmlName(), this.viewBean.preId);
+            viewBean =
+                    ProjectDataManager.getProjectDataManager(sc_id)
+                            .getViewBean(projectFileBean.getXmlName(), this.viewBean.preId);
         }
 
-        ViewHistoryManager.getInstance(sc_id).recordUpdate(projectFileBean.getXmlName(), viewBean.clone(), this.viewBean);
+        ViewHistoryManager.getInstance(sc_id)
+                .recordUpdate(projectFileBean.getXmlName(), viewBean.clone(), this.viewBean);
         viewBean.copy(this.viewBean);
         Intent resultIntent = new Intent();
         resultIntent.putExtra("view_id", this.viewBean.id);
@@ -136,23 +142,29 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         finish();
     }
 
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                propertyItems.applyPropertyValues(viewBean);
-                saveAndFinish();
-            }
-        });
-        imageManagerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getResultCode() == RESULT_OK && sc_id != null && !sc_id.isEmpty()) {
-                        validateImageResources();
-                    }
-                });
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+                            @Override
+                            public void handleOnBackPressed() {
+                                propertyItems.applyPropertyValues(viewBean);
+                                saveAndFinish();
+                            }
+                        });
+        imageManagerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK
+                                    && sc_id != null
+                                    && !sc_id.isEmpty()) {
+                                validateImageResources();
+                            }
+                        });
         setContentView(R.layout.property);
 
         content = findViewById(R.id.content);
@@ -178,7 +190,8 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         propertyGroups.add(3);
         propertyGroups.add(4);
 
-        propertyGroupList.setLayoutManager(new LinearLayoutManager(getApplicationContext(), RecyclerView.VERTICAL, false));
+        propertyGroupList.setLayoutManager(
+                new LinearLayoutManager(getApplicationContext(), RecyclerView.VERTICAL, false));
         propertyGroupList.setAdapter(new ItemAdapter());
 
         if (savedInstanceState != null) {
@@ -306,7 +319,9 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.common_category_triangle_item, parent, false));
+            return new ViewHolder(
+                    LayoutInflater.from(parent.getContext())
+                            .inflate(R.layout.common_category_triangle_item, parent, false));
         }
 
         public class ViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
@@ -340,7 +355,6 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
                             }
                         }
                     }
-
                 }
             }
         }

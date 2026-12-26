@@ -5,7 +5,6 @@ import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
-
 import pro.sketchware.beans.ProjectFileBean;
 
 /** Activity-scoped state shared by the design editor tabs. */

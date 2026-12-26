@@ -2,11 +2,8 @@ package pro.sketchware.beans;
 
 import android.os.Parcel;
 import android.os.Parcelable;
-
 import androidx.annotation.IntDef;
-
 import com.google.gson.annotations.Expose;
-
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -14,35 +11,37 @@ import java.lang.annotation.Target;
 
 /**
  * Represents a file (Activity, CustomView, Drawer, Fragment, or BottomSheet) in a project.
- * <p>
- * Each file has a {@link #fileType} (see {@code PROJECT_FILE_TYPE_*} constants),
- * a {@link #fileName} used to derive both the XML layout name ({@link #getXmlName()})
- * and the Java class name ({@link #getJavaName()}), and configuration flags for
- * orientation, keyboard behavior, and activity options (toolbar, fullscreen, FAB, drawer).
- * <p>
- * Activity options are stored as a bitmask in {@link #options}:
+ *
+ * <p>Each file has a {@link #fileType} (see {@code PROJECT_FILE_TYPE_*} constants), a {@link
+ * #fileName} used to derive both the XML layout name ({@link #getXmlName()}) and the Java class
+ * name ({@link #getJavaName()}), and configuration flags for orientation, keyboard behavior, and
+ * activity options (toolbar, fullscreen, FAB, drawer).
+ *
+ * <p>Activity options are stored as a bitmask in {@link #options}:
+ *
  * <ul>
- *   <li>{@link #OPTION_ACTIVITY_TOOLBAR} (bit 0) — has toolbar / no ActionBar</li>
- *   <li>{@link #OPTION_ACTIVITY_FULLSCREEN} (bit 1) — fullscreen mode</li>
- *   <li>{@link #OPTION_ACTIVITY_DRAWER} (bit 2) — has navigation drawer</li>
- *   <li>{@link #OPTION_ACTIVITY_FAB} (bit 3) — has floating action button</li>
+ *   <li>{@link #OPTION_ACTIVITY_TOOLBAR} (bit 0) — has toolbar / no ActionBar
+ *   <li>{@link #OPTION_ACTIVITY_FULLSCREEN} (bit 1) — fullscreen mode
+ *   <li>{@link #OPTION_ACTIVITY_DRAWER} (bit 2) — has navigation drawer
+ *   <li>{@link #OPTION_ACTIVITY_FAB} (bit 3) — has floating action button
  * </ul>
  *
  * @see pro.sketchware.core.project.ProjectFileManager
  * @see pro.sketchware.core.project.ProjectDataStore
  */
 public class ProjectFileBean extends SelectableBean implements Parcelable {
-    public static final Creator<ProjectFileBean> CREATOR = new Creator<>() {
-        @Override
-        public ProjectFileBean createFromParcel(Parcel source) {
-            return new ProjectFileBean(source);
-        }
+    public static final Creator<ProjectFileBean> CREATOR =
+            new Creator<>() {
+                @Override
+                public ProjectFileBean createFromParcel(Parcel source) {
+                    return new ProjectFileBean(source);
+                }
 
-        @Override
-        public ProjectFileBean[] newArray(int size) {
-            return new ProjectFileBean[size];
-        }
-    };
+                @Override
+                public ProjectFileBean[] newArray(int size) {
+                    return new ProjectFileBean[size];
+                }
+            };
 
     public static final String DEFAULT_XML_NAME = "main.xml";
     public static final String DEFAULT_JAVA_NAME = "MainActivity.java";
@@ -74,21 +73,13 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
     public static final int THEME_FULLSCREEN = 2;
     public static final int THEME_NOACTIONBAR = 1;
     public static final int THEME_NONE = -1;
-    @Expose
-    public String fileName;
-    @Expose
-    public int fileType;
-    @Expose
-    public int keyboardSetting;
-    @Expose
-    @ActivityOption
-    public int options = OPTION_ACTIVITY_SHIFT;
-    @Expose
-    public int orientation;
+    @Expose public String fileName;
+    @Expose public int fileType;
+    @Expose public int keyboardSetting;
+    @Expose @ActivityOption public int options = OPTION_ACTIVITY_SHIFT;
+    @Expose public int orientation;
     public String presetName;
-    @Expose
-    @Deprecated
-    public int theme = THEME_NONE;
+    @Expose @Deprecated public int theme = THEME_NONE;
 
     public ProjectFileBean(int fileType, String filename) {
         this.fileType = fileType;
@@ -108,7 +99,12 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         theme = THEME_NONE;
     }
 
-    public ProjectFileBean(int fileType, String filename, int orientation, int keyboardSetting, @ActivityOption int options) {
+    public ProjectFileBean(
+            int fileType,
+            String filename,
+            int orientation,
+            int keyboardSetting,
+            @ActivityOption int options) {
         this.fileType = fileType;
         fileName = filename;
         this.orientation = orientation;
@@ -118,7 +114,15 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         theme = THEME_NONE;
     }
 
-    public ProjectFileBean(int fileType, String filename, int orientation, int keyboardSetting, boolean noActionBar, boolean fullscreen, boolean hasFab, boolean hasDrawer) {
+    public ProjectFileBean(
+            int fileType,
+            String filename,
+            int orientation,
+            int keyboardSetting,
+            boolean noActionBar,
+            boolean fullscreen,
+            boolean hasFab,
+            boolean hasDrawer) {
         this.fileType = fileType;
         fileName = filename;
         this.orientation = orientation;
@@ -153,7 +157,16 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         theme = THEME_NONE;
     }
 
-    public ProjectFileBean(int fileType, String filename, String presetName, int orientation, int keyboardSetting, boolean noActionBar, boolean fullscreen, boolean hasFab, boolean hasDrawer) {
+    public ProjectFileBean(
+            int fileType,
+            String filename,
+            String presetName,
+            int orientation,
+            int keyboardSetting,
+            boolean noActionBar,
+            boolean fullscreen,
+            boolean hasFab,
+            boolean hasDrawer) {
         this.fileType = fileType;
         fileName = filename;
         this.orientation = orientation;
@@ -252,8 +265,11 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
     }
 
     public String getDrawersJavaName() {
-        return fileType != PROJECT_FILE_TYPE_DRAWER ? "" : !fileName.contains(DRAWER_FILE_PREFIX) ? "" :
-                getJavaName(fileName.substring(DRAWER_FILE_PREFIX.length()));
+        return fileType != PROJECT_FILE_TYPE_DRAWER
+                ? ""
+                : !fileName.contains(DRAWER_FILE_PREFIX)
+                        ? ""
+                        : getJavaName(fileName.substring(DRAWER_FILE_PREFIX.length()));
     }
 
     public String getJavaName() {
@@ -268,8 +284,7 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         return ((options & OPTION_ACTIVITY_MASK) & option) == option;
     }
 
-    public void print() {
-    }
+    public void print() {}
 
     public void setOptionsByTheme() {
         if (theme != THEME_NONE) {
@@ -293,15 +308,17 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         dest.writeString(presetName);
     }
 
-    @IntDef(flag = true,
-            value = {OPTION_ACTIVITY_FAB,
-                    OPTION_ACTIVITY_DRAWER,
-                    OPTION_ACTIVITY_MASK,
-                    OPTION_ACTIVITY_FULLSCREEN,
-                    OPTION_ACTIVITY_SHIFT,
-                    OPTION_ACTIVITY_TOOLBAR})
+    @IntDef(
+            flag = true,
+            value = {
+                OPTION_ACTIVITY_FAB,
+                OPTION_ACTIVITY_DRAWER,
+                OPTION_ACTIVITY_MASK,
+                OPTION_ACTIVITY_FULLSCREEN,
+                OPTION_ACTIVITY_SHIFT,
+                OPTION_ACTIVITY_TOOLBAR
+            })
     @Retention(RetentionPolicy.SOURCE)
     @Target({ElementType.PARAMETER, ElementType.METHOD, ElementType.FIELD})
-    private @interface ActivityOption {
-    }
+    private @interface ActivityOption {}
 }

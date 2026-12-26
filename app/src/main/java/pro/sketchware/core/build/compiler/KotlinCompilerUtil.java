@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import pro.sketchware.core.build.ProjectBuilder;
 import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -14,12 +13,11 @@ public class KotlinCompilerUtil {
 
     /**
      * Returns whether there are any .kt files in
-     * <p>
-     * > .sketchware/mysc/xxx/app/src/main/java,
-     * > .sketchware/mysc/xxx/gen,
-     * > .sketchware/data/xxx/files/java
-     * <p>
-     * or not.
+     *
+     * <p>> .sketchware/mysc/xxx/app/src/main/java, > .sketchware/mysc/xxx/gen, >
+     * .sketchware/data/xxx/files/java
+     *
+     * <p>or not.
      */
     public static boolean areAnyKtFilesPresent(ProjectBuilder bui) {
         return areAnyKtFilesPresent(bui.projectFilePaths);
@@ -32,36 +30,29 @@ public class KotlinCompilerUtil {
 
     /**
      * Returns a list of `.java` & `.kt` files from the specified dirs.
-     * <p>
-     * The name might be a little misleading, but only `.kt` files
-     * are actually compiled by kotlinc, `.java` files are used for
-     * classpath. (for Java-Kotlin interoperability)
+     *
+     * <p>The name might be a little misleading, but only `.kt` files are actually compiled by
+     * kotlinc, `.java` files are used for classpath. (for Java-Kotlin interoperability)
      */
     static List<File> getFilesToCompile(ProjectFilePaths workspace) {
         String scId = workspace.sc_id;
         List<File> mFilesToCompile = new ArrayList<>();
 
         // .sketchware/mysc/xxx/app/src/main/java
-        mFilesToCompile.addAll(getSourceFiles(
-                new File(workspace.javaFilesPath)
-        ));
+        mFilesToCompile.addAll(getSourceFiles(new File(workspace.javaFilesPath)));
 
         // .sketchware/mysc/xxx/gen
-        mFilesToCompile.addAll(getSourceFiles(
-                new File(workspace.rJavaDirectoryPath)
-        ));
+        mFilesToCompile.addAll(getSourceFiles(new File(workspace.rJavaDirectoryPath)));
 
         // .sketchware/data/xxx/files/java
-        mFilesToCompile.addAll(getSourceFiles(
-                new File(SketchwarePaths.getProjectJavaPath(scId))
-        ));
+        mFilesToCompile.addAll(getSourceFiles(new File(SketchwarePaths.getProjectJavaPath(scId))));
 
         return mFilesToCompile;
     }
 
     /**
-     * Returns a list of available kotlin compiler plugins (.jar)
-     * found in `/.sketchware/data/xxx/files/kt_plugins` dir.
+     * Returns a list of available kotlin compiler plugins (.jar) found in
+     * `/.sketchware/data/xxx/files/kt_plugins` dir.
      */
     static List<File> getCompilerPlugins(ProjectFilePaths workspace) {
         String scId = workspace.sc_id;
