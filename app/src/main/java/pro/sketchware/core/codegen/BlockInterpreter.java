@@ -8,11 +8,12 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import pro.sketchware.beans.BlockBean;
+import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.block.BlockSpecParser;
 import pro.sketchware.core.block.ExtraBlockInfo;
-import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.util.format.FormatUtil;
 
 /**
@@ -42,7 +43,8 @@ public class BlockInterpreter {
     private static final Pattern EXTRACT_PARAMS_PATTERN = Pattern.compile("%\\w+(?:\\.\\w+)?|%\\w");
     public final boolean isViewBindingEnabled;
     public final CodeContext codeContext;
-    public final String currentXmlName;
+    private final String currentXmlName;
+    private String rowXmlName;
     private static final Set<String> viewParamsTypes =
             Set.of(
                     "%m.view",
@@ -63,6 +65,7 @@ public class BlockInterpreter {
                     "%m.switch",
                     "%m.checkbox",
                     "%m.spinner",
+                    "%m.calendarview",
                     "%m.tablayout",
                     "%m.bottomnavigation",
                     "%m.adview",
@@ -123,6 +126,11 @@ public class BlockInterpreter {
      * @return the generated Java code string, or empty string if no blocks exist
      */
     public String interpretBlocks() {
+        return interpretBlocks(null);
+    }
+
+    public String interpretBlocks(String rowXmlName) {
+        this.rowXmlName = rowXmlName;
         blockMap = new HashMap<>();
         ArrayList<BlockBean> beans = eventBlocks;
 
@@ -326,19 +334,53 @@ public class BlockInterpreter {
         return paramClassInfos.get(parameterIndex);
     }
 
+    private ViewBean findView(String reference) {
+        if (buildConfig == null
+                || currentXmlName == null
+                || buildConfig.sc_id == null
+                || buildConfig.sc_id.isEmpty()) return null;
+        return buildConfig.getViewByReference(currentXmlName, rowXmlName, reference);
+    }
+
+    String viewReference(String reference, boolean selector) {
+        if (reference.isEmpty() || reference.startsWith("@")) return reference;
+        var view = findView(reference);
+        if (view == null) {
+            // Standalone block previews have no layout to look up.
+            if (selector
+                    && currentXmlName == null
+                    && isViewBindingEnabled
+                    && !reference.startsWith("binding.")) {
+                return ViewReferences.name(reference, false, true);
+            }
+            return reference;
+        }
+        boolean drawer = ViewReferences.isDrawer(reference);
+        if (!selector && !drawer && !reference.startsWith("binding.") && !reference.equals(view.id))
+            return reference;
+        String name = ViewReferences.name(view.id, drawer, isViewBindingEnabled);
+        // Adapters declare a local binding for each row, hiding the activity's binding.
+        if (drawer && rowXmlName != null && isViewBindingEnabled)
+            return activityName + ".this." + name;
+        return name;
+    }
+
+    String adapterClassName(String target) {
+        String owner = activityName + ".this.";
+        if (target.startsWith(owner)) target = target.substring(owner.length());
+        // Only lists declared on the page or in its drawer have generated adapters.
+        if (rowXmlName != null && !ViewReferences.isDrawer(target)) return null;
+        var view = findView(target);
+        if (view != null && !ViewReferences.hasCustomView(view)) return null;
+        return ComponentCodeGenerator.getAdapterClassName(target, isViewBindingEnabled);
+    }
+
     String getParamValue(String param, String type) {
         boolean isWidgetParam = viewParamsTypes.contains(type);
         boolean isColorParam = type.equals("%m.color");
 
-        if (isWidgetParam) {
-            String bindingStart = "binding.";
-            if (isViewBindingEnabled
-                    && !param.isEmpty()
-                    && !param.startsWith("@")
-                    && !param.startsWith(bindingStart)) {
-                return bindingStart + ViewBindingBuilder.generateParameterFromId(param);
-            }
-        } else if (isColorParam) {
+        if (isWidgetParam) return viewReference(param, true);
+        if (isColorParam) {
             if (param.startsWith("R.color.")) {
                 return "getResources().getColor(" + param + ")";
             }

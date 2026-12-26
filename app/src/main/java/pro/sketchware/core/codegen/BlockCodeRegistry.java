@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import pro.sketchware.beans.BlockBean;
-import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.SketchwareConstants;
@@ -22,42 +21,15 @@ public class BlockCodeRegistry {
 
     private static final Map<String, BlockCodeHandler> handlers = new HashMap<>(256);
 
-    private static String getCustomViewAdapterTarget(String targetId) {
-        if (targetId.startsWith("binding.drawer.")) {
-            return targetId.substring("binding.drawer.".length());
-        }
-        if (targetId.startsWith("binding.")) {
-            return targetId.substring("binding.".length());
-        }
-        return targetId;
-    }
-
     private static String getCustomViewAdapterCode(
             String targetId, String dataSource, BlockInterpreter ctx) {
         if (targetId.isEmpty()) {
             return "";
         }
-        if (ctx.buildConfig != null
-                && ctx.buildConfig.sc_id != null
-                && !ctx.buildConfig.sc_id.isEmpty()
-                && ctx.currentXmlName != null
-                && !ctx.currentXmlName.isEmpty()) {
-            ViewBean viewBean =
-                    ctx.buildConfig.getViewBean(
-                            ctx.currentXmlName, getCustomViewAdapterTarget(targetId));
-            if (viewBean != null) {
-                String customView = viewBean.customView;
-                if (customView == null || customView.isEmpty() || customView.equals("none")) {
-                    return "";
-                }
-            }
-        }
-        String adapterTarget = getCustomViewAdapterTarget(targetId);
-        return String.format(
-                "%s.setAdapter(new %s(%s));",
-                targetId,
-                ComponentCodeGenerator.getAdapterClassName(adapterTarget, ctx.isViewBindingEnabled),
-                dataSource);
+        String adapter = ctx.adapterClassName(targetId);
+        return adapter == null
+                ? ""
+                : targetId + ".setAdapter(new " + adapter + "(" + dataSource + "));";
     }
 
     static {
@@ -129,7 +101,7 @@ public class BlockCodeRegistry {
                         for (int i = 0; i < params.size(); i++) {
                             if (i > 0) sb.append(", ");
                             String paramType = ctx.getParamType(paramsTypes, i);
-                            String param = ctx.getParamValue(params.get(i), paramType);
+                            String param = params.get(i);
                             if (param.isEmpty()) {
                                 ClassInfo info = ctx.getParamClassInfo(bean, i);
                                 if ((info != null && info.isExactType("boolean"))
@@ -156,7 +128,10 @@ public class BlockCodeRegistry {
                     return opcode;
                 });
         register("getArg", (bean, params, ctx) -> "_" + bean.spec);
-        register("getVar", (bean, params, ctx) -> bean.spec);
+        register(
+                "getVar",
+                (bean, params, ctx) ->
+                        "v".equals(bean.type) ? ctx.viewReference(bean.spec, false) : bean.spec);
         register(
                 "getResStr",
                 (bean, params, ctx) -> "Helper.getResString(R.string." + bean.spec + ")");

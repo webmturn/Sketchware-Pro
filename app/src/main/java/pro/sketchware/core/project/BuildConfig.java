@@ -5,6 +5,7 @@ import static android.text.TextUtils.isEmpty;
 import java.util.ArrayList;
 import java.util.HashMap;
 import pro.sketchware.beans.AdTestDeviceBean;
+import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.library.Material3LibraryManager;
@@ -25,10 +26,13 @@ public class BuildConfig {
         material3 = new Material3LibraryManager(libraries);
     }
 
-    public ViewBean getViewBean(String xmlName, String viewId) {
+    public ViewBean getViewByReference(String xmlName, String rowXmlName, String reference) {
         var data =
                 projectData != null ? projectData : ProjectDataManager.getProjectDataManager(sc_id);
-        return data.getViewBean(xmlName, viewId);
+        boolean drawer = ViewReferences.isDrawer(reference);
+        String layout = rowXmlName != null ? rowXmlName : xmlName;
+        if (drawer) layout = ProjectFileBean.getDrawerName(xmlName);
+        return ViewReferences.find(data.getViews(layout), reference, drawer);
     }
 
     public Material3LibraryManager material3() {
