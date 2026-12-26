@@ -99,7 +99,9 @@ public class GradleFileGenerator {
         var localLibraries = GradleLocalLibraries.exportDependencies(metadata.sc_id);
         Set<String> mavenDependencies = localLibraries.mavenCoordinates();
         boolean bundlesYouTubePlayer =
-                GradleLocalLibraries.bundlesYouTubePlayer(metadata, excludedLibraries);
+                metadata.constVarComponent.isYoutubePlayerUsed
+                        && isLibraryNotExcluded(
+                                BuiltInLibraries.ANDROID_YOUTUBE_PLAYER, excludedLibraries);
 
         content.append("}\r\n\r\n");
         StringBuilder excludes = new StringBuilder();
@@ -124,6 +126,13 @@ public class GradleFileGenerator {
                 BuiltInLibraries.ANDROIDX_CORE,
                 "androidx.core",
                 "core");
+        appendExclusion(
+                excludes,
+                excludedLibraries,
+                mavenDependencies,
+                BuiltInLibraries.ANDROIDX_SWIPEREFRESHLAYOUT,
+                "androidx.swiperefreshlayout",
+                "swiperefreshlayout");
         if (excludes.length() > 0) {
             content.append("configurations.configureEach {\r\n")
                     .append(excludes)
@@ -275,6 +284,21 @@ public class GradleFileGenerator {
         if (isLibraryNotExcluded(BuiltInLibraries.PATTERN_LOCK_VIEW, excludedLibraries)
                 && extraMetadata.isPatternLockViewUsed) {
             content.append("implementation 'com.andrognito:patternlockview:1.0.0'\r\n");
+        }
+
+        if (extraMetadata.isSwipeRefreshLayoutUsed
+                && isLibraryNotExcluded(
+                        BuiltInLibraries.ANDROIDX_SWIPEREFRESHLAYOUT, excludedLibraries)
+                && mavenDependencies.stream()
+                        .noneMatch(
+                                name ->
+                                        name.startsWith(
+                                                "androidx.swiperefreshlayout:swiperefreshlayout:"))) {
+            content.append(
+                    dependency(
+                            "androidx.swiperefreshlayout",
+                            "swiperefreshlayout",
+                            BuiltInLibraries.ANDROIDX_SWIPEREFRESHLAYOUT));
         }
 
         if (isLibraryNotExcluded(BuiltInLibraries.PLAY_SERVICES_AUTH, excludedLibraries)

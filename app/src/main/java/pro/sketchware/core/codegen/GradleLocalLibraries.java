@@ -18,9 +18,9 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import pro.sketchware.core.library.BuiltInLibraries;
-import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
+import pro.sketchware.core.library.BuiltInLibrary;
+import pro.sketchware.core.library.BuiltInLibraryManager;
 import pro.sketchware.core.library.LocalLibrariesUtil;
-import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.LogUtil;
@@ -58,27 +58,28 @@ public final class GradleLocalLibraries {
         return new ExportDependencies(coordinates, suppliesListenableFuture);
     }
 
-    static boolean bundlesYouTubePlayer(
-            BuildConfig build, List<BuiltInLibraries.BuiltInLibrary> excludedLibraries) {
-        return build.constVarComponent.isYoutubePlayerUsed
-                && BuiltInLibraries.BuiltInLibrary.ofName(BuiltInLibraries.ANDROID_YOUTUBE_PLAYER)
-                        .filter(library -> !excludedLibraries.contains(library))
-                        .isPresent();
+    public static void copyBuiltInAars(
+            AssetManager assets, BuiltInLibraryManager libraries, Path output) throws IOException {
+        // These bundled versions have no matching Maven Central artifact.
+        for (BuiltInLibrary library : libraries.getLibraries()) {
+            if (library.getName().equals(BuiltInLibraries.ANDROID_YOUTUBE_PLAYER)
+                    || library.getName().equals(BuiltInLibraries.WAVE_SIDE_BAR)) {
+                copyBuiltInAar(assets, library, output);
+            }
+        }
     }
 
-    public static void copyYouTubePlayer(AssetManager assets, BuildConfig build, Path output)
+    private static void copyBuiltInAar(AssetManager assets, BuiltInLibrary library, Path output)
             throws IOException {
-        if (!bundlesYouTubePlayer(
-                build, ExcludeBuiltInLibrariesConfig.getExcludedLibraries(build.sc_id))) {
-            return;
-        }
-        // The version in libs.zip predates the player's move to Maven Central.
-        String libraryName = BuiltInLibraries.ANDROID_YOUTUBE_PLAYER;
+        String libraryName = library.getName();
         String prefix = libraryName + "/";
         Files.createDirectories(output);
-        Path pending = Files.createTempFile(output, ".youtube-player-", ".tmp");
+        Path pending = Files.createTempFile(output, ".builtin-", ".tmp");
         try {
-            var missingEntries = new LinkedHashSet<>(List.of("AndroidManifest.xml", "classes.jar"));
+            var missingEntries =
+                    new LinkedHashSet<>(List.of("AndroidManifest.xml", "classes.jar", "R.txt"));
+            boolean waveSideBar = libraryName.equals(BuiltInLibraries.WAVE_SIDE_BAR);
+            if (waveSideBar) missingEntries.add("res/values/attrs.xml");
             try (var source = new ZipInputStream(assets.open("libs/libs.zip"));
                     var target = new ZipOutputStream(Files.newOutputStream(pending))) {
                 byte[] buffer = new byte[8192];
@@ -88,10 +89,19 @@ public final class GradleLocalLibraries {
                     copyZipEntry(source, target, name, buffer);
                     missingEntries.remove(name);
                 }
+                if (waveSideBar && missingEntries.remove("AndroidManifest.xml")) {
+                    writeManifest(target, library.getPackageName());
+                }
+                // WaveSideBar references R.styleable, but libs.zip only supplies attrs.xml.
+                if (waveSideBar && missingEntries.remove("R.txt")) {
+                    try (var symbols = assets.open("libs/wave-side-bar/R.txt")) {
+                        copyZipEntry(symbols, target, "R.txt", buffer);
+                    }
+                }
             }
             if (!missingEntries.isEmpty()) {
                 throw new IOException(
-                        "Bundled YouTube player is missing " + String.join(", ", missingEntries));
+                        libraryName + " is missing " + String.join(", ", missingEntries));
             }
             Files.move(pending, output.resolve(libraryName + ".aar"));
         } finally {
@@ -219,11 +229,7 @@ public final class GradleLocalLibraries {
                             "[A-Za-z_][A-Za-z_0-9]*(\\.[A-Za-z_][A-Za-z_0-9]*)+")) {
                         packageName = defaultPackage;
                     }
-                    zip.putNextEntry(new ZipEntry("AndroidManifest.xml"));
-                    zip.write(
-                            ("<manifest package=\"" + packageName + "\"/>")
-                                    .getBytes(StandardCharsets.UTF_8));
-                    zip.closeEntry();
+                    writeManifest(zip, packageName);
                 }
                 for (String entry : AAR_ENTRIES) {
                     Path path = source.resolve(entry);
@@ -248,6 +254,12 @@ public final class GradleLocalLibraries {
         } finally {
             Files.deleteIfExists(pending);
         }
+    }
+
+    private static void writeManifest(ZipOutputStream zip, String packageName) throws IOException {
+        zip.putNextEntry(new ZipEntry("AndroidManifest.xml"));
+        zip.write(("<manifest package=\"" + packageName + "\"/>").getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
     }
 
     private static void zipFile(ZipOutputStream zip, Path root, Path file) throws IOException {

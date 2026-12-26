@@ -220,9 +220,8 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                 SketchwarePaths.getResourceZipPath(
                         VersionCodeValidator.isValid(sc_id) ? "600" : sc_id));
 
-        /* Start generating project files */
-        project.generateFiles(
-                new ProjectBuilder(this, project_metadata), ExportType.ANDROID_STUDIO);
+        var builder = new ProjectBuilder(this, project_metadata);
+        project.generateFiles(builder, ExportType.ANDROID_STUDIO);
         project_metadata.copyProjectIcon(sc_metadata);
         project_metadata.deleteValuesV21Directory();
         project.copyResources(project_metadata);
@@ -260,7 +259,7 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
 
         Path libs = new File(project_metadata.appDirectoryPath, "libs").toPath();
         GradleLocalLibraries.copyAars(project_metadata.sc_id, libs);
-        GradleLocalLibraries.copyYouTubePlayer(getAssets(), project_metadata.buildConfig, libs);
+        GradleLocalLibraries.copyBuiltInAars(getAssets(), builder.getBuiltInLibraryManager(), libs);
         String exportedFilename = MapValueHelper.getString(sc_metadata, "my_ws_name") + ".zip";
 
         Path exportFile =

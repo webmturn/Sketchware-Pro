@@ -702,26 +702,7 @@ public class ProjectFilePaths {
             buildConfig.setupGoogleMap(googleMaps);
         }
         for (ProjectFileBean customView : projectFileManager.getCustomViews()) {
-            for (ViewBean viewBean :
-                    ProjectDataStore.getSortedRootViews(
-                            projectDataManager.getViews(customView.getXmlName()))) {
-                var classNameParts = viewBean.convert.split("\\.");
-                var className = classNameParts[classNameParts.length - 1];
-                switch (className) {
-                    case "CircleImageView" ->
-                            buildConfig.constVarComponent.isCircleImageViewUsed = true;
-                    case "CodeView" -> buildConfig.constVarComponent.isCodeViewUsed = true;
-                    case "LottieAnimationView" -> buildConfig.constVarComponent.isLottieUsed = true;
-                    case "OTPView" -> buildConfig.constVarComponent.isOTPViewUsed = true;
-                    case "PatternLockView" ->
-                            buildConfig.constVarComponent.isPatternLockViewUsed = true;
-                    case "WaveSideBar" -> buildConfig.constVarComponent.isWaveSideBarUsed = true;
-                    case "YouTubePlayerView" ->
-                            buildConfig.constVarComponent.isYoutubePlayerUsed = true;
-                    case "SwipeRefreshLayout" ->
-                            buildConfig.constVarComponent.isSwipeRefreshLayoutUsed = true;
-                }
-            }
+            collectWidgetDependencies(projectDataManager.getViews(customView.getXmlName()));
         }
         for (ProjectFileBean activity : projectFileManager.getActivities()) {
             if (activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
@@ -814,26 +795,7 @@ public class ProjectFilePaths {
                 }
             }
 
-            for (ViewBean view :
-                    ProjectDataStore.getSortedRootViews(
-                            projectDataManager.getViews(activity.getXmlName()))) {
-                var classNameParts = view.convert.split("\\.");
-                var className = classNameParts[classNameParts.length - 1];
-                switch (className) {
-                    case "CircleImageView" ->
-                            buildConfig.constVarComponent.isCircleImageViewUsed = true;
-                    case "CodeView" -> buildConfig.constVarComponent.isCodeViewUsed = true;
-                    case "LottieAnimationView" -> buildConfig.constVarComponent.isLottieUsed = true;
-                    case "OTPView" -> buildConfig.constVarComponent.isOTPViewUsed = true;
-                    case "PatternLockView" ->
-                            buildConfig.constVarComponent.isPatternLockViewUsed = true;
-                    case "WaveSideBar" -> buildConfig.constVarComponent.isWaveSideBarUsed = true;
-                    case "YouTubePlayerView" ->
-                            buildConfig.constVarComponent.isYoutubePlayerUsed = true;
-                    case "SwipeRefreshLayout" ->
-                            buildConfig.constVarComponent.isSwipeRefreshLayoutUsed = true;
-                }
-            }
+            collectWidgetDependencies(projectDataManager.getViews(activity.getXmlName()));
 
             for (ArrayList<BlockBean> blocks :
                     projectDataManager.getBlockMap(activity.getJavaName()).values()) {
@@ -921,6 +883,23 @@ public class ProjectFilePaths {
         if (buildConfig.constVarComponent.isYoutubePlayerUsed) {
             buildConfig.addPermission(BuildConfig.PERMISSION_INTERNET);
             buildConfig.addPermission(BuildConfig.PERMISSION_ACCESS_NETWORK_STATE);
+        }
+    }
+
+    private void collectWidgetDependencies(ArrayList<ViewBean> views) {
+        var used = buildConfig.constVarComponent;
+        for (ViewBean view : ProjectDataStore.getSortedRootViews(views)) {
+            String type = view.convert.substring(view.convert.lastIndexOf('.') + 1);
+            switch (type) {
+                case "CircleImageView" -> used.isCircleImageViewUsed = true;
+                case "CodeView" -> used.isCodeViewUsed = true;
+                case "LottieAnimationView" -> used.isLottieUsed = true;
+                case "OTPView" -> used.isOTPViewUsed = true;
+                case "PatternLockView" -> used.isPatternLockViewUsed = true;
+                case "WaveSideBar" -> used.isWaveSideBarUsed = true;
+                case "YouTubePlayerView" -> used.isYoutubePlayerUsed = true;
+                case "SwipeRefreshLayout" -> used.isSwipeRefreshLayoutUsed = true;
+            }
         }
     }
 

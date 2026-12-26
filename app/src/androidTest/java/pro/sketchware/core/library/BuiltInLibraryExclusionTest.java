@@ -199,6 +199,45 @@ public class BuiltInLibraryExclusionTest {
     }
 
     @Test
+    public void gradleExportHonorsWidgetExclusionsAndMavenReplacements() throws Exception {
+        configure(
+                true, BuiltInLibraries.WAVE_SIDE_BAR, BuiltInLibraries.ANDROIDX_SWIPEREFRESHLAYOUT);
+        var metadata = appCompatProject();
+        metadata.constVarComponent.isWaveSideBarUsed = true;
+        metadata.constVarComponent.isSwipeRefreshLayoutUsed = true;
+        var manager = new BuiltInLibraryManager(projectId);
+        ExtLibSelected.addUsedDependencies(metadata.constVarComponent, manager);
+        Path sidebar = projectDirectory.toPath().resolve(BuiltInLibraries.WAVE_SIDE_BAR + ".aar");
+        try {
+            GradleLocalLibraries.copyBuiltInAars(
+                    InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets(),
+                    manager,
+                    projectDirectory.toPath());
+            assertFalse(Files.exists(sidebar));
+        } finally {
+            Files.deleteIfExists(sidebar);
+        }
+
+        String gradle = GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false);
+        assertFalse(gradle.contains("implementation 'androidx.swiperefreshlayout:"));
+        assertTrue(gradle.contains("exclude group: 'androidx.swiperefreshlayout'"));
+
+        String replacement = "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0";
+        Files.write(
+                Paths.get(SketchwarePaths.getProjectLocalLibraryPath(projectId)),
+                ("[{\"dependency\":\"" + replacement + "\"}]").getBytes(StandardCharsets.UTF_8));
+        gradle = GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false);
+        assertTrue(gradle.contains("implementation '" + replacement + "'"));
+        assertFalse(gradle.contains("exclude group: 'androidx.swiperefreshlayout'"));
+        assertConfigUnchanged();
+
+        configure(false, BuiltInLibraries.ANDROIDX_SWIPEREFRESHLAYOUT);
+        gradle = GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false);
+        assertTrue(gradle.contains("implementation '" + replacement + "'"));
+        assertFalse(gradle.contains("androidx.swiperefreshlayout:swiperefreshlayout:1.0.0"));
+    }
+
+    @Test
     public void gradleExportPacksOnlyLibrariesWithoutMavenCoordinates() throws Exception {
         String libraryName = "gradle-test-" + UUID.randomUUID();
         Path library = SketchwarePaths.getLocalLibsFallbackDir().toPath().resolve(libraryName);
@@ -355,13 +394,17 @@ public class BuiltInLibraryExclusionTest {
     }
 
     private String gradleWithAppCompat() {
+        return GradleFileGenerator.getBuildGradleString(34, 26, "34", appCompatProject(), false);
+    }
+
+    private BuildConfig appCompatProject() {
         BuildConfig metadata = new BuildConfig();
         metadata.sc_id = projectId;
         metadata.packageName = "test.gradle.exclusions";
         metadata.versionCode = "1";
         metadata.versionName = "1.0";
         metadata.isAppCompatEnabled = true;
-        return GradleFileGenerator.getBuildGradleString(34, 26, "34", metadata, false);
+        return metadata;
     }
 
     @Test

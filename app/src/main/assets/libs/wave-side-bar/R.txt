@@ -1,0 +1,14 @@
+int attr sidebar_max_offset 0x7f010000
+int attr sidebar_position 0x7f010001
+int attr sidebar_text_alignment 0x7f010002
+int attr sidebar_text_color 0x7f010003
+int attr sidebar_text_size 0x7f010004
+int id center 0x7f020000
+int id left 0x7f020001
+int id right 0x7f020002
+int[] styleable WaveSideBar { 0x7f010000, 0x7f010001, 0x7f010002, 0x7f010003, 0x7f010004 }
+int styleable WaveSideBar_sidebar_max_offset 0
+int styleable WaveSideBar_sidebar_position 1
+int styleable WaveSideBar_sidebar_text_alignment 2
+int styleable WaveSideBar_sidebar_text_color 3
+int styleable WaveSideBar_sidebar_text_size 4

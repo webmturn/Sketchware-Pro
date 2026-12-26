@@ -16,9 +16,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,7 +91,8 @@ public class ProjectSourceExportTest {
     }
 
     @Test(timeout = 30000)
-    public void exportedZipContainsTheManifestApplicationCustomIconAndPlayer() throws Exception {
+    public void exportedZipContainsTheManifestApplicationCustomIconAndWidgetLibraries()
+            throws Exception {
         try (var project = new ProjectEditorPersistenceTest.Fixture()) {
             project.seed(false, false);
             ProjectDataManager.reloadProjectFromData(project.id);
@@ -108,10 +111,17 @@ public class ProjectSourceExportTest {
                     .configurations
                     .put("material3", true);
             var player = new ViewBean("player", ViewBeans.VIEW_TYPE_WIDGET_YOUTUBEPLAYERVIEW);
-            player.parent = "root";
             player.convert =
                     "com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView";
-            data.addView(files.getActivities().get(0).getXmlName(), player);
+            var sidebar = new ViewBean("sidebar", ViewBeans.VIEW_TYPE_WIDGET_WAVESIDEBAR);
+            sidebar.convert = "com.sayuti.lib.WaveSideBar";
+            sidebar.inject = "app:sidebar_position=\"left\"";
+            var refresh = new ViewBean("refresh", ViewBeans.VIEW_TYPE_LAYOUT_SWIPEREFRESHLAYOUT);
+            refresh.convert = "androidx.swiperefreshlayout.widget.SwipeRefreshLayout";
+            for (var view : List.of(player, sidebar, refresh)) {
+                view.parent = "root";
+                data.addView(files.getActivities().get(0).getXmlName(), view);
+            }
             assertTrue(
                     data.saveViewFile(
                             new File(SketchwarePaths.getDataPath(project.id), "view").getPath()));
@@ -174,23 +184,27 @@ public class ProjectSourceExportTest {
                         assertTrue(
                                 gradle.contains(
                                         "implementation 'androidx.recyclerview:recyclerview:"));
+                        assertTrue(
+                                gradle.contains(
+                                        "implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'"));
                         assertFalse(gradle.contains("com.pierfrancescosoffritti"));
                     }
-                    String playerArchive =
-                            "app/libs/" + BuiltInLibraries.ANDROID_YOUTUBE_PLAYER + ".aar";
-                    var aar = exported.getEntry(playerArchive);
-                    assertNotNull(aar);
-                    try (var library = new ZipInputStream(exported.getInputStream(aar))) {
-                        var entries = new java.util.HashSet<String>();
-                        for (var entry = library.getNextEntry();
-                                entry != null;
-                                entry = library.getNextEntry()) {
-                            entries.add(entry.getName());
-                        }
-                        assertTrue(entries.contains("AndroidManifest.xml"));
-                        assertTrue(entries.contains("classes.jar"));
-                        assertTrue(entries.contains("res/raw/ayp_youtube_player.html"));
-                    }
+                    var playerAar = readAar(exported, BuiltInLibraries.ANDROID_YOUTUBE_PLAYER);
+                    assertTrue(playerAar.containsKey("res/raw/ayp_youtube_player.html"));
+                    var sidebarAar = readAar(exported, BuiltInLibraries.WAVE_SIDE_BAR);
+                    assertTrue(
+                            new String(
+                                            sidebarAar.get("AndroidManifest.xml"),
+                                            StandardCharsets.UTF_8)
+                                    .contains("package=\"com.sayuti.lib\""));
+                    assertTrue(
+                            new String(sidebarAar.get("R.txt"), StandardCharsets.UTF_8)
+                                    .contains("int styleable WaveSideBar_sidebar_position "));
+                    assertTrue(
+                            new String(
+                                            sidebarAar.get("res/values/attrs.xml"),
+                                            StandardCharsets.UTF_8)
+                                    .contains("name=\"sidebar_position\""));
                     String java = "app/src/main/java/test/f01/editor/";
                     try (var input =
                             exported.getInputStream(
@@ -236,5 +250,21 @@ public class ProjectSourceExportTest {
                 Files.deleteIfExists(zip.toPath());
             }
         }
+    }
+
+    private static Map<String, byte[]> readAar(ZipFile exported, String name) throws IOException {
+        var aar = exported.getEntry("app/libs/" + name + ".aar");
+        assertNotNull(name, aar);
+        var entries = new HashMap<String, byte[]>();
+        try (var library = new ZipInputStream(exported.getInputStream(aar))) {
+            for (var entry = library.getNextEntry();
+                    entry != null;
+                    entry = library.getNextEntry()) {
+                entries.put(entry.getName(), FileUtil.readFromInputStream(library));
+            }
+        }
+        assertNotNull(entries.get("AndroidManifest.xml"));
+        assertTrue(entries.get("classes.jar").length > 0);
+        return entries;
     }
 }
