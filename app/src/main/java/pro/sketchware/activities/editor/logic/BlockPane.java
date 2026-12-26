@@ -1,14 +1,15 @@
 package pro.sketchware.activities.editor.logic;
 
 import android.content.Context;
-import android.graphics.Point;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.core.block.view.BaseBlockView;
 import pro.sketchware.core.block.view.BlockView;
@@ -20,6 +21,12 @@ import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.util.ViewUtil;
 
 public class BlockPane extends RelativeLayout implements BlockViewContainer {
+    private static final int SNAP_AFTER = 0;
+    private static final int SNAP_ABOVE = 1;
+    private static final int SNAP_FIRST_BRANCH = 2;
+    private static final int SNAP_SECOND_BRANCH = 3;
+    private static final int SNAP_WRAP = 4;
+
     public Context context;
 
     public int[] locationBuffer = new int[2];
@@ -28,7 +35,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
 
     public BlockView dragBlock;
 
-    public ArrayList<Object[]> blockSnapPoints = new ArrayList();
+    public final ArrayList<Object[]> blockSnapPoints = new ArrayList<>();
 
     public Object[] currentSnapPoint = null;
 
@@ -46,9 +53,13 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     @Override
     public void addView(View child, int index) {
         super.addView(child, index);
-        if (child instanceof BlockView) {
-            Object tag = child.getTag();
-            if (tag instanceof Integer) blockIndex.put((Integer) tag, (BlockView) child);
+        if (child instanceof BlockView block) indexBlock(block);
+    }
+
+    private void indexBlock(BlockView block) {
+        if (block.getTag() instanceof Integer id) {
+            blockIndex.put(id, block);
+            nextBlockId = Math.max(nextBlockId, id + 1);
         }
     }
 
@@ -93,63 +104,42 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         return rs;
     }
 
-    /**
-     * Adds a block without triggering layout 鈥?for batch loading. Call requestLayout() once after
-     * all blocks are added.
-     */
+    /** The caller requests layout once per batch. */
     public void addBlockNoLayout(BlockView blockView) {
         blockView.blockPane = this;
         ViewGroup.LayoutParams lp = blockView.getLayoutParams();
         if (lp == null) lp = generateDefaultLayoutParams();
         addViewInLayout(blockView, -1, lp, true);
-        Object tag = blockView.getTag();
-        if (tag instanceof Integer) blockIndex.put((Integer) tag, blockView);
+        indexBlock(blockView);
         blockView.setX(0);
         blockView.setY(0);
     }
 
-    public BlockView dropBlock(BlockView blockView, int start, int end, boolean enabled) {
-        BlockView rs;
-        if (!enabled) {
-            rs = addBlock(blockView, start, end);
+    public BlockView dropBlock(BlockView block, int x, int y, boolean moving) {
+        if (moving) {
+            block.setX(x - locationBuffer[0] - getPaddingLeft());
+            block.setY(y - locationBuffer[1] - getPaddingTop());
         } else {
-            blockView.setX((start - this.locationBuffer[0] - getPaddingLeft()));
-            blockView.setY((end - this.locationBuffer[1] - getPaddingTop()));
-            rs = blockView;
+            block = addBlock(block, x, y);
         }
-        Object[] objects = this.currentSnapPoint;
-        if (objects == null) {
-            rs.getRootBlock().layoutChain();
-            updatePaneSize();
-            return rs;
-        }
-        if (blockView.isParameter) {
-            ((BaseBlockView) objects[1])
-                    .parentBlock.replaceParameter((BaseBlockView) objects[1], rs);
-        } else {
-            blockView = (BlockView) objects[1];
-            start = ((Integer) objects[2]).intValue();
-            if (start != 0) {
-                if (start != 1) {
-                    if (start != 2) {
-                        if (start != 3) {
-                            if (start == 4) blockView.positionInSubstack1(rs);
-                        } else {
-                            blockView.setSubstack2Block(rs);
-                        }
-                    } else {
-                        blockView.setSubstack1Block(rs);
-                    }
-                } else {
-                    blockView.positionAbove(rs);
-                }
+        if (currentSnapPoint != null) {
+            BaseBlockView target = (BaseBlockView) currentSnapPoint[1];
+            if (block.isParameter) {
+                target.parentBlock.replaceParameter(target, block);
             } else {
-                blockView.setNextBlock(rs);
+                BlockView stack = (BlockView) target;
+                switch ((int) currentSnapPoint[2]) {
+                    case SNAP_AFTER -> stack.setNextBlock(block);
+                    case SNAP_ABOVE -> stack.positionAbove(block);
+                    case SNAP_FIRST_BRANCH -> stack.setSubstack1Block(block);
+                    case SNAP_SECOND_BRANCH -> stack.setSubstack2Block(block);
+                    case SNAP_WRAP -> stack.positionInSubstack1(block);
+                }
             }
         }
-        rs.getRootBlock().layoutChain();
+        block.getRootBlock().layoutChain();
         updatePaneSize();
-        return rs;
+        return block;
     }
 
     public BlockView findBlockByString(String blockId) {
@@ -211,7 +201,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     }
 
     public void setBlockTreeVisibility(BlockView blockView, int position) {
-        java.util.HashSet<Integer> visited = new java.util.HashSet<>();
+        var visited = new HashSet<Integer>();
         while (blockView != null) {
             Integer tag = (Integer) blockView.getTag();
             if (!visited.add(tag)) break;
@@ -247,7 +237,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     }
 
     public final void collectParameterSnapPoints(BlockView blockView, String excludeBlockId) {
-        java.util.HashSet<Integer> visited = new java.util.HashSet<>();
+        var visited = new HashSet<Integer>();
         while (blockView != null) {
             Integer tag = (Integer) blockView.getTag();
             if (!visited.add(tag)) break;
@@ -255,10 +245,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
                 for (int b = 0; b < blockView.childViews.size(); b++) {
                     View view = blockView.childViews.get(b);
                     boolean isBlockView = view instanceof BlockView;
-                    if ((isBlockView
-                                    || view
-                                            instanceof
-                                            pro.sketchware.core.block.view.FieldBlockView)
+                    if ((isBlockView || view instanceof FieldBlockView)
                             && (!isBlockView || !view.getTag().toString().equals(excludeBlockId))) {
                         int[] intValues = new int[2];
                         view.getLocationOnScreen(intValues);
@@ -316,7 +303,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     }
 
     public final void collectSnapPoints(BlockView blockView, boolean enabled) {
-        java.util.HashSet<Integer> visited = new java.util.HashSet<>();
+        var visited = new HashSet<Integer>();
         while (blockView != null && blockView.getVisibility() != View.GONE) {
             Integer tag = (Integer) blockView.getTag();
             if (!visited.add(tag)) break;
@@ -324,7 +311,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
                 int[] intValues = new int[2];
                 blockView.getLocationOnScreen(intValues);
                 intValues[1] = intValues[1] + blockView.getContentBottom();
-                addSnapPoint(intValues, (View) blockView, 0);
+                addSnapPoint(intValues, blockView, SNAP_AFTER);
             }
             if (blockView.hasSubstack()
                     && !blockView.collapsed
@@ -333,7 +320,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
                 blockView.getLocationOnScreen(intValues);
                 intValues[0] = intValues[0] + ((BaseBlockView) blockView).cornerRadius;
                 intValues[1] = intValues[1] + blockView.getBlockHeight();
-                addSnapPoint(intValues, (View) blockView, 2);
+                addSnapPoint(intValues, blockView, SNAP_FIRST_BRANCH);
             }
             if (blockView.hasDoubleSubstack()
                     && !blockView.collapsed2
@@ -342,7 +329,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
                 blockView.getLocationOnScreen(intValues);
                 intValues[0] = intValues[0] + ((BaseBlockView) blockView).cornerRadius;
                 intValues[1] = intValues[1] + blockView.getSubstackBottom();
-                addSnapPoint(intValues, (View) blockView, 3);
+                addSnapPoint(intValues, blockView, SNAP_SECOND_BRANCH);
             }
             int traverseId = blockView.subStack1;
             if (traverseId != -1 && !blockView.collapsed && !visited.contains(traverseId)) {
@@ -368,19 +355,19 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         initActiveBlock();
     }
 
-    public void removeBlock(BlockBean blockBean, boolean enabled) {
-        String blockId = blockBean.id;
-        if (blockId != null && !blockId.equals("") && !blockBean.id.equals("0")) {
-            BlockView targetView = findBlockByString(blockBean.id);
-            if (targetView == null) return;
-            BlockView parentBlockView = ((BaseBlockView) targetView).parentBlock;
-            if (targetView != parentBlockView) {
-                detachFromParent(targetView);
-                removeView((View) targetView);
-            } else {
-                removeView((View) targetView);
-            }
-            if (enabled && parentBlockView != null) parentBlockView.getRootBlock().layoutChain();
+    public void removeBlocks(List<BlockBean> blocks) {
+        var removed = new LinkedHashSet<BlockView>();
+        for (BlockBean bean : blocks) {
+            BlockView block = findBlockByString(bean.id);
+            if (block != null && block != dragBlock) removed.add(block);
+        }
+        for (BlockView block : removed) {
+            if (!removed.contains(block.parentBlock)) detachFromParent(block);
+            removeView(block);
+        }
+        // Undoing a wrapper or an insertion above a loose stack leaves that stack on the canvas.
+        for (BlockView block : blockIndex.values()) {
+            if (removed.contains(block.parentBlock)) block.parentBlock = null;
         }
     }
 
@@ -406,36 +393,33 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
             boolean endsWithF,
             boolean hasEmptySubStack,
             boolean isArgType,
-            int start,
-            int end) {
-        this.blockSnapPoints = new ArrayList();
-        int snapMargin = (int) (this.densityScale * 3.0F);
-        for (int b = 0; b < getChildCount(); b++) {
-            View view = getChildAt(b);
-            if (view instanceof BlockView) {
-                BlockView rs = (BlockView) view;
-                if (rs.getVisibility() != View.GONE && ((BaseBlockView) rs).parentBlock == null)
-                    if (isArgType) {
-                        collectParameterSnapPoints(rs, excludeBlockId);
-                    } else if (!rs.isParameter) {
-                        boolean enableChildren = true;
-                        if (!endsWithF && !rs.isDefinitionBlock) {
-                            int[] intValues = new int[2];
-                            rs.getLocationOnScreen(intValues);
-                            intValues[1] = intValues[1] - start - snapMargin;
-                            addSnapPoint(intValues, (View) rs, 1);
-                        }
-                        if (hasEmptySubStack && !rs.isDefinitionBlock) {
-                            int[] intValues = new int[2];
-                            rs.getLocationOnScreen(intValues);
-                            intValues[0] = intValues[0] - ((BaseBlockView) rs).cornerRadius;
-                            intValues[1] = intValues[1] - end - snapMargin;
-                            addSnapPoint(intValues, (View) rs, 4);
-                        }
-                        if (!endsWithF || hasEmptySubStack) enableChildren = false;
-                        collectSnapPoints(rs, enableChildren);
-                    }
+            int height,
+            int headerHeight) {
+        blockSnapPoints.clear();
+        int gap = (int) (densityScale * 3.0F);
+        for (int i = 0; i < getChildCount(); i++) {
+            if (!(getChildAt(i) instanceof BlockView block)
+                    || block.getVisibility() == View.GONE
+                    || block.parentBlock != null) continue;
+            if (isArgType) {
+                collectParameterSnapPoints(block, excludeBlockId);
+                continue;
             }
+            if (block.isParameter) continue;
+            if (!block.isDefinitionBlock && !endsWithF) {
+                int[] point = new int[2];
+                block.getLocationOnScreen(point);
+                point[1] -= height + gap;
+                addSnapPoint(point, block, SNAP_ABOVE);
+            }
+            if (!block.isDefinitionBlock && hasEmptySubStack) {
+                int[] point = new int[2];
+                block.getLocationOnScreen(point);
+                point[0] -= block.cornerRadius;
+                point[1] -= headerHeight + gap;
+                addSnapPoint(point, block, SNAP_WRAP);
+            }
+            collectSnapPoints(block, endsWithF && !hasEmptySubStack);
         }
     }
 
@@ -461,27 +445,14 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     }
 
     public void updatePaneSize() {
-        int childCount = getChildCount();
-        int maxWidth = (getLayoutParams()).width;
-        int maxHeight = (getLayoutParams()).height;
-        int childIdx = 0;
-        while (childIdx < childCount) {
-            View view = getChildAt(childIdx);
-            int newWidth = maxWidth;
-            int newHeight = maxHeight;
-            if (view instanceof BlockView) {
-                BlockView rs = (BlockView) view;
-                if (rs.parentBlock == null) {
-                    float f = view.getX();
-                    newWidth = Math.max((int) (f + rs.getWidthSum()) + 150, maxWidth);
-                    newHeight = Math.max((int) (view.getY() + rs.getHeightSum()) + 150, maxHeight);
-                }
-            }
-            childIdx++;
-            maxWidth = newWidth;
-            maxHeight = newHeight;
-        }
         ViewGroup.LayoutParams lp = getLayoutParams();
+        int maxWidth = lp.width;
+        int maxHeight = lp.height;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (!(getChildAt(i) instanceof BlockView block) || block.parentBlock != null) continue;
+            maxWidth = Math.max(maxWidth, (int) (block.getX() + block.getWidthSum()) + 150);
+            maxHeight = Math.max(maxHeight, (int) (block.getY() + block.getHeightSum()) + 150);
+        }
         if (lp.width != maxWidth || lp.height != maxHeight) {
             lp.width = maxWidth;
             lp.height = maxHeight;
@@ -491,101 +462,56 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
 
     public void removeBlockTree(BlockView blockView) {
         detachFromParent(blockView);
-        Iterator<BlockView> iterator = blockView.getAllChildren().iterator();
-        while (iterator.hasNext()) removeView((View) iterator.next());
+        for (BlockView child : blockView.getAllChildren()) removeView(child);
     }
 
-    public Object[] findNearestSnapPoint(BlockView blockView, int start, int end) {
-        byte snapThreshold;
-        Object[] objects = null;
-        if (blockView.isParameter) {
-            snapThreshold = 40;
-        } else {
-            snapThreshold = 60;
-        }
-        int minDistance = 100000;
-        Point touchPoint = new Point(start, end);
-        start = 0;
-        end = minDistance;
-        while (start < this.blockSnapPoints.size()) {
-            Object[] snapEntry = this.blockSnapPoints.get(start);
-            int[] intValues = (int[]) snapEntry[0];
-            int dx = touchPoint.x - intValues[0];
-            int dy = touchPoint.y - intValues[1];
-            int distance = Math.abs(dx / 2) + Math.abs(dy);
-            if (distance < end && distance < snapThreshold) {
-                if (isCompatibleBlock(blockView, (View) snapEntry[1])) {
-                    objects = snapEntry;
-                    end = distance;
-                }
+    public Object[] findNearestSnapPoint(BlockView block, int x, int y) {
+        int limit = block.isParameter ? 40 : 60;
+        Object[] nearest = null;
+        for (Object[] snap : blockSnapPoints) {
+            int[] point = (int[]) snap[0];
+            int distance = Math.abs((x - point[0]) / 2) + Math.abs(y - point[1]);
+            if (distance < limit && isCompatibleBlock(block, (View) snap[1])) {
+                nearest = snap;
+                limit = distance;
             }
-            start++;
         }
-        return objects;
+        return nearest;
     }
 
     public void clearSnapState() {
         hideActiveBlock();
-        this.blockSnapPoints = new ArrayList();
-        this.currentSnapPoint = null;
+        blockSnapPoints.clear();
+        currentSnapPoint = null;
     }
 
     public void detachFromParent(BlockView blockView) {
-        BlockView rs = ((BaseBlockView) blockView).parentBlock;
-        if (rs == null) return;
-        if (rs != null) {
-            rs.detachBlock(blockView);
-            ((BaseBlockView) blockView).parentBlock = null;
-        }
+        BlockView parent = blockView.parentBlock;
+        if (parent == null) return;
+        parent.detachBlock(blockView);
+        blockView.parentBlock = null;
     }
 
-    public void updateDragPreview(BlockView blockView, int start, int end) {
-        getLocationOnScreen(this.locationBuffer);
-        this.currentSnapPoint = findNearestSnapPoint(blockView, start, end);
-        boolean hasSubstack = blockView.hasSubstack();
-        boolean showNotch = true;
-        if (hasSubstack && -1 == blockView.subStack1) {
-            Object[] snapEntry = this.currentSnapPoint;
-            if (snapEntry != null) {
-                BlockView rs = (BlockView) snapEntry[1];
-                start = ((Integer) snapEntry[2]).intValue();
-                if (start != 0) {
-                    if (start != 2) {
-                        if (start == 3) rs = blockIndex.get(rs.subStack2);
-                    } else {
-                        rs = blockIndex.get(rs.subStack1);
-                    }
-                } else {
-                    rs = blockIndex.get(rs.nextBlock);
-                }
-            }
-        }
-        Object[] objects = this.currentSnapPoint;
-        if (objects != null) {
-            int[] intValues = (int[]) objects[0];
-            View view = (View) objects[1];
-            this.activeBlock.setX((intValues[0] - this.locationBuffer[0]));
-            this.activeBlock.setY((intValues[1] - this.locationBuffer[1]));
-            this.activeBlock.bringToFront();
-            this.activeBlock.setVisibility(View.VISIBLE);
-            if (blockView.isParameter) {
-                if (view instanceof BlockView)
-                    this.activeBlock.copyBlockDimensions((BaseBlockView) view, true, false, 0);
-                if (view instanceof pro.sketchware.core.block.view.FieldBlockView)
-                    this.activeBlock.copyBlockDimensions((BaseBlockView) view, true, false, 0);
-            } else {
-                end = ((Integer) this.currentSnapPoint[2]).intValue();
-                if (end == 4) {
-                    start = ((BlockView) view).getHeightSum();
-                } else {
-                    start = 0;
-                }
-                if (end == 1 || end == 4) showNotch = false;
-                this.activeBlock.copyBlockDimensions(
-                        (BaseBlockView) blockView, false, showNotch, start);
-            }
-        } else {
+    public void updateDragPreview(BlockView block, int x, int y) {
+        getLocationOnScreen(locationBuffer);
+        currentSnapPoint = findNearestSnapPoint(block, x, y);
+        if (currentSnapPoint == null) {
             hideActiveBlock();
+            return;
+        }
+        int[] point = (int[]) currentSnapPoint[0];
+        BaseBlockView target = (BaseBlockView) currentSnapPoint[1];
+        activeBlock.setX(point[0] - locationBuffer[0]);
+        activeBlock.setY(point[1] - locationBuffer[1]);
+        activeBlock.bringToFront();
+        activeBlock.setVisibility(View.VISIBLE);
+        if (block.isParameter) {
+            activeBlock.copyBlockDimensions(target, true, false, 0);
+        } else {
+            int edge = (int) currentSnapPoint[2];
+            int height = edge == SNAP_WRAP ? ((BlockView) target).getHeightSum() : 0;
+            activeBlock.copyBlockDimensions(
+                    block, false, edge != SNAP_ABOVE && edge != SNAP_WRAP, height);
         }
     }
 
@@ -594,47 +520,30 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     }
 
     public int getAddTargetId() {
-        Object[] target = getNearestTarget();
-        int result = -1;
-        if (target == null || target[2] == null) return result;
-        int type = ((Integer) target[2]).intValue();
-        if (type != 0 && type != 2 && type != 3 && type != 5) return result;
-        if (target[1] == null) return result;
-        View view = (View) target[1];
-        if (view instanceof BlockView) {
-            BlockView rs = (BlockView) view;
-            if (rs.isParameter) {
-                result = ((Integer) rs.parentBlock.getTag()).intValue();
-            } else {
-                result = ((Integer) ((BlockView) target[1]).getTag()).intValue();
-            }
-        }
-        if (view instanceof pro.sketchware.core.block.view.FieldBlockView) {
-            result =
-                    ((Integer)
-                                    ((pro.sketchware.core.block.view.FieldBlockView) view)
-                                            .parentBlock.getTag())
-                            .intValue();
-        }
-        return result;
+        if (currentSnapPoint == null) return -1;
+        int edge = (int) currentSnapPoint[2];
+        if (edge == SNAP_ABOVE || edge == SNAP_WRAP) return -1;
+        BaseBlockView target = (BaseBlockView) currentSnapPoint[1];
+        BlockView parent =
+                target instanceof BlockView block && !block.isParameter
+                        ? block
+                        : target.parentBlock;
+        return parent == null ? -1 : (int) parent.getTag();
+    }
+
+    public static ArrayList<BlockBean> snapshot(List<BlockView> views) {
+        var blocks = new ArrayList<BlockBean>(views.size());
+        for (BlockView block : views) blocks.add(block.getBean());
+        return blocks;
     }
 
     public ArrayList<BlockBean> getBlocks() {
-        ArrayList<BlockBean> blocks = new ArrayList();
-        BlockView rs = blockIndex.get(this.dragBlock.nextBlock);
-        if (rs != null) {
-            Iterator<BlockView> iterator = rs.getAllChildren().iterator();
-            while (iterator.hasNext()) blocks.add(((BlockView) iterator.next()).getBean());
-        }
-        return blocks;
+        BlockView first = blockIndex.get(dragBlock.nextBlock);
+        return first == null ? new ArrayList<>() : snapshot(first.getAllChildren());
     }
 
     public ArrayList<BlockBean> getCanvasBlocks() {
-        var blocks = new ArrayList<BlockBean>();
-        for (BlockView block : canvasBlocks()) {
-            blocks.add(block.getBean());
-        }
-        return blocks;
+        return snapshot(canvasBlocks());
     }
 
     private ArrayList<BlockView> canvasBlocks() {
@@ -671,10 +580,6 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         updatePaneSize();
     }
 
-    public Object[] getNearestTarget() {
-        return this.currentSnapPoint;
-    }
-
     public BlockView getRoot() {
         return this.dragBlock;
     }
@@ -682,7 +587,7 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
     public ArrayList<BlockView> searchBlocks(String query) {
         ArrayList<BlockView> matches = new ArrayList<>();
         if (query == null || query.isEmpty()) return matches;
-        String lowerQuery = query.toLowerCase(java.util.Locale.ROOT);
+        String lowerQuery = query.toLowerCase(Locale.ROOT);
         for (BlockView blockView : blockIndex.values()) {
             if (blockView.isDefinitionBlock) continue;
             if (blockView.matchesSearchQuery(lowerQuery)) {
@@ -692,18 +597,10 @@ public class BlockPane extends RelativeLayout implements BlockViewContainer {
         return matches;
     }
 
-    public void highlightSearchResults(ArrayList<BlockView> matches, BlockView current) {
-        java.util.HashSet<BlockView> matchSet = new java.util.HashSet<>(matches);
-        for (BlockView blockView : blockIndex.values()) {
-            if (blockView.isDefinitionBlock) continue;
-            if (matchSet.contains(blockView)) {
-                blockView.setAlpha(1.0f);
-            } else {
-                blockView.setAlpha(0.25f);
-            }
-        }
-        if (current != null) {
-            current.setAlpha(1.0f);
+    public void highlightSearchResults(List<BlockView> matches) {
+        var found = new HashSet<>(matches);
+        for (BlockView block : blockIndex.values()) {
+            if (!block.isDefinitionBlock) block.setAlpha(found.contains(block) ? 1f : 0.25f);
         }
     }
 

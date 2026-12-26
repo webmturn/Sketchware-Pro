@@ -22,7 +22,6 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.Pair;
-import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -64,13 +63,13 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntFunction;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.editor.component.AddComponentBottomSheet;
@@ -155,6 +154,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     /** Blocks per chunk when loading; larger = fewer frames but more jank per frame. */
     private static final int BLOCK_LOAD_CHUNK_SIZE = 80;
 
+    // Copied and collected blocks receive fresh project IDs when inserted.
+    private static final int COPIED_BLOCK_ID_BASE = 99_000_000;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int[] locationBuffer = new int[2];
     private final FirebaseCrashlytics crashlytics = getFirebaseCrashlytics();
@@ -186,11 +188,11 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private ActivityResultLauncher<Intent> openResourcesEditor;
     private ActivityResultLauncher<Intent> makeBlockLauncher;
     private ActivityResultLauncher<Intent> blockDetailsLauncher;
-    private BlockView dragSourceParent;
+    private BlockView touchedBlock, dragSourceParent;
+    private BlockBean parentBeforeDrag;
     private float posInitY, posInitX, touchOriginX, touchOriginY;
-    private int minDist, dummyOffsetX, dragConnectionType, dragParameterIndex;
+    private int minDist, dragParameterIndex;
     private int dummyOffsetY = -30;
-    private View currentTouchedView;
     private boolean isVibrationEnabled,
             isDragged,
             paletteAnimatorsInitialized,
@@ -202,7 +204,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private boolean paletteBlocksInitialized = false;
     private static final Set<LogicEditorActivity> OPEN_EDITORS =
             Collections.newSetFromMap(new WeakHashMap<>());
-    private ArrayList<BlockBean> savedBlockBean = new ArrayList<>();
     private final ArrayList<VariableRename> renamesWhileLoading = new ArrayList<>();
     private boolean blocksLoaded;
 
@@ -224,9 +225,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     private ArrayList<BlockView> canvasSearchMatches = new ArrayList<>();
     private int canvasSearchIndex = -1;
     private boolean isCanvasSearchActive = false;
-    private Runnable pendingCanvasSearchRunnable;
-    private OnBackPressedCallback canvasSearchBackCallback;
-    private boolean suppressCanvasSearchTextChange = false;
+    private final Runnable runCanvasSearch = () -> updateCanvasSearch(true);
 
     public interface PaletteBuildInterceptor {
         void addDeprecatedBlock(String message, String type, String opCode);
@@ -264,202 +263,131 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         return xmlFileNames;
     }
 
-    /**
-     * Loads event blocks with chunked UI updates to avoid jank when there are many blocks.
-     *
-     * @param onComplete run when loading is fully done (pane visible, dialog dismissed).
-     */
-    private void loadEventBlocks(ArrayList<BlockBean> eventBlocks, Runnable onComplete) {
-        if (crashlytics != null) crashlytics.log("Loading event blocks");
-        if (eventBlocks != null) {
-            if (eventBlocks.isEmpty()) {
-                runOnUiThread(
-                        () -> {
-                            if (isFinishing() || isDestroyed()) return;
-                            togglePaletteVisibility(isPaletteVisible);
-                            if (onComplete != null) onComplete.run();
-                        });
-                return;
+    private List<BlockView> createEventBlocks(List<BlockBean> blocks) {
+        var views = new ArrayList<BlockView>(blocks.size());
+        for (var block : blocks) {
+            if (eventName.equals("onTextChanged")
+                    && block.opCode.equals("getArg")
+                    && block.spec.equals("text")) {
+                block.spec = "charSeq";
             }
-
-            ArrayList<BlockView> createdBlocks = new ArrayList<>();
-            HashMap<Integer, BlockView> blockIdsAndBlocks = new HashMap<>();
-            for (BlockBean next : eventBlocks) {
-                if (eventName.equals("onTextChanged")
-                        && next.opCode.equals("getArg")
-                        && next.spec.equals("text")) {
-                    next.spec = "charSeq";
-                }
-                BlockView blockView = createBlockView(next);
-                createdBlocks.add(blockView);
-                blockIdsAndBlocks.put((Integer) blockView.getTag(), blockView);
-                blockPane.nextBlockId =
-                        Math.max(blockPane.nextBlockId, (Integer) blockView.getTag() + 1);
-            }
-
-            runOnUiThread(
-                    () -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        scheduleChunkedBlockAdd(
-                                createdBlocks, eventBlocks, blockIdsAndBlocks, 0, onComplete);
-                    });
-        } else if (onComplete != null) {
-            runOnUiThread(
-                    () -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        onComplete.run();
-                    });
+            views.add(createBlockView(block));
         }
+        return views;
     }
 
-    private void scheduleChunkedBlockAdd(
-            ArrayList<BlockView> createdBlocks,
-            ArrayList<BlockBean> eventBlocks,
-            HashMap<Integer, BlockView> blockIdsAndBlocks,
-            int startIdx,
-            Runnable onComplete) {
-        int endIdx = Math.min(startIdx + BLOCK_LOAD_CHUNK_SIZE, createdBlocks.size());
-        for (int idx = startIdx; idx < endIdx; idx++) {
-            BlockView blockView = createdBlocks.get(idx);
-            blockPane.addBlockNoLayout(blockView);
-            blockView.setOnTouchListener(this);
-            if (idx == 0) {
-                blockPane.getRoot().setNextBlock(blockView);
-            }
+    private void addEventBlocks(List<BlockBean> blocks, List<BlockView> views, int start) {
+        if (isFinishing() || isDestroyed()) return;
+        int end = Math.min(start + BLOCK_LOAD_CHUNK_SIZE, views.size());
+        for (int i = start; i < end; i++) {
+            BlockView view = views.get(i);
+            blockPane.addBlockNoLayout(view);
+            view.setOnTouchListener(this);
         }
         blockPane.requestLayout();
-
-        if (endIdx >= createdBlocks.size()) {
-            connectBlocksAndLayout(eventBlocks, blockIdsAndBlocks, onComplete);
-        } else {
-            Choreographer.getInstance()
-                    .postFrameCallback(
-                            frameTimeNanos ->
-                                    scheduleChunkedBlockAdd(
-                                            createdBlocks,
-                                            eventBlocks,
-                                            blockIdsAndBlocks,
-                                            endIdx,
-                                            onComplete));
+        if (end < views.size()) {
+            blockPane.postOnAnimation(() -> addEventBlocks(blocks, views, end));
+            return;
         }
+        blockPane.getRoot().setNextBlock(views.get(0));
+        // Only saved blocks belong to this event. The canvas can also hold loose stacks.
+        var byId = new HashMap<Integer, BlockView>(views.size());
+        for (BlockView view : views) byId.put((Integer) view.getTag(), view);
+        connectBlocks(blocks, byId::get);
+        blockPane.postOnAnimation(this::onEventLoaded);
     }
 
-    private void connectBlocksAndLayout(
-            ArrayList<BlockBean> eventBlocks,
-            HashMap<Integer, BlockView> blockIdsAndBlocks,
-            Runnable onComplete) {
-        for (BlockBean blockBean : eventBlocks) {
-            BlockView block = blockIdsAndBlocks.get(Integer.valueOf(blockBean.id));
-            if (block != null) {
-                BlockView subStack1RootBlock;
-                if (blockBean.subStack1 >= 0
-                        && (subStack1RootBlock = blockIdsAndBlocks.get(blockBean.subStack1))
-                                != null) {
-                    block.setSubstack1Block(subStack1RootBlock);
-                }
-                BlockView subStack2RootBlock;
-                if (blockBean.subStack2 >= 0
-                        && (subStack2RootBlock = blockIdsAndBlocks.get(blockBean.subStack2))
-                                != null) {
-                    block.setSubstack2Block(subStack2RootBlock);
-                }
-                BlockView nextBlock;
-                if (blockBean.nextBlock >= 0
-                        && (nextBlock = blockIdsAndBlocks.get(blockBean.nextBlock)) != null) {
-                    block.setNextBlock(nextBlock);
-                }
-                for (int i = 0;
-                        i < blockBean.parameters.size() && i < block.childViews.size();
-                        i++) {
-                    String parameter = blockBean.parameters.get(i);
-                    if (parameter != null && !parameter.isEmpty()) {
-                        if (parameter.charAt(0) == '@') {
-                            BlockView parameterBlock =
-                                    blockIdsAndBlocks.get(Integer.valueOf(parameter.substring(1)));
-                            if (parameterBlock != null
-                                    && block.childViews.get(i) instanceof BaseBlockView) {
-                                block.replaceParameter(
-                                        (BaseBlockView) block.childViews.get(i), parameterBlock);
-                            }
-                        } else if (block.childViews.get(i) instanceof FieldBlockView fieldBlock) {
-                            fieldBlock.setArgValue(parameter);
-                        }
+    private static void connectBlocks(List<BlockBean> blocks, IntFunction<BlockView> findBlock) {
+        for (BlockBean bean : blocks) {
+            BlockView block = findBlock.apply(Integer.parseInt(bean.id));
+            BlockView first = findBlock.apply(bean.subStack1);
+            BlockView second = findBlock.apply(bean.subStack2);
+            BlockView next = findBlock.apply(bean.nextBlock);
+            if (first != null) block.setSubstack1Block(first);
+            if (second != null) block.setSubstack2Block(second);
+            if (next != null) block.setNextBlock(next);
+            int args = Math.min(bean.parameters.size(), block.childViews.size());
+            for (int i = 0; i < args; i++) {
+                String value = bean.parameters.get(i);
+                if (value == null) continue;
+                View child = block.childViews.get(i);
+                if (value.startsWith("@")) {
+                    int id = Integer.parseInt(value.substring(1));
+                    BlockView argument = id > 0 ? findBlock.apply(id) : null;
+                    if (argument != null && child instanceof BaseBlockView slot) {
+                        block.replaceParameter(slot, argument);
                     }
-                }
-                block.recalculateToRoot();
-            }
-        }
-        // Apply the folds after all of their child stacks have been connected.
-        for (BlockBean blockBean : eventBlocks) {
-            BlockView block = blockIdsAndBlocks.get(Integer.valueOf(blockBean.id));
-            if (block == null) continue;
-            if (blockBean.collapsed) block.setCollapsed(true);
-            if (blockBean.collapsed2) block.setCollapsed2(true);
-        }
-        Choreographer.getInstance()
-                .postFrameCallback(
-                        frameTimeNanos -> {
-                            blockPane.getRoot().layoutChain();
-                            blockPane.updatePaneSize();
-                            if (onComplete != null) onComplete.run();
-                        });
-    }
-
-    private void redo() {
-        if (!isDragged) {
-            HistoryBlockBean historyBlockBean =
-                    BlockHistoryManager.getInstance(scId).redo(buildHistoryKey());
-            if (historyBlockBean != null) {
-                int actionType = historyBlockBean.getActionType();
-                if (actionType == HistoryBlockBean.ACTION_TYPE_ADD) {
-                    int[] locationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(locationOnScreen);
-                    addBlockBeans(
-                            historyBlockBean.getAddedData(),
-                            historyBlockBean.getCurrentX() + locationOnScreen[0],
-                            historyBlockBean.getCurrentY() + locationOnScreen[1],
-                            true);
-                    if (historyBlockBean.getCurrentParentData() != null) {
-                        connectBlock(historyBlockBean.getCurrentParentData(), true);
-                    }
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_UPDATE) {
-                    connectBlock(historyBlockBean.getCurrentUpdateData(), true);
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_REMOVE) {
-                    ArrayList<BlockBean> removedData = historyBlockBean.getRemovedData();
-
-                    for (int i = removedData.size() - 1; i >= 0; i--) {
-                        blockPane.removeBlock(removedData.get(i), false);
-                    }
-                    if (historyBlockBean.getCurrentParentData() != null) {
-                        connectBlock(historyBlockBean.getCurrentParentData(), true);
-                    }
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_MOVE) {
-                    for (BlockBean afterMoveData : historyBlockBean.getAfterMoveData()) {
-                        blockPane.removeBlock(afterMoveData, true);
-                    }
-
-                    int[] locationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(locationOnScreen);
-                    addBlockBeans(
-                            historyBlockBean.getAfterMoveData(),
-                            historyBlockBean.getCurrentX() + locationOnScreen[0],
-                            historyBlockBean.getCurrentY() + locationOnScreen[1],
-                            true);
-                    if (historyBlockBean.getCurrentParentData() != null) {
-                        connectBlock(historyBlockBean.getCurrentParentData(), true);
-                    }
-
-                    if (historyBlockBean.getCurrentOriginalParent() != null) {
-                        connectBlock(historyBlockBean.getCurrentOriginalParent(), true);
-                    }
+                } else if (child instanceof FieldBlockView field && !value.equals(field.argValue)) {
+                    field.setArgValue(value);
                 }
             }
-            invalidateOptionsMenu();
+            block.disabled = bean.disabled;
+            block.recalculateToRoot();
+        }
+
+        // A fold must hide all its descendants, including those linked later in the list.
+        for (BlockBean bean : blocks) {
+            BlockView block = findBlock.apply(Integer.parseInt(bean.id));
+            if (block.collapsed != bean.collapsed) block.setCollapsed(bean.collapsed);
+            if (block.collapsed2 != bean.collapsed2) block.setCollapsed2(bean.collapsed2);
         }
     }
 
-    public void refreshOptionsMenu() {
+    private void applyHistory(int menuItem) {
+        if (isDragged || !blocksLoaded) return;
+        cancelBlockTouch();
+        boolean undo = menuItem == R.id.menu_logic_undo;
+        var manager = BlockHistoryManager.getInstance(scId);
+        var history = undo ? manager.undo(buildHistoryKey()) : manager.redo(buildHistoryKey());
+        if (history == null) return;
+
+        int x = history.getCurrentX();
+        int y = history.getCurrentY();
+        switch (history.getActionType()) {
+            case HistoryBlockBean.ACTION_TYPE_ADD -> {
+                if (undo) blockPane.removeBlocks(history.getAddedData());
+                else restoreBlocks(history.getAddedData(), x, y);
+            }
+            case HistoryBlockBean.ACTION_TYPE_REMOVE -> {
+                if (undo) restoreBlocks(history.getRemovedData(), x, y);
+                else blockPane.removeBlocks(history.getRemovedData());
+            }
+            case HistoryBlockBean.ACTION_TYPE_UPDATE ->
+                    restoreBlock(
+                            undo ? history.getPrevUpdateData() : history.getCurrentUpdateData());
+            case HistoryBlockBean.ACTION_TYPE_MOVE -> {
+                blockPane.removeBlocks(
+                        undo ? history.getAfterMoveData() : history.getBeforeMoveData());
+                if (undo)
+                    restoreBlocks(
+                            history.getBeforeMoveData(), history.getPrevX(), history.getPrevY());
+                else restoreBlocks(history.getAfterMoveData(), x, y);
+            }
+        }
+        restoreBlock(undo ? history.getPrevParentData() : history.getCurrentParentData());
+        restoreBlock(undo ? history.getPrevOriginalParent() : history.getCurrentOriginalParent());
+        onCanvasChanged();
+    }
+
+    private void restoreBlock(BlockBean state) {
+        if (state == null) return;
+        BlockView block = blockPane.findBlockByString(state.id);
+        if (block == null) return;
+        block.subStack1 = block.subStack2 = block.nextBlock = -1;
+        connectBlocks(List.of(state), blockPane::findBlockById);
+        block.getRootBlock().layoutChain();
+        blockPane.updatePaneSize();
+        for (var child : block.getAllChildren()) child.invalidate();
+    }
+
+    private void restoreBlocks(ArrayList<BlockBean> blocks, int x, int y) {
+        blockPane.getLocationOnScreen(locationBuffer);
+        addBlockBeans(blocks, x + locationBuffer[0], y + locationBuffer[1], true);
+    }
+
+    private void onCanvasChanged() {
         invalidateOptionsMenu();
+        if (isCanvasSearchActive) updateCanvasSearch(false);
     }
 
     public String getEventKey() {
@@ -467,6 +395,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public void saveBlocks() {
+        cancelBlockTouch();
         if (!blocksLoaded) return;
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         String javaName = projectFile.getJavaName();
@@ -574,62 +503,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         }
     }
 
-    private void undo() {
-        if (!isDragged) {
-            HistoryBlockBean history =
-                    BlockHistoryManager.getInstance(scId).undo(buildHistoryKey());
-            if (history != null) {
-                int actionType = history.getActionType();
-                if (actionType == HistoryBlockBean.ACTION_TYPE_ADD) {
-                    ArrayList<BlockBean> addedData = history.getAddedData();
-                    for (int i = addedData.size() - 1; i >= 0; i--) {
-                        blockPane.removeBlock(addedData.get(i), false);
-                    }
-
-                    if (history.getPrevParentData() != null) {
-                        history.getPrevParentData().print();
-                        connectBlock(history.getPrevParentData(), true);
-                    }
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_UPDATE) {
-                    connectBlock(history.getPrevUpdateData(), true);
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_REMOVE) {
-                    int[] oLocationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(oLocationOnScreen);
-                    addBlockBeans(
-                            history.getRemovedData(),
-                            history.getCurrentX() + oLocationOnScreen[0],
-                            history.getCurrentY() + oLocationOnScreen[1],
-                            true);
-
-                    if (history.getPrevParentData() != null) {
-                        connectBlock(history.getPrevParentData(), true);
-                    }
-                } else if (actionType == HistoryBlockBean.ACTION_TYPE_MOVE) {
-                    for (BlockBean beforeMoveBlock : history.getBeforeMoveData()) {
-                        blockPane.removeBlock(beforeMoveBlock, true);
-                    }
-
-                    int[] oLocationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(oLocationOnScreen);
-                    addBlockBeans(
-                            history.getBeforeMoveData(),
-                            history.getPrevX() + oLocationOnScreen[0],
-                            history.getPrevY() + oLocationOnScreen[1],
-                            true);
-
-                    if (history.getPrevParentData() != null) {
-                        connectBlock(history.getPrevParentData(), true);
-                    }
-                    if (history.getPrevOriginalParent() != null) {
-                        connectBlock(history.getPrevOriginalParent(), true);
-                    }
-                }
-            }
-
-            invalidateOptionsMenu();
-        }
-    }
-
     public BlockView dropBlockOnPane(BlockView rs, int x, int y, boolean isParameter) {
         BlockView droppedBlock = blockPane.dropBlock(rs, x, y, isParameter);
         if (!isParameter) {
@@ -731,46 +604,22 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     public final ArrayList<BlockBean> addBlockBeans(
             ArrayList<BlockBean> blockBeans, int x, int y, boolean layoutChain) {
-        HashMap<Integer, Integer> idMapping = new HashMap<>();
-        ArrayList<BlockBean> clonedBlocks = new ArrayList<>();
-        for (BlockBean next : blockBeans) {
-            if (next.id != null && !next.id.isEmpty()) {
-                clonedBlocks.add(next.clone());
-            }
-        }
-        for (BlockBean clonedBlock : clonedBlocks) {
-            if (Integer.parseInt(clonedBlock.id) >= 99000000) {
-                idMapping.put(Integer.valueOf(clonedBlock.id), blockPane.nextBlockId);
-                blockPane.nextBlockId = blockPane.nextBlockId + 1;
-            } else {
-                idMapping.put(Integer.valueOf(clonedBlock.id), Integer.valueOf(clonedBlock.id));
-            }
-        }
-        int size = clonedBlocks.size();
-        while (true) {
-            size--;
-            if (size < 0) {
-                break;
-            }
-            BlockBean blockBean = clonedBlocks.get(size);
-            if (!isBlockValid(blockBean)) {
-                clonedBlocks.remove(size);
-                idMapping.remove(Integer.valueOf(blockBean.id));
-            }
+        var idMapping = new HashMap<Integer, Integer>();
+        var clonedBlocks = new ArrayList<BlockBean>();
+        for (BlockBean bean : blockBeans) {
+            if (bean.id == null || bean.id.isEmpty() || !isBlockValid(bean)) continue;
+            int id = Integer.parseInt(bean.id);
+            idMapping.put(id, id >= COPIED_BLOCK_ID_BASE ? blockPane.nextBlockId++ : id);
+            clonedBlocks.add(bean.clone());
         }
         for (BlockBean block : clonedBlocks) {
-            Integer mappedId = idMapping.get(Integer.valueOf(block.id));
-            block.id = mappedId != null ? String.valueOf(mappedId) : "";
+            block.id = idMapping.get(Integer.valueOf(block.id)).toString();
             for (int j = 0; j < block.parameters.size(); j++) {
                 String parameter = block.parameters.get(j);
-                if (parameter != null && !parameter.isEmpty() && parameter.charAt(0) == '@') {
+                if (parameter != null && parameter.startsWith("@")) {
                     int parameterId = Integer.parseInt(parameter.substring(1));
-                    int parameterAsBlockId = idMapping.getOrDefault(parameterId, 0);
-                    if (parameterAsBlockId >= 0) {
-                        block.parameters.set(j, '@' + String.valueOf(parameterAsBlockId));
-                    } else {
-                        block.parameters.set(j, "");
-                    }
+                    int mapped = idMapping.getOrDefault(parameterId, 0);
+                    block.parameters.set(j, mapped >= 0 ? "@" + mapped : "");
                 }
             }
             if (block.subStack1 >= 0) {
@@ -783,25 +632,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 block.nextBlock = idMapping.getOrDefault(block.nextBlock, block.nextBlock);
             }
         }
-        BlockView firstBlock = null;
-        for (int j = 0; j < clonedBlocks.size(); j++) {
-            BlockBean blockBean = clonedBlocks.get(j);
-            if (blockBean.id != null && !blockBean.id.isEmpty()) {
-                BlockView block = createBlockView(blockBean);
-                if (j == 0) {
-                    firstBlock = block;
-                }
-                blockPane.addBlock(block, x, y);
-                block.setOnTouchListener(this);
-            }
+        for (BlockBean bean : clonedBlocks) {
+            BlockView block = createBlockView(bean);
+            blockPane.addBlock(block, x, y);
+            block.setOnTouchListener(this);
         }
-        for (BlockBean block : clonedBlocks) {
-            if (block.id != null && !block.id.isEmpty()) {
-                connectBlock(block, false);
-            }
-        }
-        if (firstBlock != null && layoutChain) {
-            firstBlock.getRootBlock().layoutChain();
+        connectBlocks(clonedBlocks, blockPane::findBlockById);
+        if (layoutChain && !clonedBlocks.isEmpty()) {
+            blockPane.findBlockByString(clonedBlocks.get(0).id).getRootBlock().layoutChain();
             blockPane.updatePaneSize();
         }
         return clonedBlocks;
@@ -820,38 +658,35 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         extraPaletteBlock.setBlock(width, height);
     }
 
+    private void scheduleSearch(CharSequence text, Runnable search) {
+        handler.removeCallbacks(search);
+        if (text.toString().trim().isEmpty()) search.run();
+        else handler.postDelayed(search, 300);
+    }
+
     public void addListVariable(int i, String variableName) {
         ProjectDataManager.getProjectDataManager(scId)
                 .addListVariable(projectFile.getJavaName(), i, variableName);
         onBlockSizeChanged(1, ContextCompat.getColor(this, R.color.palette_list));
     }
 
-    public void trackDragSource(BlockView rs) {
-        dragSourceParent = null;
-        dragParameterIndex = -1;
-        dragConnectionType = 0;
-        int[] unusedLocation = new int[2];
-        BlockView parentBlock = rs.parentBlock;
-        if (parentBlock != null) {
-            dragSourceParent = parentBlock;
-            if (savedBlockBean.isEmpty()) {
-                savedBlockBean = blockPane.getBlocks();
-            }
+    private void restoreDraggedBlock(BlockView block) {
+        if (block.getBlockType() != 0) return;
+        blockPane.setBlockTreeVisibility(block, View.VISIBLE);
+        if (dragSourceParent == null) return;
+
+        int id = (Integer) block.getTag();
+        if (parentBeforeDrag.nextBlock == id) {
+            dragSourceParent.setNextBlock(block);
+        } else if (parentBeforeDrag.subStack1 == id) {
+            dragSourceParent.setSubstack1Block(block);
+        } else if (parentBeforeDrag.subStack2 == id) {
+            dragSourceParent.setSubstack2Block(block);
+        } else if (dragParameterIndex >= 0) {
+            dragSourceParent.replaceParameter(
+                    (BaseBlockView) dragSourceParent.childViews.get(dragParameterIndex), block);
         }
-        BlockView sourceParent = dragSourceParent;
-        if (sourceParent == null) {
-            return;
-        }
-        if (sourceParent.nextBlock == (Integer) rs.getTag()) {
-            dragConnectionType = 0;
-        } else if (dragSourceParent.subStack1 == (Integer) rs.getTag()) {
-            dragConnectionType = 2;
-        } else if (dragSourceParent.subStack2 == (Integer) rs.getTag()) {
-            dragConnectionType = 3;
-        } else if (dragSourceParent.childViews.contains(rs)) {
-            dragConnectionType = 5;
-            dragParameterIndex = dragSourceParent.childViews.indexOf(rs);
-        }
+        dragSourceParent.getRootBlock().layoutChain();
     }
 
     public void handleBlockFieldClick(BlockView rs, float touchX, float touchY) {
@@ -905,18 +740,21 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         }
         popup.setOnMenuItemClickListener(
                 item -> {
+                    BlockBean before = blockView.getBean();
                     switch (item.getItemId()) {
-                        case 1:
-                            toggleBlockDisabled(blockView);
-                            return true;
-                        case 2:
-                            toggleBlockCollapsed(blockView);
-                            return true;
-                        case 3:
-                            toggleBlockCollapsed2(blockView);
-                            return true;
+                        case 1 -> {
+                            blockView.disabled = !blockView.disabled;
+                            for (var child : blockView.getAllChildren()) child.invalidate();
+                        }
+                        case 2 -> blockView.setCollapsed(!blockView.collapsed);
+                        case 3 -> blockView.setCollapsed2(!blockView.collapsed2);
+                        default -> {
+                            return false;
+                        }
                     }
-                    return false;
+                    blockView.invalidate();
+                    recordBlockUpdate(before, blockView);
+                    return true;
                 });
         popup.show();
     }
@@ -926,46 +764,20 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         return " ".equals(type) || "c".equals(type) || "e".equals(type) || "f".equals(type);
     }
 
-    private void toggleBlockDisabled(BlockView blockView) {
-        BlockBean before = blockView.getBean().clone();
-        blockView.disabled = !blockView.disabled;
-        for (BlockView child : blockView.getAllChildren()) {
-            child.invalidate();
-        }
-        BlockHistoryManager.getInstance(scId)
-                .recordUpdate(buildHistoryKey(), before, blockView.getBean().clone());
-        refreshOptionsMenu();
-    }
-
-    private void toggleBlockCollapsed(BlockView blockView) {
-        BlockBean before = blockView.getBean().clone();
-        blockView.setCollapsed(!blockView.collapsed);
-        blockView.invalidate();
-        blockView.blockPane.updatePaneSize();
-        BlockHistoryManager.getInstance(scId)
-                .recordUpdate(buildHistoryKey(), before, blockView.getBean().clone());
-        refreshOptionsMenu();
-    }
-
-    private void toggleBlockCollapsed2(BlockView blockView) {
-        BlockBean before = blockView.getBean().clone();
-        blockView.setCollapsed2(!blockView.collapsed2);
-        blockView.invalidate();
-        blockView.blockPane.updatePaneSize();
-        BlockHistoryManager.getInstance(scId)
-                .recordUpdate(buildHistoryKey(), before, blockView.getBean().clone());
-        refreshOptionsMenu();
-    }
-
     public void setFieldValue(FieldBlockView fieldBlock, Object value) {
-        BlockBean clone = fieldBlock.parentBlock.getBean().clone();
+        BlockView block = fieldBlock.parentBlock;
+        BlockBean before = block.getBean();
         fieldBlock.setArgValue(value);
-        fieldBlock.parentBlock.recalculateToRoot();
-        fieldBlock.parentBlock.getRootBlock().layoutChain();
-        fieldBlock.parentBlock.blockPane.updatePaneSize();
+        block.recalculateToRoot();
+        block.getRootBlock().layoutChain();
+        recordBlockUpdate(before, block);
+    }
+
+    private void recordBlockUpdate(BlockBean before, BlockView block) {
+        block.blockPane.updatePaneSize();
         BlockHistoryManager.getInstance(scId)
-                .recordUpdate(buildHistoryKey(), clone, fieldBlock.parentBlock.getBean().clone());
-        refreshOptionsMenu();
+                .recordUpdate(buildHistoryKey(), before, block.getBean());
+        onCanvasChanged();
     }
 
     public void pickImage(FieldBlockView fieldBlock, String propertyKey) {
@@ -1084,78 +896,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         dialog.show();
     }
 
-    public void connectBlock(BlockBean blockBean, boolean doLayout) {
-        BlockView block = blockPane.findBlockByString(blockBean.id);
-        if (block != null) {
-            block.subStack1 = -1;
-            block.subStack2 = -1;
-            block.nextBlock = -1;
-
-            for (int i = 0; i < blockBean.parameters.size() && i < block.childViews.size(); i++) {
-                String parameter = blockBean.parameters.get(i);
-                if (parameter != null) {
-                    if (!parameter.isEmpty() && parameter.charAt(0) == '@') {
-                        int blockId = Integer.parseInt(parameter.substring(1));
-                        if (blockId > 0) {
-                            BlockView parameterBlock = blockPane.findBlockById(blockId);
-                            if (parameterBlock != null
-                                    && block.childViews.get(i) instanceof BaseBlockView) {
-                                block.replaceParameter(
-                                        (BaseBlockView) block.childViews.get(i), parameterBlock);
-                            }
-                        }
-                    } else {
-                        if (block.childViews.get(i) instanceof FieldBlockView ss) {
-                            ss.setArgValue(parameter);
-                            block.recalculateToRoot();
-                        }
-                    }
-                }
-            }
-
-            int subStack1RootBlockId = blockBean.subStack1;
-            if (subStack1RootBlockId >= 0) {
-                BlockView subStack1RootBlock = blockPane.findBlockById(subStack1RootBlockId);
-                if (subStack1RootBlock != null) {
-                    block.setSubstack1Block(subStack1RootBlock);
-                }
-            }
-
-            int subStack2RootBlockId = blockBean.subStack2;
-            if (subStack2RootBlockId >= 0) {
-                BlockView subStack2RootBlock = blockPane.findBlockById(subStack2RootBlockId);
-                if (subStack2RootBlock != null) {
-                    block.setSubstack2Block(subStack2RootBlock);
-                }
-            }
-
-            int nextBlockId = blockBean.nextBlock;
-            if (nextBlockId >= 0) {
-                BlockView nextBlock = blockPane.findBlockById(nextBlockId);
-                if (nextBlock != null) {
-                    block.setNextBlock(nextBlock);
-                    block.recalculateToRoot();
-                }
-            }
-
-            block.disabled = blockBean.disabled;
-            if (block.hasSubstack() && block.collapsed != blockBean.collapsed) {
-                block.setCollapsed(blockBean.collapsed);
-            }
-            if (block.hasDoubleSubstack() && block.collapsed2 != blockBean.collapsed2) {
-                block.setCollapsed2(blockBean.collapsed2);
-            }
-            block.recalculateToRoot();
-            if (doLayout) {
-                block.getRootBlock().layoutChain();
-                blockPane.updatePaneSize();
-            }
-            for (BlockView child : block.getAllChildren()) {
-                child.invalidate();
-            }
-        }
-    }
-
     public void addPaletteCategory(String categoryName, int i) {
         if (paletteBuildInterceptor != null) {
             paletteBuildInterceptor.addPaletteCategory(categoryName, i);
@@ -1164,72 +904,40 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         paletteBlock.addCategoryHeader(categoryName, i);
     }
 
-    private void saveBlockToCollection(String collectionName, BlockView rs)
+    private static ArrayList<BlockBean> copyBranch(BlockView block) {
+        var copies = new ArrayList<BlockBean>();
+        for (BlockView child : block.getAllChildren()) {
+            BlockBean copy = child.getBean();
+            copy.id = String.valueOf(COPIED_BLOCK_ID_BASE + (int) child.getTag());
+            if (copy.nextBlock > 0) copy.nextBlock += COPIED_BLOCK_ID_BASE;
+            if (copy.subStack1 > 0) copy.subStack1 += COPIED_BLOCK_ID_BASE;
+            if (copy.subStack2 > 0) copy.subStack2 += COPIED_BLOCK_ID_BASE;
+            for (int i = 0; i < child.childViews.size(); i++) {
+                if (child.childViews.get(i) instanceof BlockView parameter) {
+                    int id = (int) parameter.getTag();
+                    copy.parameters.set(i, "@" + (COPIED_BLOCK_ID_BASE + id));
+                }
+            }
+            copies.add(copy);
+        }
+        return copies;
+    }
+
+    private void saveBlockToCollection(String collectionName, BlockView block)
             throws CompileException {
-        ArrayList<String> paramsList;
-        ArrayList<BlockView> allChildren = rs.getAllChildren();
-        ArrayList<BlockBean> collectionBlocks = new ArrayList<>();
-        for (BlockView child : allChildren) {
-            BlockBean blockBean = new BlockBean();
-            BlockBean bean = child.getBean();
-            blockBean.copy(bean);
-            blockBean.id = String.format("99%06d", Integer.valueOf(bean.id));
-            int subStack1Val = bean.subStack1;
-            if (subStack1Val > 0) {
-                blockBean.subStack1 = subStack1Val + 99000000;
-            }
-            int subStack2Val = bean.subStack2;
-            if (subStack2Val > 0) {
-                blockBean.subStack2 = subStack2Val + 99000000;
-            }
-            int nextBlockVal = bean.nextBlock;
-            if (nextBlockVal > 0) {
-                blockBean.nextBlock = nextBlockVal + 99000000;
-            }
-            blockBean.parameters.clear();
-            for (String next : bean.parameters) {
-                if (next.length() <= 1 || next.charAt(0) != '@') {
-                    paramsList = blockBean.parameters;
-                } else {
-                    String format = String.format("99%06d", Integer.valueOf(next.substring(1)));
-                    paramsList = blockBean.parameters;
-                    next = '@' + format;
-                }
-                paramsList.add(next);
-            }
-            collectionBlocks.add(blockBean);
-        }
+        ArrayList<BlockBean> collectionBlocks = copyBranch(block);
         BlockCollectionManager.getInstance().addBlock(collectionName, collectionBlocks, true);
-        var block = editorDrawer.addBlockCollection(collectionName, collectionBlocks);
-        if (block != null) block.setOnTouchListener(this);
+        var item = editorDrawer.addBlockCollection(collectionName, collectionBlocks);
+        if (item != null) item.setOnTouchListener(this);
     }
 
-    public void setCopyActive(boolean active) {
-        logicTopMenu.setCopyActive(active);
-    }
-
-    public final boolean hitTestCopy(float x, float y) {
-        return logicTopMenu.isInsideCopyArea(x, y);
-    }
-
-    public final boolean isBlockValid(BlockBean blockBean) {
-        if (blockBean.opCode.equals("getArg")) {
-            return true;
+    private boolean isBlockValid(BlockBean block) {
+        if (!block.opCode.equals("definedFunc")) return true;
+        var data = ProjectDataManager.getProjectDataManager(scId);
+        for (var definition : data.getMoreBlocks(projectFile.getJavaName())) {
+            if (block.spec.equals(MoreblockSpecUtils.getMbName(definition.second))) return true;
         }
-        if (blockBean.opCode.equals("definedFunc")) {
-            Iterator<Pair<String, String>> it =
-                    ProjectDataManager.getProjectDataManager(scId)
-                            .getMoreBlocks(projectFile.getJavaName())
-                            .iterator();
-            boolean found = false;
-            while (it.hasNext()) {
-                if (blockBean.spec.equals(MoreblockSpecUtils.getMbName(it.next().second))) {
-                    found = true;
-                }
-            }
-            return found;
-        }
-        return true;
+        return false;
     }
 
     public BlockView createBlockView(BlockBean blockBean) {
@@ -1329,14 +1037,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         this.paletteBuildInterceptor = paletteBuildInterceptor;
     }
 
-    public void activeIconDelete(boolean showDeleteIcon) {
-        logicTopMenu.setDeleteActive(showDeleteIcon);
-    }
-
-    public final boolean hitTestIconDelete(float x, float y) {
-        return logicTopMenu.isInsideDeleteArea(x, y);
-    }
-
     public void showSaveToFavorites(BlockView rs) {
         CollectionDialogs.showSave(
                 this,
@@ -1375,14 +1075,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         ProjectDataManager.getProjectDataManager(scId)
                 .addMoreBlock(projectFile.getJavaName(), name, spec);
         onBlockSizeChanged(8, ContextCompat.getColor(this, R.color.palette_more_block));
-    }
-
-    public void setDetailActive(boolean active) {
-        logicTopMenu.setDetailActive(active);
-    }
-
-    public final boolean hitTestDetail(float x, float y) {
-        return logicTopMenu.isInsideDetailArea(x, y);
     }
 
     private LinearLayout getFontPreview(String fontName) {
@@ -1466,14 +1158,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
-    }
-
-    public void setFavoriteActive(boolean active) {
-        logicTopMenu.setFavoriteActive(active);
-    }
-
-    public final boolean hitTestFavorite(float x, float y) {
-        return logicTopMenu.isInsideFavoriteArea(x, y);
     }
 
     public final RadioButton createRadioButton(String text) {
@@ -1650,10 +1334,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
         dialog.show();
-    }
-
-    public void toggleLayoutVisibility(boolean visible) {
-        logicTopMenu.toggleLayoutVisibility(visible);
     }
 
     @Override
@@ -1964,6 +1644,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             return;
         }
         blockPane.renameVariable(rename.variable(), rename.newName());
+        onCanvasChanged();
         if (lastSelectedPaletteId == (rename.variable().isList() ? 1 : 0)) {
             extraPaletteBlock.setBlock(lastSelectedPaletteId, lastSelectedPaletteColor);
         }
@@ -2074,19 +1755,18 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                         new OnBackPressedCallback(true) {
                             @Override
                             public void handleOnBackPressed() {
-                                if (isDrawerVisible) {
+                                if (touchedBlock != null) {
+                                    cancelBlockTouch();
+                                } else if (isCanvasSearchActive) {
+                                    closeCanvasSearch();
+                                } else if (isDrawerVisible) {
                                     toggleDrawerVisibility(false);
-                                    return;
-                                }
-                                if (isPaletteVisible) {
+                                } else if (isPaletteVisible) {
                                     togglePaletteVisibility(false);
-                                    return;
+                                } else {
+                                    showLoadingDialog();
+                                    saveProject();
                                 }
-                                showLoadingDialog();
-                                if (!isTopMenuEnabled()) {
-                                    return;
-                                }
-                                saveProject();
                             }
                         });
         openResourcesEditor =
@@ -2231,41 +1911,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         canvasSearchBar = findViewById(R.id.canvas_search_bar);
         canvasSearchInput = findViewById(R.id.canvas_search_input);
         canvasSearchCount = findViewById(R.id.canvas_search_count);
-        canvasSearchBackCallback =
-                new OnBackPressedCallback(false) {
-                    @Override
-                    public void handleOnBackPressed() {
-                        closeCanvasSearch();
-                    }
-                };
-        getOnBackPressedDispatcher().addCallback(this, canvasSearchBackCallback);
         findViewById(R.id.canvas_search_close).setOnClickListener(v -> closeCanvasSearch());
         findViewById(R.id.canvas_search_prev).setOnClickListener(v -> navigateCanvasSearch(-1));
         findViewById(R.id.canvas_search_next).setOnClickListener(v -> navigateCanvasSearch(1));
         canvasSearchInput.addTextChangedListener(
-                new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(
-                            CharSequence s, int start, int count, int after) {}
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-                    @Override
-                    public void afterTextChanged(Editable s) {
-                        if (suppressCanvasSearchTextChange) return;
-                        if (pendingCanvasSearchRunnable != null) {
-                            handler.removeCallbacks(pendingCanvasSearchRunnable);
-                        }
-                        String query = s.toString().trim();
-                        if (query.isEmpty()) {
-                            performCanvasSearch("");
-                        } else {
-                            pendingCanvasSearchRunnable = () -> performCanvasSearch(query);
-                            handler.postDelayed(pendingCanvasSearchRunnable, 300);
-                        }
-                    }
-                });
+                new PaletteSelector.SimpleTextWatcher(
+                        text -> {
+                            if (isCanvasSearchActive) scheduleSearch(text, runCanvasSearch);
+                        }));
 
         extraPaletteBlock = new ExtraPaletteBlock(this, isViewBindingEnabled);
         getSupportFragmentManager()
@@ -2289,8 +1942,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     @Override
     public void onPostCreate(Bundle bundle) {
         super.onPostCreate(bundle);
-        showLoadingDialog();
-        blockPane.setVisibility(View.INVISIBLE);
 
         String title;
         if (eventName.equals("moreBlock")) {
@@ -2309,14 +1960,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                     StringResource.getInstance()
                             .getRootSpecTranslation(getContext(), id, eventName);
         }
-        String headerTitle = title;
-
-        long pc0 = System.currentTimeMillis();
-        blockPane.createHeaderBlock(headerTitle, eventName);
-        long pc1 = System.currentTimeMillis();
-        android.util.Log.d("BlockLoad", "PC rootBlock: " + (pc1 - pc0) + "ms");
-
-        ArrayList<String> spec = FormatUtil.parseBlockSpec(headerTitle);
+        blockPane.createHeaderBlock(title, eventName);
+        ArrayList<String> spec = FormatUtil.parseBlockSpec(title);
         int blockId = 0;
         for (int i = 0; i < spec.size(); i++) {
             String specBit = spec.get(i);
@@ -2336,30 +1981,56 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 }
             }
         }
-        long pc2 = System.currentTimeMillis();
-        android.util.Log.d("BlockLoad", "PC varBlocks: " + (pc2 - pc1) + "ms");
-
         blockPane.getRoot().layoutChain();
-        long pc3 = System.currentTimeMillis();
-        android.util.Log.d("BlockLoad", "PC rootK: " + (pc3 - pc2) + "ms");
 
         handleOrientationChange(getResources().getConfiguration().orientation);
-        long pc4 = System.currentTimeMillis();
-        android.util.Log.d("BlockLoad", "PC orient: " + (pc4 - pc3) + "ms");
 
-        var eventBlocks = new ArrayList<BlockBean>();
-        for (BlockBean block :
-                ProjectDataManager.getProjectDataManager(scId)
-                        .getBlocks(projectFile.getJavaName(), getEventKey())) {
-            eventBlocks.add(block.clone());
-        }
         OPEN_EDITORS.add(this);
-        LoadEventBlocksTask loadEventBlocksTask = new LoadEventBlocksTask(this, eventBlocks);
-        loadEventBlocksTask.execute();
-        long pc5 = System.currentTimeMillis();
-        android.util.Log.d(
-                "BlockLoad", "PC taskExec: " + (pc5 - pc4) + "ms total=" + (pc5 - pc0) + "ms");
-        // loadBlockCollections() deferred to onComplete so it runs after blocks are visible
+        loadCurrentEvent();
+    }
+
+    private void loadCurrentEvent() {
+        blocksLoaded = false;
+        var data = ProjectDataManager.getProjectDataManager(scId);
+        var current = data.getBlocks(projectFile.getJavaName(), getEventKey());
+        if (current == null || current.isEmpty()) {
+            onEventLoaded();
+            return;
+        }
+        blockPane.setVisibility(View.INVISIBLE);
+        showLoadingDialog();
+        var blocks = new ArrayList<BlockBean>(current.size());
+        for (var block : current) blocks.add(block.clone());
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(this),
+                "Load event blocks",
+                () -> createEventBlocks(blocks),
+                views -> addEventBlocks(blocks, views, 0),
+                error -> {
+                    dismissLoadingDialog();
+                    SketchToast.warning(this, R.string.project_load_failed_title, Toast.LENGTH_LONG)
+                            .show();
+                    finish();
+                });
+    }
+
+    private void onEventLoaded() {
+        if (isFinishing() || isDestroyed()) return;
+        blockPane.getRoot().layoutChain();
+        blockPane.updatePaneSize();
+        blocksLoaded = true;
+        for (var rename : renamesWhileLoading)
+            blockPane.renameVariable(rename.variable(), rename.newName());
+        renamesWhileLoading.clear();
+        blockPane.setVisibility(View.VISIBLE);
+        dismissLoadingDialog();
+        onCanvasChanged();
+        blockPane.postOnAnimation(
+                () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    loadBlockCollections();
+                    scrollToPendingBlock();
+                });
     }
 
     @Override
@@ -2371,7 +2042,14 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     @Override
+    public void onPause() {
+        cancelBlockTouch();
+        super.onPause();
+    }
+
+    @Override
     public void onDestroy() {
+        handler.removeCallbacks(runCanvasSearch);
         OPEN_EDITORS.remove(this);
         super.onDestroy();
     }
@@ -2419,10 +2097,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         if (itemId == R.id.menu_block_helper) {
             togglePaletteVisibility(false);
             toggleDrawerVisibility(!isDrawerVisible);
-        } else if (itemId == R.id.menu_logic_redo) {
-            redo();
-        } else if (itemId == R.id.menu_logic_undo) {
-            undo();
+        } else if (itemId == R.id.menu_logic_redo || itemId == R.id.menu_logic_undo) {
+            applyHistory(itemId);
         } else if (itemId == R.id.menu_logic_showsource) {
             showSourceCode();
         } else if (itemId == R.id.menu_logic_search) {
@@ -2444,490 +2120,247 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     @Override
-    public boolean onTouch(View v, MotionEvent event) {
-        int actionMasked = event.getActionMasked();
-        if (event.getPointerId(event.getActionIndex()) > 0) {
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        // Split touch dispatch can turn a second finger into a new DOWN on another block.
+        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+            cancelBlockTouch();
             return true;
         }
-        if (actionMasked == MotionEvent.ACTION_DOWN) {
-            isDragged = false;
-            handler.postDelayed(longPressed, ViewConfiguration.getLongPressTimeout() / 2);
-            int[] locationOnScreen = new int[2];
-            v.getLocationOnScreen(locationOnScreen);
-            touchOriginX = locationOnScreen[0];
-            touchOriginY = locationOnScreen[1];
-            posInitX = event.getRawX();
-            posInitY = event.getRawY();
-            currentTouchedView = v;
-            return true;
-        }
-        if (actionMasked == MotionEvent.ACTION_MOVE) {
-            if (!isDragged) {
-                if (Math.abs(posInitX - touchOriginX - event.getX()) >= minDist
-                        || Math.abs(posInitY - touchOriginY - event.getY()) >= minDist) {
-                    currentTouchedView = null;
-                    handler.removeCallbacks(longPressed);
-                }
-                return false;
-            }
-            handler.removeCallbacks(longPressed);
-            float rawX = event.getRawX();
-            float rawY = event.getRawY();
-            dummy.updateDummyPosition(
-                    v,
-                    rawX - touchOriginX,
-                    rawY - touchOriginY,
-                    posInitX - touchOriginX,
-                    posInitY - touchOriginY,
-                    dummyOffsetX,
-                    dummyOffsetY);
-            if (hitTestIconDelete(event.getRawX(), event.getRawY())) {
-                dummy.setAllow(true);
-                activeIconDelete(true);
-                setCopyActive(false);
-                setFavoriteActive(false);
-                setDetailActive(false);
-                return true;
-            }
-            activeIconDelete(false);
-            if (hitTestCopy(event.getRawX(), event.getRawY())) {
-                dummy.setAllow(true);
-                setCopyActive(true);
-                setFavoriteActive(false);
-                setDetailActive(false);
-                return true;
-            }
-            setCopyActive(false);
-            if (hitTestFavorite(event.getRawX(), event.getRawY())) {
-                dummy.setAllow(true);
-                setFavoriteActive(true);
-                setDetailActive(false);
-                return true;
-            }
-            setFavoriteActive(false);
-            if (hitTestDetail(event.getRawX(), event.getRawY())) {
-                dummy.setAllow(true);
-                setDetailActive(true);
-                return true;
-            }
-            setDetailActive(false);
-            dummy.getDummyLocation(this.locationBuffer);
-            if (viewLogicEditor.hitTest(this.locationBuffer[0], this.locationBuffer[1])) {
-                dummy.setAllow(true);
-                blockPane.updateDragPreview(
-                        (BlockView) currentTouchedView,
-                        this.locationBuffer[0],
-                        this.locationBuffer[1]);
-            } else {
-                dummy.setAllow(false);
-                blockPane.hideActiveBlock();
-            }
-            return true;
-        } else if (actionMasked == MotionEvent.ACTION_UP) {
-            currentTouchedView = null;
-            handler.removeCallbacks(longPressed);
-            if (!isDragged) {
-                if (v instanceof BlockView rs) {
-                    if (rs.getBlockType() == 0) {
-                        handleBlockFieldClick(rs, event.getX(), event.getY());
-                    }
-                }
-                return false;
-            }
-            paletteBlock.setDragEnabled(true);
-            viewLogicEditor.setScrollEnabled(true);
-            editorDrawer.setDragEnabled(true);
-            dummy.setDummyVisibility(View.GONE);
-            if (!dummy.getAllow()) {
-                BlockView restoredBlock = (BlockView) v;
-                if (restoredBlock.getBlockType() == 0) {
-                    blockPane.setBlockTreeVisibility(restoredBlock, 0);
-                    if (dragSourceParent != null) {
-                        if (dragConnectionType == 0) {
-                            dragSourceParent.nextBlock = (Integer) v.getTag();
-                        }
-                        if (dragConnectionType == 2) {
-                            dragSourceParent.subStack1 = (Integer) v.getTag();
-                        }
-                        if (dragConnectionType == 3) {
-                            dragSourceParent.subStack2 = (Integer) v.getTag();
-                        }
-                        if (dragConnectionType == 5) {
-                            dragSourceParent.replaceParameter(
-                                    (BaseBlockView)
-                                            dragSourceParent.childViews.get(dragParameterIndex),
-                                    restoredBlock);
-                        }
-                        restoredBlock.parentBlock = dragSourceParent;
-                        dragSourceParent.getRootBlock().layoutChain();
-                    } else {
-                        restoredBlock.getRootBlock().layoutChain();
-                    }
-                }
-                onBlockDropped();
-            } else if (logicTopMenu.isDeleteActive) {
-                BlockView deletedBlock = (BlockView) v;
-                if (deletedBlock.getBlockType() == 2) {
-                    activeIconDelete(false);
-                    toggleDrawerVisibility(true);
-                    showDeleteFavoriteDialog(
-                            ((DefinitionBlockView) deletedBlock).getCollectionName());
-                } else {
-                    activeIconDelete(false);
-                    int id;
-                    try {
-                        id = Integer.parseInt(deletedBlock.getBean().id);
-                    } catch (NumberFormatException e) {
-                        id = -1;
-                    }
-                    BlockBean prevParentData;
-                    if (dragSourceParent != null && id != -1) {
-                        BlockBean clone = dragSourceParent.getBean().clone();
-                        if (dragConnectionType == 0) {
-                            clone.nextBlock = id;
-                        } else if (dragConnectionType == 2) {
-                            clone.subStack1 = id;
-                        } else if (dragConnectionType == 3) {
-                            clone.subStack2 = id;
-                        } else if (dragConnectionType == 5) {
-                            clone.parameters.set(dragParameterIndex, "@" + id);
-                        }
-                        prevParentData = clone;
-                    } else {
-                        prevParentData = null;
-                    }
-                    ArrayList<BlockBean> removedBlocks = new ArrayList<>();
-                    for (BlockView allChild : deletedBlock.getAllChildren()) {
-                        removedBlocks.add(allChild.getBean().clone());
-                    }
-                    deleteBlock(deletedBlock);
-                    BlockBean currentParentData = null;
-                    if (dragSourceParent != null) {
-                        currentParentData = dragSourceParent.getBean().clone();
-                    }
-                    int[] oLocationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(oLocationOnScreen);
-                    BlockHistoryManager.getInstance(scId)
-                            .recordRemove(
-                                    buildHistoryKey(),
-                                    removedBlocks,
-                                    ((int) touchOriginX) - oLocationOnScreen[0],
-                                    ((int) touchOriginY) - oLocationOnScreen[1],
-                                    prevParentData,
-                                    currentParentData);
-                    refreshOptionsMenu();
-                }
-            } else if (logicTopMenu.isFavoriteActive) {
-                setFavoriteActive(false);
-                BlockView favoritedBlock = (BlockView) v;
-                blockPane.setBlockTreeVisibility(favoritedBlock, 0);
-                if (dragSourceParent != null) {
-                    if (dragConnectionType == 0) {
-                        dragSourceParent.nextBlock = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 2) {
-                        dragSourceParent.subStack1 = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 3) {
-                        dragSourceParent.subStack2 = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 5) {
-                        dragSourceParent.replaceParameter(
-                                (BaseBlockView) dragSourceParent.childViews.get(dragParameterIndex),
-                                favoritedBlock);
-                    }
-                    favoritedBlock.parentBlock = dragSourceParent;
-                    dragSourceParent.getRootBlock().layoutChain();
-                } else {
-                    favoritedBlock.getRootBlock().layoutChain();
-                }
-                showSaveToFavorites(favoritedBlock);
-            } else if (logicTopMenu.isDetailActive) {
-                setDetailActive(false);
-                if (v instanceof DefinitionBlockView) {
-                    showBlockCollection(((DefinitionBlockView) v).getCollectionName());
-                }
-            } else if (logicTopMenu.isCopyActive) {
-                setCopyActive(false);
-                BlockView copiedBlock = (BlockView) v;
-                blockPane.setBlockTreeVisibility(copiedBlock, 0);
-                if (dragSourceParent != null) {
-                    if (dragConnectionType == 0) {
-                        dragSourceParent.nextBlock = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 2) {
-                        dragSourceParent.subStack1 = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 3) {
-                        dragSourceParent.subStack2 = (Integer) v.getTag();
-                    }
-                    if (dragConnectionType == 5) {
-                        dragSourceParent.replaceParameter(
-                                (BaseBlockView) dragSourceParent.childViews.get(dragParameterIndex),
-                                copiedBlock);
-                    }
-                    copiedBlock.parentBlock = dragSourceParent;
-                    dragSourceParent.getRootBlock().layoutChain();
-                } else {
-                    // somehow the blocks is moving to the last position
-                    // commenting it to fix it too
-                    // copiedBlock.getRootBlock().layoutChain();
-                }
-                ArrayList<BlockBean> clonedBeans = new ArrayList<>();
-                for (BlockView rs : copiedBlock.getAllChildren()) {
-                    BlockBean clonedBean = rs.getBean().clone();
-                    int id;
-                    try {
-                        id = Integer.parseInt(clonedBean.id);
-                    } catch (NumberFormatException e) {
-                        id = -1;
-                    }
-                    if (id != -1) {
-                        clonedBean.id = String.valueOf(id + 99000000);
-                        if (clonedBean.nextBlock > 0) {
-                            clonedBean.nextBlock = clonedBean.nextBlock + 99000000;
-                        }
-                        if (clonedBean.subStack1 > 0) {
-                            clonedBean.subStack1 = clonedBean.subStack1 + 99000000;
-                        }
-                        if (clonedBean.subStack2 > 0) {
-                            clonedBean.subStack2 = clonedBean.subStack2 + 99000000;
-                        }
-                        for (int i = 0; i < clonedBean.parameters.size(); i++) {
-                            String parameter = clonedBean.parameters.get(i);
-                            if (parameter != null
-                                    && !parameter.isEmpty()
-                                    && parameter.charAt(0) == '@') {
-                                clonedBean.parameters.set(
-                                        i,
-                                        "@"
-                                                + (Integer.parseInt(parameter.substring(1))
-                                                        + 99000000));
-                            }
-                        }
-                        clonedBeans.add(clonedBean);
-                    }
-                }
-                int[] nLocationOnScreen = new int[2];
-                viewLogicEditor.getLocationOnScreen(nLocationOnScreen);
-                int width = nLocationOnScreen[0] + (viewLogicEditor.getWidth() / 2);
-                int dropY = nLocationOnScreen[1] + ((int) ViewUtil.dpToPx(getContext(), 4.0f));
-                ArrayList<BlockBean> addedBlocks = addBlockBeans(clonedBeans, width, dropY, true);
-                int[] oLocationOnScreen = new int[2];
-                blockPane.getLocationOnScreen(oLocationOnScreen);
-                BlockHistoryManager.getInstance(scId)
-                        .recordAddMultiple(
-                                buildHistoryKey(),
-                                addedBlocks,
-                                width - oLocationOnScreen[0],
-                                dropY - oLocationOnScreen[1],
-                                null,
-                                null);
-                refreshOptionsMenu();
-            } else if (v instanceof BlockView paletteBlock) {
-                dummy.getDummyLocation(this.locationBuffer);
-                if (paletteBlock.getBlockType() == 1) {
-                    int addTargetId = blockPane.getAddTargetId();
-                    BlockBean prevAddTargetClone =
-                            addTargetId >= 0
-                                    ? blockPane.findBlockById(addTargetId).getBean().clone()
-                                    : null;
-                    BlockView droppedBlock =
-                            dropBlockOnPane(
-                                    paletteBlock,
-                                    this.locationBuffer[0],
-                                    this.locationBuffer[1],
-                                    false);
-                    BlockBean currentParentData = null;
-                    if (addTargetId >= 0) {
-                        currentParentData = blockPane.findBlockById(addTargetId).getBean().clone();
-                    }
-                    int[] locationOnScreen = new int[2];
-                    blockPane.getLocationOnScreen(locationOnScreen);
-                    BlockHistoryManager.getInstance(scId)
-                            .recordAdd(
-                                    buildHistoryKey(),
-                                    droppedBlock.getBean().clone(),
-                                    this.locationBuffer[0] - locationOnScreen[0],
-                                    this.locationBuffer[1] - locationOnScreen[1],
-                                    prevAddTargetClone,
-                                    currentParentData);
-                    if (prevAddTargetClone != null) {
-                        prevAddTargetClone.print();
-                    }
-                    if (currentParentData != null) {
-                        currentParentData.print();
-                    }
-                } else if (paletteBlock.getBlockType() == 2) {
-                    int defAddTargetId = blockPane.getAddTargetId();
-                    BlockBean prevDefTargetClone =
-                            defAddTargetId >= 0
-                                    ? blockPane.findBlockById(defAddTargetId).getBean().clone()
-                                    : null;
-                    ArrayList<BlockBean> data = ((DefinitionBlockView) v).getData();
-                    ArrayList<BlockBean> addedBlocks =
-                            addBlockBeans(
-                                    data, this.locationBuffer[0], this.locationBuffer[1], true);
-                    if (!addedBlocks.isEmpty()) {
-                        BlockView firstAddedBlock =
-                                blockPane.findBlockByString(addedBlocks.get(0).id);
-                        dropBlockOnPane(
-                                firstAddedBlock,
-                                this.locationBuffer[0],
-                                this.locationBuffer[1],
-                                true);
-                        BlockBean currentParentData = null;
-                        if (defAddTargetId >= 0) {
-                            currentParentData =
-                                    blockPane.findBlockById(defAddTargetId).getBean().clone();
-                        }
-                        int[] locationOnScreen = new int[2];
-                        blockPane.getLocationOnScreen(locationOnScreen);
-                        BlockHistoryManager.getInstance(scId)
-                                .recordAddMultiple(
-                                        buildHistoryKey(),
-                                        addedBlocks,
-                                        this.locationBuffer[0] - locationOnScreen[0],
-                                        this.locationBuffer[1] - locationOnScreen[1],
-                                        prevDefTargetClone,
-                                        currentParentData);
-                    }
-                    blockPane.clearSnapState();
-                } else {
-                    blockPane.setBlockTreeVisibility(paletteBlock, 0);
-                    int id = Integer.parseInt(paletteBlock.getBean().id);
-                    BlockBean blockBean;
-                    if (dragSourceParent != null) {
-                        blockBean = dragSourceParent.getBean().clone();
-                        if (dragConnectionType == 0) {
-                            blockBean.nextBlock = id;
-                        } else if (dragConnectionType == 2) {
-                            blockBean.subStack1 = id;
-                        } else if (dragConnectionType == 3) {
-                            blockBean.subStack2 = id;
-                        } else if (dragConnectionType == 5) {
-                            blockBean.parameters.set(dragParameterIndex, "@" + id);
-                        }
-                    } else {
-                        blockBean = null;
-                    }
-                    BlockView targetBlock = blockPane.findBlockById(blockPane.getAddTargetId());
-                    BlockBean prevMoveTargetClone =
-                            targetBlock != null ? targetBlock.getBean().clone() : null;
-                    ArrayList<BlockView> blockChildren = paletteBlock.getAllChildren();
-                    ArrayList<BlockBean> beansBeforeMove = new ArrayList<>();
-                    for (BlockView rs : blockChildren) {
-                        beansBeforeMove.add(rs.getBean().clone());
-                    }
-                    dropBlockOnPane(
-                            paletteBlock, this.locationBuffer[0], this.locationBuffer[1], true);
-                    ArrayList<BlockBean> beansAfterMove = new ArrayList<>();
-                    for (BlockView rs : blockChildren) {
-                        beansAfterMove.add(rs.getBean().clone());
-                    }
-                    BlockBean prevDragSourceClone =
-                            dragSourceParent != null ? dragSourceParent.getBean().clone() : null;
-                    BlockBean currentParentData = null;
-                    if (targetBlock != null) {
-                        currentParentData = targetBlock.getBean().clone();
-                    }
-                    if (blockBean == null
-                            || prevDragSourceClone == null
-                            || !blockBean.isEqual(prevDragSourceClone)) {
-                        int[] locationOnScreen = new int[2];
-                        blockPane.getLocationOnScreen(locationOnScreen);
-                        int x = locationOnScreen[0];
-                        int y = locationOnScreen[1];
-                        BlockHistoryManager.getInstance(scId)
-                                .recordMove(
-                                        buildHistoryKey(),
-                                        beansBeforeMove,
-                                        beansAfterMove,
-                                        ((int) touchOriginX) - x,
-                                        ((int) touchOriginY) - y,
-                                        this.locationBuffer[0] - x,
-                                        this.locationBuffer[1] - y,
-                                        blockBean,
-                                        prevDragSourceClone,
-                                        prevMoveTargetClone,
-                                        currentParentData);
-                    }
-                    blockPane.clearSnapState();
-                }
-                refreshOptionsMenu();
-                blockPane.clearSnapState();
-            }
-            dummy.setAllow(false);
-            toggleTopMenuVisibility(false);
-            isDragged = false;
-            return true;
-        } else if (actionMasked == MotionEvent.ACTION_CANCEL) {
-            handler.removeCallbacks(longPressed);
-            isDragged = false;
-            return false;
-        } else if (actionMasked == MotionEvent.ACTION_SCROLL) {
-            handler.removeCallbacks(longPressed);
-            isDragged = false;
-            return false;
-        } else {
-            return true;
-        }
+        return super.dispatchTouchEvent(event);
     }
 
-    public boolean isTopMenuEnabled() {
+    @Override
+    public boolean onTouch(View v, MotionEvent event) {
+        if (!(v instanceof BlockView block)) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (touchedBlock != null) {
+                cancelBlockTouch();
+                return true;
+            }
+            touchedBlock = block;
+            handler.postDelayed(longPressed, ViewConfiguration.getLongPressTimeout() / 2);
+            block.getLocationOnScreen(locationBuffer);
+            touchOriginX = locationBuffer[0];
+            touchOriginY = locationBuffer[1];
+            posInitX = event.getRawX();
+            posInitY = event.getRawY();
+            return true;
+        }
+        if (block != touchedBlock) return false;
+        if (event.getPointerCount() > 1
+                || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_SCROLL) {
+            cancelBlockTouch();
+            return true;
+        }
+        if (!isDragged) {
+            if (action == MotionEvent.ACTION_UP) {
+                cancelBlockTouch();
+                if (block.getBlockType() == 0) {
+                    handleBlockFieldClick(block, event.getX(), event.getY());
+                }
+            } else if (action == MotionEvent.ACTION_MOVE
+                    && (Math.abs(posInitX - event.getRawX()) >= minDist
+                            || Math.abs(posInitY - event.getRawY()) >= minDist)) {
+                cancelBlockTouch();
+            }
+            return false;
+        }
+
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+            updateDragPreview(block, event.getRawX(), event.getRawY());
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            if (dummy.getAllow()) {
+                touchedBlock = null;
+                dropBlock(block);
+                finishDrag();
+            } else {
+                cancelBlockTouch();
+            }
+        }
         return true;
     }
 
-    public void onBlockDropped() {}
-
-    private void startDragMode() {
-        if (currentTouchedView != null) {
-            paletteBlock.setDragEnabled(false);
-            viewLogicEditor.setScrollEnabled(false);
-            editorDrawer.setDragEnabled(false);
-            if (isDrawerVisible) {
-                toggleDrawerVisibility(false);
-            }
-
-            if (isVibrationEnabled) {
-                vibrator.vibrate(100L);
-            }
-
-            isDragged = true;
-            if (((BlockView) currentTouchedView).getBlockType() == 0) {
-                trackDragSource((BlockView) currentTouchedView);
-                toggleLayoutVisibility(true);
-                toggleTopMenuVisibility(true);
-                dummy.setBlockTypeImage((BlockView) currentTouchedView);
-                blockPane.setBlockTreeVisibility((BlockView) currentTouchedView, 8);
-                blockPane.detachFromParent((BlockView) currentTouchedView);
-                blockPane.computeSnapPoints((BlockView) currentTouchedView);
-            } else if (((BlockView) currentTouchedView).getBlockType() == 2) {
-                toggleLayoutVisibility(false);
-                toggleTopMenuVisibility(true);
-                dummy.setBlockTypeImage((BlockView) currentTouchedView);
-                blockPane.computeSnapPointsForBlocks(
-                        (BlockView) currentTouchedView,
-                        ((DefinitionBlockView) currentTouchedView).getData());
-            } else {
-                dummy.setBlockTypeImage((BlockView) currentTouchedView);
-                blockPane.computeSnapPoints((BlockView) currentTouchedView);
-            }
-
-            float deltaX = posInitX - touchOriginX;
-            float deltaY = posInitY - touchOriginY;
-            dummy.updateDummyPosition(
-                    currentTouchedView, deltaX, deltaY, deltaX, deltaY, dummyOffsetX, dummyOffsetY);
-            dummy.getDummyLocation(locationBuffer);
-            if (viewLogicEditor.hitTest(locationBuffer[0], locationBuffer[1])) {
+    private void updateDragPreview(BlockView block, float x, float y) {
+        dummy.updateDummyPosition(block, x, y, posInitX, posInitY, 0, dummyOffsetY);
+        if (isTopMenuVisible) {
+            logicTopMenu.setDeleteActive(logicTopMenu.isInsideDeleteArea(x, y));
+            logicTopMenu.setCopyActive(logicTopMenu.isInsideCopyArea(x, y));
+            logicTopMenu.setFavoriteActive(logicTopMenu.isInsideFavoriteArea(x, y));
+            logicTopMenu.setDetailActive(logicTopMenu.isInsideDetailArea(x, y));
+            if (logicTopMenu.isDeleteActive
+                    || logicTopMenu.isCopyActive
+                    || logicTopMenu.isFavoriteActive
+                    || logicTopMenu.isDetailActive) {
                 dummy.setAllow(true);
-                blockPane.updateDragPreview(
-                        (BlockView) currentTouchedView, locationBuffer[0], locationBuffer[1]);
-            } else {
-                dummy.setAllow(false);
                 blockPane.hideActiveBlock();
+                return;
             }
         }
+        dummy.getDummyLocation(locationBuffer);
+        boolean onCanvas = viewLogicEditor.hitTest(locationBuffer[0], locationBuffer[1]);
+        dummy.setAllow(onCanvas);
+        if (onCanvas) blockPane.updateDragPreview(block, locationBuffer[0], locationBuffer[1]);
+        else blockPane.hideActiveBlock();
+    }
+
+    private void cancelBlockTouch() {
+        if (touchedBlock == null) return;
+        handler.removeCallbacks(longPressed);
+        BlockView block = touchedBlock;
+        touchedBlock = null;
+        if (isDragged) {
+            restoreDraggedBlock(block);
+            finishDrag();
+        }
+    }
+
+    private void finishDrag() {
+        paletteBlock.setDragEnabled(true);
+        viewLogicEditor.setScrollEnabled(true);
+        editorDrawer.setDragEnabled(true);
+        dummy.setDummyVisibility(View.GONE);
+        dummy.setAllow(false);
+        blockPane.clearSnapState();
+        toggleTopMenuVisibility(false);
+        dragSourceParent = null;
+        parentBeforeDrag = null;
+        isDragged = false;
+        onCanvasChanged();
+    }
+
+    private void dropBlock(BlockView block) {
+        if (logicTopMenu.isDeleteActive) {
+            if (block instanceof DefinitionBlockView definition) {
+                toggleDrawerVisibility(true);
+                showDeleteFavoriteDialog(definition.getCollectionName());
+            } else {
+                var removed = BlockPane.snapshot(block.getAllChildren());
+                deleteBlock(block);
+                blockPane.getLocationOnScreen(locationBuffer);
+                BlockHistoryManager.getInstance(scId)
+                        .recordRemove(
+                                buildHistoryKey(),
+                                removed,
+                                (int) touchOriginX - locationBuffer[0],
+                                (int) touchOriginY - locationBuffer[1],
+                                parentBeforeDrag,
+                                dragSourceParent == null ? null : dragSourceParent.getBean());
+            }
+        } else if (logicTopMenu.isFavoriteActive) {
+            restoreDraggedBlock(block);
+            showSaveToFavorites(block);
+        } else if (logicTopMenu.isDetailActive && block instanceof DefinitionBlockView definition) {
+            showBlockCollection(definition.getCollectionName());
+        } else if (logicTopMenu.isCopyActive) {
+            restoreDraggedBlock(block);
+            viewLogicEditor.getLocationOnScreen(locationBuffer);
+            int x = locationBuffer[0] + viewLogicEditor.getWidth() / 2;
+            int y = locationBuffer[1] + (int) ViewUtil.dpToPx(this, 4);
+            var added = addBlockBeans(copyBranch(block), x, y, true);
+            blockPane.getLocationOnScreen(locationBuffer);
+            BlockHistoryManager.getInstance(scId)
+                    .recordAddMultiple(
+                            buildHistoryKey(),
+                            added,
+                            x - locationBuffer[0],
+                            y - locationBuffer[1],
+                            null,
+                            null);
+        } else {
+            dummy.getDummyLocation(locationBuffer);
+            dropOnCanvas(block, locationBuffer[0], locationBuffer[1]);
+        }
+    }
+
+    private void dropOnCanvas(BlockView block, int x, int y) {
+        var history = BlockHistoryManager.getInstance(scId);
+        BlockView target = blockPane.findBlockById(blockPane.getAddTargetId());
+        BlockBean targetBefore = target == null ? null : target.getBean();
+        blockPane.getLocationOnScreen(locationBuffer);
+        int left = locationBuffer[0];
+        int top = locationBuffer[1];
+        if (block instanceof DefinitionBlockView definition) {
+            var added = addBlockBeans(definition.getData(), x, y, true);
+            if (added.isEmpty()) return;
+            dropBlockOnPane(blockPane.findBlockByString(added.get(0).id), x, y, true);
+            // Redo needs the links to existing blocks, but undo must remove only the new ones.
+            added.replaceAll(bean -> blockPane.findBlockByString(bean.id).getBean());
+            history.recordAddMultiple(
+                    buildHistoryKey(),
+                    added,
+                    x - left,
+                    y - top,
+                    targetBefore,
+                    target == null ? null : target.getBean());
+        } else if (block.getBlockType() == 1) {
+            BlockView added = dropBlockOnPane(block, x, y, false);
+            history.recordAdd(
+                    buildHistoryKey(),
+                    added.getBean(),
+                    x - left,
+                    y - top,
+                    targetBefore,
+                    target == null ? null : target.getBean());
+        } else {
+            blockPane.setBlockTreeVisibility(block, View.VISIBLE);
+            var branch = block.getAllChildren();
+            var before = BlockPane.snapshot(branch);
+            dropBlockOnPane(block, x, y, true);
+            BlockBean parentAfter = dragSourceParent == null ? null : dragSourceParent.getBean();
+            if (parentBeforeDrag != null && parentBeforeDrag.isEqual(parentAfter)) return;
+            history.recordMove(
+                    buildHistoryKey(),
+                    before,
+                    BlockPane.snapshot(branch),
+                    (int) touchOriginX - left,
+                    (int) touchOriginY - top,
+                    x - left,
+                    y - top,
+                    parentBeforeDrag,
+                    parentAfter,
+                    targetBefore,
+                    target == null ? null : target.getBean());
+        }
+    }
+
+    private void startDragMode() {
+        BlockView block = touchedBlock;
+        if (block == null) return;
+        paletteBlock.setDragEnabled(false);
+        viewLogicEditor.setScrollEnabled(false);
+        editorDrawer.setDragEnabled(false);
+        if (isDrawerVisible) toggleDrawerVisibility(false);
+        if (isVibrationEnabled) vibrator.vibrate(100L);
+
+        isDragged = true;
+        if (block.getBlockType() == 0) {
+            dragSourceParent = block.parentBlock;
+            if (dragSourceParent != null) {
+                // Keep the original connection for both cancellation and undo.
+                parentBeforeDrag = dragSourceParent.getBean();
+                dragParameterIndex = dragSourceParent.childViews.indexOf(block);
+            }
+            logicTopMenu.toggleLayoutVisibility(true);
+            toggleTopMenuVisibility(true);
+        } else if (block.getBlockType() == 2) {
+            logicTopMenu.toggleLayoutVisibility(false);
+            toggleTopMenuVisibility(true);
+        }
+        dummy.setBlockTypeImage(block);
+        if (block.getBlockType() == 0) {
+            blockPane.setBlockTreeVisibility(block, View.GONE);
+            blockPane.detachFromParent(block);
+        }
+        if (block instanceof DefinitionBlockView definition) {
+            blockPane.computeSnapPointsForBlocks(block, definition.getData());
+        } else {
+            blockPane.computeSnapPoints(block);
+        }
+
+        updateDragPreview(block, posInitX, posInitY);
     }
 
     public final String buildHistoryKey() {
@@ -3019,67 +2452,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     private record CollectionLoad(
             BlockCollectionManager manager, BlockCollectionManager.BlocksSnapshot snapshot) {}
-
-    private static class LoadEventBlocksTask {
-        private final WeakReference<LogicEditorActivity> activityRef;
-        private final ArrayList<BlockBean> eventBlocks;
-
-        LoadEventBlocksTask(LogicEditorActivity activity, ArrayList<BlockBean> eventBlocks) {
-            activityRef = new WeakReference<>(activity);
-            this.eventBlocks = eventBlocks;
-        }
-
-        void execute() {
-            LogicEditorActivity activity = getActivity();
-            if (activity == null) {
-                return;
-            }
-            BackgroundTasks.runIoIfAlive(
-                    TaskHost.of(activity),
-                    "LogicEditorActivity$LoadEventBlocksTask",
-                    this::doInBackground,
-                    null,
-                    error -> {
-                        LogicEditorActivity currentActivity = getActivity();
-                        if (currentActivity != null) {
-                            currentActivity.dismissLoadingDialog();
-                        }
-                    });
-        }
-
-        private void doInBackground() {
-            LogicEditorActivity activity = getActivity();
-            if (activity != null) {
-                Runnable onComplete =
-                        () -> {
-                            LogicEditorActivity a = getActivity();
-                            if (a != null && !a.isDestroyed() && !a.isFinishing()) {
-                                a.blocksLoaded = true;
-                                for (VariableRename rename : a.renamesWhileLoading) {
-                                    a.applyVariableRename(rename);
-                                }
-                                a.renamesWhileLoading.clear();
-                                a.blockPane.setVisibility(View.VISIBLE);
-                                a.dismissLoadingDialog();
-                                Choreographer.getInstance()
-                                        .postFrameCallback(
-                                                ft -> {
-                                                    LogicEditorActivity act = getActivity();
-                                                    if (act != null) {
-                                                        act.loadBlockCollections();
-                                                        act.scrollToPendingBlock();
-                                                    }
-                                                });
-                            }
-                        };
-                activity.loadEventBlocks(eventBlocks, onComplete);
-            }
-        }
-
-        private LogicEditorActivity getActivity() {
-            return activityRef.get();
-        }
-    }
 
     public class ImagePickerAdapter extends RecyclerView.Adapter<ImagePickerAdapter.ViewHolder> {
 
@@ -3175,7 +2547,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             closeCanvasSearch();
         } else {
             isCanvasSearchActive = true;
-            canvasSearchBackCallback.setEnabled(true);
             canvasSearchBar.setVisibility(View.VISIBLE);
             canvasSearchInput.requestFocus();
             android.view.inputmethod.InputMethodManager imm =
@@ -3187,49 +2558,46 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     private void closeCanvasSearch() {
+        handler.removeCallbacks(runCanvasSearch);
         isCanvasSearchActive = false;
-        canvasSearchBackCallback.setEnabled(false);
         canvasSearchBar.setVisibility(View.GONE);
         canvasSearchMatches.clear();
         canvasSearchIndex = -1;
         canvasSearchCount.setText("");
         blockPane.clearSearchHighlight();
-        suppressCanvasSearchTextChange = true;
         canvasSearchInput.setText("");
-        suppressCanvasSearchTextChange = false;
         android.view.inputmethod.InputMethodManager imm =
                 (android.view.inputmethod.InputMethodManager)
                         getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(canvasSearchInput.getWindowToken(), 0);
     }
 
-    private void performCanvasSearch(String query) {
-        canvasSearchIndex = -1;
-        if (query.isEmpty()) {
-            blockPane.clearSearchHighlight();
-            canvasSearchCount.setText("");
-            return;
-        }
+    private void updateCanvasSearch(boolean reveal) {
+        if (!blocksLoaded || isDragged) return;
+        String query = canvasSearchInput.getText().toString().trim();
+        BlockView previous =
+                canvasSearchIndex < 0 ? null : canvasSearchMatches.get(canvasSearchIndex);
         canvasSearchMatches = blockPane.searchBlocks(query);
         if (canvasSearchMatches.isEmpty()) {
+            canvasSearchIndex = -1;
             blockPane.clearSearchHighlight();
-            canvasSearchCount.setText(getString(R.string.search_canvas_no_results));
-        } else {
-            canvasSearchIndex = 0;
-            blockPane.highlightSearchResults(canvasSearchMatches, canvasSearchMatches.get(0));
-            scrollToBlock(canvasSearchMatches.get(0));
-            updateCanvasSearchCount();
+            canvasSearchCount.setText(
+                    query.isEmpty() ? "" : getString(R.string.search_canvas_no_results));
+            return;
         }
+
+        // Editing must not jump the canvas or reopen a branch the user just collapsed.
+        canvasSearchIndex = reveal ? 0 : Math.max(0, canvasSearchMatches.indexOf(previous));
+        blockPane.highlightSearchResults(canvasSearchMatches);
+        if (reveal) scrollToBlock(canvasSearchMatches.get(canvasSearchIndex));
+        updateCanvasSearchCount();
     }
 
     private void navigateCanvasSearch(int direction) {
-        if (canvasSearchMatches.isEmpty()) return;
-        canvasSearchIndex += direction;
-        if (canvasSearchIndex < 0) canvasSearchIndex = canvasSearchMatches.size() - 1;
-        if (canvasSearchIndex >= canvasSearchMatches.size()) canvasSearchIndex = 0;
-        BlockView current = canvasSearchMatches.get(canvasSearchIndex);
-        blockPane.highlightSearchResults(canvasSearchMatches, current);
-        scrollToBlock(current);
+        if (canvasSearchMatches.isEmpty() || isDragged) return;
+        canvasSearchIndex =
+                Math.floorMod(canvasSearchIndex + direction, canvasSearchMatches.size());
+        scrollToBlock(canvasSearchMatches.get(canvasSearchIndex));
         updateCanvasSearchCount();
     }
 
@@ -3241,11 +2609,19 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                         canvasSearchMatches.size()));
     }
 
-    public void scrollToBlock(BlockView target) {
-        int scrollX = (int) target.getX() - viewLogicEditor.getWidth() / 2 + target.getWidth() / 2;
-        int scrollY =
-                (int) target.getY() - viewLogicEditor.getHeight() / 2 + target.getHeight() / 2;
-        viewLogicEditor.scrollTo(Math.max(0, scrollX), Math.max(0, scrollY));
+    private void scrollToBlock(BlockView target) {
+        if (blockPane.expandParentsOf(target) || blockPane.isLayoutRequested()) {
+            OneShotPreDrawListener.add(blockPane, () -> centerBlock(target));
+        } else {
+            centerBlock(target);
+        }
+    }
+
+    private void centerBlock(BlockView target) {
+        if (target.getParent() != blockPane) return;
+        int x = (int) target.getX() + (target.getWidth() - viewLogicEditor.getWidth()) / 2;
+        int y = (int) target.getY() + (target.getHeight() - viewLogicEditor.getHeight()) / 2;
+        viewLogicEditor.scrollTo(x, y);
     }
 
     private void scrollToPendingBlock() {
@@ -3257,15 +2633,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public void focusBlockReference(BlockView block) {
-        boolean expanded = blockPane.expandParentsOf(block);
-        ArrayList<BlockView> matches = new ArrayList<>();
-        matches.add(block);
-        blockPane.highlightSearchResults(matches, block);
-        if (expanded) {
-            OneShotPreDrawListener.add(blockPane, () -> scrollToBlock(block));
-        } else {
-            scrollToBlock(block);
-        }
+        blockPane.highlightSearchResults(List.of(block));
+        scrollToBlock(block);
     }
 
     public static Intent eventIntent(

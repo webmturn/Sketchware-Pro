@@ -28,7 +28,8 @@ public class LogicEditorScrollView extends FrameLayout {
         this(context, attrs, defStyleAttr, 0);
     }
 
-    public LogicEditorScrollView(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
+    public LogicEditorScrollView(
+            Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
         scaledTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
     }
@@ -36,7 +37,8 @@ public class LogicEditorScrollView extends FrameLayout {
     @Override
     public void addView(View child) {
         if (getChildCount() > 1) {
-            throw new IllegalStateException("BothDirectionScrollView should have child View only one");
+            throw new IllegalStateException(
+                    "BothDirectionScrollView should have child View only one");
         }
         super.addView(child);
     }
@@ -47,6 +49,12 @@ public class LogicEditorScrollView extends FrameLayout {
 
     public void setScrollEnabled(boolean enabled) {
         scrollEnabled = enabled;
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (getScrollX() != 0 || getScrollY() != 0) scrollTo(getScrollX(), getScrollY());
     }
 
     @Override
@@ -78,12 +86,9 @@ public class LogicEditorScrollView extends FrameLayout {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        int min;
-        int scrollOffsetY = 0;
         if (!isPossibleScroll()) {
             return false;
         }
-        View child = getChildAt(0);
         int action = event.getAction();
         float x = event.getX();
         float y = event.getY();
@@ -104,41 +109,27 @@ public class LogicEditorScrollView extends FrameLayout {
             int deltaY = (int) (lastPosY - y);
             lastPosX = x;
             lastPosY = y;
-            if (deltaX <= 0) {
-                if (getScrollX() <= 0) {
-                    deltaX = 0;
-                }
-                min = Math.max(-getScrollX(), deltaX);
-            } else {
-                int right = ((child.getRight() - getScrollX()) - getWidth()) - getPaddingRight();
-                min = right > 0 ? Math.min(right, deltaX) : 0;
-            }
-            if (deltaY <= 0) {
-                if (getScrollY() <= 0) {
-                    deltaY = 0;
-                }
-                scrollOffsetY = Math.max(-getScrollY(), deltaY);
-            } else {
-                int bottom = ((child.getBottom() - getScrollY()) - getHeight()) - getPaddingBottom();
-                if (bottom > 0) {
-                    scrollOffsetY = Math.min(bottom, deltaY);
-                }
-            }
-            if (min != 0 || scrollOffsetY != 0) {
-                scrollBy(min, scrollOffsetY);
-            }
+            scrollTo(getScrollX() + deltaX, getScrollY() + deltaY);
         }
         return true;
     }
 
     private boolean isPossibleScroll() {
-        if (getChildCount() <= 0 || !scrollEnabled) {
-            return false;
-        }
-        View firstView = getChildAt(0);
-        int width = firstView.getWidth();
-        int height = firstView.getHeight();
-        if (getWidth() < getPaddingLeft() + width + getPaddingRight()) return true;
-        return getHeight() < getPaddingTop() + height + getPaddingBottom();
+        return scrollEnabled && getChildCount() > 0 && (maxScrollX() > 0 || maxScrollY() > 0);
+    }
+
+    @Override
+    public void scrollTo(int x, int y) {
+        if (getChildCount() == 0) return;
+        super.scrollTo(
+                Math.max(0, Math.min(x, maxScrollX())), Math.max(0, Math.min(y, maxScrollY())));
+    }
+
+    private int maxScrollX() {
+        return getChildAt(0).getWidth() + getPaddingLeft() + getPaddingRight() - getWidth();
+    }
+
+    private int maxScrollY() {
+        return getChildAt(0).getHeight() + getPaddingTop() + getPaddingBottom() - getHeight();
     }
 }
