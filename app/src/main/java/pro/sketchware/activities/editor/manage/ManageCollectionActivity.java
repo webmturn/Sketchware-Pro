@@ -569,6 +569,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
 
         private void onBindViewHolder(SoundCollectionViewHolder holder, int position) {
             ProjectResourceBean bean = (ProjectResourceBean) items.get(position);
+            holder.play.setEnabled(!deleteMode);
             if (deleteMode) {
                 holder.album.setVisibility(View.GONE);
             } else {
@@ -849,11 +850,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
                 totalDuration = itemView.findViewById(R.id.tv_endtime);
                 play.setOnClickListener(
                         v -> {
-                            if (deleteMode) {
-                                int pos = getLayoutPosition();
-                                if (pos == RecyclerView.NO_POSITION) return;
-                                soundPlayer.onPlayPressed(pos);
-                            }
+                            if (!deleteMode) soundPlayer.onPlayPressed(getBindingAdapterPosition());
                         });
             }
 

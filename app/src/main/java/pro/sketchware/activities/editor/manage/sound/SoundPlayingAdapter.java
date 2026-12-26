@@ -34,6 +34,10 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
 
     protected abstract Path getAudio(int position);
 
+    protected void onPlaybackChanged(int position) {
+        notifyItemChanged(position);
+    }
+
     private ViewHolder getViewHolder(int position) {
         if (recyclerView == null) return null;
         return recyclerView.findViewHolderForAdapterPosition(position) instanceof ViewHolder holder
@@ -128,7 +132,7 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                     mediaPlayer.start();
                     scheduleProgress();
                 }
-                adapter.notifyItemChanged(position);
+                adapter.onPlaybackChanged(position);
                 return;
             }
 
@@ -146,7 +150,7 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
                 mediaPlayer.prepare();
                 mediaPlayer.start();
                 scheduleProgress();
-                adapter.notifyItemChanged(position);
+                adapter.onPlaybackChanged(position);
             } catch (IOException e) {
                 stopPlayback();
                 LogUtil.e("SoundPlayer", "Failed to play Sound " + audio, e);
@@ -165,7 +169,7 @@ public abstract class SoundPlayingAdapter<VH extends SoundPlayingAdapter.ViewHol
             }
             if (previousPosition >= 0 && previousPosition < adapter.getItemCount()) {
                 adapter.getData(previousPosition).curSoundPosition = 0;
-                adapter.notifyItemChanged(previousPosition);
+                adapter.onPlaybackChanged(previousPosition);
             }
         }
 

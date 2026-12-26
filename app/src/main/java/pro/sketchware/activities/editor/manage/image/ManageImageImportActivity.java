@@ -7,8 +7,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,11 +20,9 @@ import com.bumptech.glide.request.target.BitmapImageViewTarget;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.CollectionImportNames;
 import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.core.project.BlockConstants;
-import pro.sketchware.core.validation.XmlNameValidator;
 import pro.sketchware.util.Helper;
-import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.widgets.EasyDeleteEditText;
 
@@ -34,101 +30,24 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
         implements View.OnClickListener {
     private ImageView img;
     private TextView tv_currentnum;
-    private EditText ed_input_edittext;
-    private CheckBox chk_samename;
     private ItemAdapter adapter;
-    private ArrayList<ProjectResourceBean> projectImages;
     private ArrayList<ProjectResourceBean> selectedCollections;
     private int selectedItem = 0;
-    private XmlNameValidator nameValidator;
-
-    private ArrayList<String> getReservedSelectedCollectionNames() {
-        ArrayList<String> names = new ArrayList<>();
-        names.add("app_icon");
-        for (ProjectResourceBean selectedCollection : selectedCollections) {
-            names.add(selectedCollection.resName);
-        }
-        return names;
-    }
-
-    private ArrayList<String> getReservedProjectImageNames() {
-        ArrayList<String> names = new ArrayList<>();
-        names.add("app_icon");
-        for (ProjectResourceBean projectImage : projectImages) {
-            names.add(projectImage.resName);
-        }
-        return names;
-    }
-
-    private boolean hasDuplicateNames() {
-        ArrayList<String> duplicateNames = new ArrayList<>();
-        for (ProjectResourceBean selectedCollection : selectedCollections) {
-            if (selectedCollection.isDuplicateCollection) {
-                duplicateNames.add(selectedCollection.resName);
-            }
-        }
-        if (duplicateNames.isEmpty()) {
-            return false;
-        }
-
-        String names = "";
-        for (String name : duplicateNames) {
-            if (!names.isEmpty()) {
-                names = names + ", ";
-            }
-            names = names + name;
-        }
-        SketchToast.toast(
-                        getApplicationContext(),
-                        Helper.getResString(R.string.common_message_name_unavailable)
-                                + "\n["
-                                + names
-                                + "]",
-                        SketchToast.TOAST_WARNING)
-                .show();
-        return true;
-    }
-
-    private boolean isNameValid() {
-        return nameValidator.isValid();
-    }
+    private CollectionImportNames names;
 
     @Override
     public void onClick(View v) {
-        if (!UIHelper.isClickThrottled()) {
-            int id = v.getId();
-            if (id != R.id.btn_decide) {
-                if (id != R.id.img_backbtn) {
-                    if (id == R.id.tv_sendbtn && !hasDuplicateNames()) {
-                        Intent intent = new Intent();
-                        intent.putParcelableArrayListExtra("results", selectedCollections);
-                        setResult(RESULT_OK, intent);
-                        finish();
-                    }
-                } else {
-                    getOnBackPressedDispatcher().onBackPressed();
-                }
-            } else {
-                String name = Helper.getText(ed_input_edittext);
-                if (!isNameValid()) {
-                    ed_input_edittext.setText(selectedCollections.get(selectedItem).resName);
-                } else if (!chk_samename.isChecked()) {
-                    ProjectResourceBean projectResourceBean = selectedCollections.get(selectedItem);
-                    projectResourceBean.resName = name;
-                    projectResourceBean.isDuplicateCollection = false;
-                    nameValidator.setJavaNames(getReservedSelectedCollectionNames());
-                    adapter.notifyDataSetChanged();
-                } else {
-                    int nameIdx = 0;
-                    while (nameIdx < selectedCollections.size()) {
-                        ProjectResourceBean resourceBean = selectedCollections.get(nameIdx);
-                        resourceBean.resName = name + "_" + ++nameIdx;
-                        resourceBean.isDuplicateCollection = false;
-                    }
-                    nameValidator.setJavaNames(getReservedSelectedCollectionNames());
-                    adapter.notifyDataSetChanged();
-                }
-            }
+        if (UIHelper.isClickThrottled()) return;
+        int id = v.getId();
+        if (id == R.id.btn_decide) {
+            if (names.rename()) adapter.notifyDataSetChanged();
+        } else if (id == R.id.img_backbtn) {
+            getOnBackPressedDispatcher().onBackPressed();
+        } else if (id == R.id.tv_sendbtn && !names.hasConflicts()) {
+            Intent intent = new Intent();
+            intent.putParcelableArrayListExtra("results", selectedCollections);
+            setResult(RESULT_OK, intent);
+            finish();
         }
     }
 
@@ -164,34 +83,21 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
         recycler_list.setAdapter(adapter);
         recycler_list.setLayoutManager(
                 new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
-        projectImages = getIntent().getParcelableArrayListExtra("project_images");
+        ArrayList<ProjectResourceBean> projectImages =
+                getIntent().getParcelableArrayListExtra("project_images");
         selectedCollections = getIntent().getParcelableArrayListExtra("selected_collections");
         int selectedCollectionsSize = selectedCollections.size();
         tv_currentnum.setText(String.valueOf(1));
         tv_totalnum.setText(String.valueOf(selectedCollectionsSize));
         EasyDeleteEditText ed_input = findViewById(R.id.ed_input);
-        ed_input_edittext = ed_input.getEditText();
-        ed_input_edittext.setText(selectedCollections.get(0).resName);
-        ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
+        ed_input.getEditText().setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_image_hint_enter_image_name));
-        nameValidator =
-                new XmlNameValidator(
-                        getApplicationContext(),
+        names =
+                new CollectionImportNames(
                         ed_input.getTextInputLayout(),
-                        BlockConstants.RESERVED_KEYWORDS,
-                        getReservedProjectImageNames(),
-                        getReservedSelectedCollectionNames());
-        chk_samename = findViewById(R.id.chk_samename);
-        chk_samename.setOnCheckedChangeListener(
-                (buttonView, isChecked) -> {
-                    if (isChecked) {
-                        nameValidator.setCurrentName(null);
-                        nameValidator.setBatchCount(selectedCollections.size());
-                    } else {
-                        nameValidator.setCurrentName(selectedCollections.get(selectedItem).resName);
-                        nameValidator.setBatchCount(1);
-                    }
-                });
+                        findViewById(R.id.chk_samename),
+                        projectImages,
+                        selectedCollections);
         Button btn_decide = findViewById(R.id.btn_decide);
         btn_decide.setText(R.string.design_manager_change_name_button);
         btn_decide.setOnClickListener(this);
@@ -201,7 +107,7 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
     @Override
     public void onPostCreate(@Nullable Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
-        initializeLogic();
+        names.showInitialStatus();
         showPreview(0);
         adapter.notifyDataSetChanged();
     }
@@ -214,38 +120,6 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
         }
     }
 
-    private void initializeLogic() {
-        ArrayList<ProjectResourceBean> duplicateCollections = new ArrayList<>();
-        ArrayList<ProjectResourceBean> notDuplicateCollections = new ArrayList<>();
-        for (ProjectResourceBean selectedCollection : selectedCollections) {
-            if (isNameInUseByProjectImage(selectedCollection.resName)) {
-                selectedCollection.isDuplicateCollection = true;
-                duplicateCollections.add(selectedCollection);
-            } else {
-                selectedCollection.isDuplicateCollection = false;
-                notDuplicateCollections.add(selectedCollection);
-            }
-        }
-        if (!duplicateCollections.isEmpty()) {
-            SketchToast.warning(
-                            getApplicationContext(),
-                            Helper.getResString(
-                                    R.string.design_manager_message_collection_name_conflict),
-                            SketchToast.TOAST_WARNING)
-                    .show();
-        } else {
-            SketchToast.toast(
-                            getApplicationContext(),
-                            Helper.getResString(
-                                    R.string.design_manager_message_collection_name_no_conflict),
-                            SketchToast.TOAST_NORMAL)
-                    .show();
-        }
-        selectedCollections = new ArrayList<>();
-        selectedCollections.addAll(duplicateCollections);
-        selectedCollections.addAll(notDuplicateCollections);
-    }
-
     private void showPreview(int index) {
         Glide.with(getApplicationContext())
                 .asBitmap()
@@ -253,15 +127,6 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
                 .centerCrop()
                 .error(R.drawable.ic_remove_grey600_24dp)
                 .into(new BitmapImageViewTarget(img).getView());
-    }
-
-    private boolean isNameInUseByProjectImage(String name) {
-        for (ProjectResourceBean projectImage : projectImages) {
-            if (projectImage.resName.equals(name)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
@@ -317,20 +182,12 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
                 img.setOnClickListener(
                         v -> {
                             if (!UIHelper.isClickThrottled()) {
-                                selectedItem = getLayoutPosition();
-                                if (selectedItem == RecyclerView.NO_POSITION) return;
+                                int index = getBindingAdapterPosition();
+                                if (index == RecyclerView.NO_POSITION) return;
+                                selectedItem = index;
                                 showPreview(selectedItem);
                                 tv_currentnum.setText(String.valueOf(selectedItem + 1));
-                                ed_input_edittext.setText(
-                                        selectedCollections.get(selectedItem).resName);
-                                if (chk_samename.isChecked()) {
-                                    nameValidator.setCurrentName(null);
-                                    nameValidator.setBatchCount(selectedCollections.size());
-                                } else {
-                                    nameValidator.setCurrentName(
-                                            selectedCollections.get(selectedItem).resName);
-                                    nameValidator.setBatchCount(1);
-                                }
+                                names.select(selectedItem);
                                 adapter.notifyDataSetChanged();
                             }
                         });
