@@ -51,6 +51,7 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
     private SeeAllPropertiesFloatingItem seeAll;
     private View propertyLayout;
     private ViewEvents viewEvent;
+    private GroupItem eventGroup;
     private ViewEditorCallback propertyListener = null;
     private ViewBeanCallback propertyValueChangedListener;
     private onPropertyDeleted onPropertyDeletedListener;
@@ -218,13 +219,12 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
 
     private void renderPropertyContent(int groupId, ViewBean viewBean) {
         if (groupId == 0) {
-            viewPropertyItems.setProjectFileBean(projectFile);
             viewPropertyItems.initializeProperties(sc_id, viewBean);
             updateSeeAllView(viewBean);
         } else if (groupId == 1) {
             viewPropertyItems.setupRecentProperties(viewBean);
         } else if (groupId == 2) {
-            viewEvent.setData(sc_id, projectFile, viewBean);
+            viewEvent.setData(viewBean);
         }
     }
 
@@ -349,15 +349,21 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
             imgSave.setVisibility(VISIBLE);
             imgDelete.setVisibility(VISIBLE);
         }
-        viewPropertyItems.setProjectFileBean(projectFile);
         refreshPropertyGroups();
     }
 
     public void initialize(String sc_id, ProjectFileBean projectFileBean) {
         this.sc_id = sc_id;
         projectFile = projectFileBean;
+        boolean hasEvents = viewEvent.bindLayout(sc_id, projectFile);
+        eventGroup.setVisibility(hasEvents ? VISIBLE : GONE);
+        if (!hasEvents && selectedGroupId == 2) {
+            selectedGroupId = 0;
+            viewEvent.setVisibility(GONE);
+        }
         viewPropertyItems.setProjectId(sc_id);
         viewPropertyItems.setProjectSettings(new ProjectSettings(sc_id));
+        viewPropertyItems.setProjectFileBean(projectFile);
     }
 
     public boolean selectWidgetById(String widgetId) {
@@ -388,7 +394,6 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
         if (warmUpView == null || sc_id == null || projectFile == null) {
             return;
         }
-        viewPropertyItems.setProjectFileBean(projectFile);
         viewPropertyItems.initializeProperties(sc_id, warmUpView);
     }
 
@@ -404,14 +409,14 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
     private void initializeGroups() {
         addGroup(0, R.string.property_group_basic);
         addGroup(1, R.string.property_group_recent);
-        addGroup(2, R.string.property_group_event);
+        eventGroup = addGroup(2, R.string.property_group_event);
     }
 
-    private void addGroup(int id, int labelResId) {
+    private GroupItem addGroup(int id, int labelResId) {
         GroupItem group = new GroupItem(getContext());
         group.configure(id, labelResId);
-        group.setTag(id);
         layoutPropertyGroup.addView(group);
+        return group;
     }
 
     private void updateSeeAllView(ViewBean viewBean) {

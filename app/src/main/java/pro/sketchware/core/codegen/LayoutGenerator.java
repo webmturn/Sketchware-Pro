@@ -1372,7 +1372,12 @@ public class LayoutGenerator {
                 || classInfo.isExactType("MaterialButton");
     }
 
-    public Set<String> readAttributesToReplace(ViewBean viewBean) {
+    public static boolean hasViewId(ViewBean view) {
+        return !"include".equals(view.convert)
+                && !readAttributesToReplace(view).contains("android:id");
+    }
+
+    private static Set<String> readAttributesToReplace(ViewBean viewBean) {
         return PaddingAttributes.attributesToReplace(viewBean);
     }
 }

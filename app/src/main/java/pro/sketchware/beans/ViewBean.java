@@ -7,6 +7,7 @@ import com.google.gson.annotations.Expose;
 import java.util.HashMap;
 import pro.sketchware.R;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.util.IdGenerator;
 import pro.sketchware.util.format.ReflectiveToString;
 
 /**
@@ -222,6 +223,10 @@ public class ViewBean extends ReflectiveToString implements Parcelable {
             case "ScrollView" -> VIEW_TYPE_LAYOUT_VSCROLLVIEW;
             default -> ViewBeans.getViewTypeByTypeName(typeName);
         };
+    }
+
+    public String getViewTypeName() {
+        return convert.isEmpty() ? getViewTypeName(type) : IdGenerator.getLastPath(convert);
     }
 
     public static String getViewTypeName(int type) {

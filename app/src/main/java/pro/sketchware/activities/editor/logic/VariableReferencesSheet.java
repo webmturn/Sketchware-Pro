@@ -97,7 +97,7 @@ final class VariableReferencesSheet {
         this.project = project;
         this.isList = isList;
         javaName = editor.projectFile.getJavaName();
-        currentEvent = editor.id + "_" + editor.eventName;
+        currentEvent = editor.getEventKey();
         dialog =
                 new BottomSheetDialog(editor, R.style.ThemeOverlay_SketchwarePro_BottomSheetDialog);
         binding = VariableReferencesSheetBinding.inflate(LayoutInflater.from(dialog.getContext()));
@@ -342,7 +342,7 @@ final class VariableReferencesSheet {
             dialog.dismiss();
             editor.focusBlockReference(block);
         } else if (event != null) {
-            editor.navigateToEvent(event.targetId, event.eventName, reference.blockId);
+            editor.navigateToEvent(event, reference.blockId);
         } else {
             showReferenceUnavailable();
         }
@@ -362,19 +362,21 @@ final class VariableReferencesSheet {
             }
         }
         for (EventBean event : project.getEvents(javaName)) {
-            if ((event.targetId + "_" + event.eventName).equals(key)) return event;
+            if (event.getEventKey().equals(key)) return event;
         }
         return null;
     }
 
-    private static String eventTitle(EventBean event) {
+    private String eventTitle(EventBean event) {
         if ("moreBlock".equals(event.eventName)) {
             return MoreblockSpecUtils.getMbName(event.targetId);
         }
         String name = EventRegistry.getEventName(event.eventName);
-        return event.eventType == EventBean.EVENT_TYPE_ACTIVITY
-                ? name
-                : event.targetId + " · " + name;
+        if (event.eventType == EventBean.EVENT_TYPE_ACTIVITY) return name;
+        String title = event.targetId + " · " + name;
+        return event.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW
+                ? editor.getString(R.string.common_word_drawer) + " · " + title
+                : title;
     }
 
     private String blockLabel(VariableReference reference) {

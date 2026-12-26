@@ -1,15 +1,15 @@
 package pro.sketchware.core.codegen;
 
 import android.os.Build;
-import android.text.TextUtils;
 import java.util.ArrayList;
-import java.util.Set;
+import java.util.List;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ComponentsHandler;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.util.format.FormatUtil;
 
 /**
@@ -101,18 +101,21 @@ public class ComponentCodeGenerator {
                 + "break;";
     }
 
-    /**
-     * @return Code to initialize a widget
-     */
-    public static String getViewInitializerString(ViewBean bean) {
-        String type;
-        if (!bean.convert.isEmpty()) {
-            type = bean.convert;
-        } else {
-            type = bean.getClassInfo().getClassName();
+    private static String rowViewInitializers(List<ViewBean> views) {
+        var code = new StringBuilder();
+        for (var view : views) {
+            if (!LayoutGenerator.hasViewId(view)) continue;
+            String type =
+                    view.convert.isEmpty() ? view.getClassInfo().getClassName() : view.convert;
+            code.append("final ")
+                    .append(type)
+                    .append(' ')
+                    .append(view.id)
+                    .append(" = _view.findViewById(R.id.")
+                    .append(view.id)
+                    .append(");\r\n");
         }
-
-        return "final " + type + " " + bean.id + " = _view.findViewById(R.id." + bean.id + ");";
+        return code.toString();
     }
 
     /**
@@ -120,8 +123,12 @@ public class ComponentCodeGenerator {
      * @return The adapter's class name (e.g., List_filesAdapter from list_files)
      */
     public static String getAdapterClassName(String widgetName, boolean isViewBindingEnabled) {
-        if (isViewBindingEnabled)
+        if (widgetName.startsWith("binding.")) {
+            String id = widgetName.substring(widgetName.lastIndexOf('.') + 1);
+            widgetName = ViewReferences.name(id, ViewReferences.isDrawer(widgetName), false);
+        } else if (isViewBindingEnabled) {
             widgetName = ViewBindingBuilder.generateParameterFromId(widgetName);
+        }
         return widgetName.substring(0, 1).toUpperCase() + widgetName.substring(1) + "Adapter";
     }
 
@@ -450,23 +457,12 @@ public class ComponentCodeGenerator {
      */
     public static String getListAdapterCode(
             CodeContext codeCtx,
-            LayoutGenerator layoutGenerator,
             String widgetName,
             String itemResourceName,
             ArrayList<ViewBean> views,
             String onBindCustomViewLogic,
             boolean isViewBindingEnabled) {
         String className = getAdapterClassName(widgetName, isViewBindingEnabled);
-
-        String initializers = "";
-        StringBuilder initializersBuilder = new StringBuilder(initializers);
-        for (ViewBean bean : views) {
-            Set<String> toNotAdd = layoutGenerator.readAttributesToReplace(bean);
-            if (!toNotAdd.contains("android:id")) {
-                initializersBuilder.append(getViewInitializerString(bean)).append("\r\n");
-            }
-        }
-        initializers = initializersBuilder.toString();
 
         String baseCode =
                 "public class "
@@ -522,12 +518,10 @@ public class ComponentCodeGenerator {
                             + ", null);\r\n"
                             + "}\r\n";
 
-            if (!TextUtils.isEmpty(initializers)) {
-                baseCode += "\r\n" + initializers;
-            }
+            baseCode += rowViewInitializers(views);
         }
 
-        if (!TextUtils.isEmpty(onBindCustomViewLogic.trim())) {
+        if (!onBindCustomViewLogic.trim().isEmpty()) {
             baseCode += "\r\n" + onBindCustomViewLogic + "\r\n";
         }
 
@@ -1011,23 +1005,12 @@ public class ComponentCodeGenerator {
 
     public static String pagerAdapter(
             CodeContext codeCtx,
-            LayoutGenerator layoutGenerator,
             String pagerName,
             String pagerItemLayoutName,
             ArrayList<ViewBean> pagerItemViews,
             String onBindCustomViewLogic,
             boolean isViewBindingEnabled) {
         String adapterName = getAdapterClassName(pagerName, isViewBindingEnabled);
-
-        String viewsInitializer = "";
-        StringBuilder viewInitBuilder = new StringBuilder(viewsInitializer);
-        for (ViewBean bean : pagerItemViews) {
-            Set<String> toNotAdd = layoutGenerator.readAttributesToReplace(bean);
-            if (!toNotAdd.contains("android:id")) {
-                viewInitBuilder.append(getViewInitializerString(bean)).append("\r\n");
-            }
-        }
-        viewsInitializer = viewInitBuilder.toString();
 
         String baseCode =
                 "public class "
@@ -1095,12 +1078,10 @@ public class ComponentCodeGenerator {
                             + pagerItemLayoutName
                             + ", _container, false);\r\n";
 
-            if (!TextUtils.isEmpty(viewsInitializer)) {
-                baseCode += "\r\n" + viewsInitializer;
-            }
+            baseCode += rowViewInitializers(pagerItemViews);
         }
 
-        if (!TextUtils.isEmpty(onBindCustomViewLogic)) {
+        if (!onBindCustomViewLogic.isEmpty()) {
             baseCode += "\r\n" + onBindCustomViewLogic + "\r\n";
         }
 
@@ -1121,23 +1102,12 @@ public class ComponentCodeGenerator {
 
     public static String recyclerViewAdapter(
             CodeContext codeCtx,
-            LayoutGenerator layoutGenerator,
             String recyclerViewName,
             String itemLayoutName,
             ArrayList<ViewBean> itemViews,
             String onBindCustomViewLogic,
             boolean isViewBindingEnabled) {
         String adapterName = getAdapterClassName(recyclerViewName, isViewBindingEnabled);
-        String viewsInitializer = "";
-        StringBuilder viewInitBuilder = new StringBuilder(viewsInitializer);
-        for (ViewBean bean : itemViews) {
-            Set<String> toNotAdd = layoutGenerator.readAttributesToReplace(bean);
-            if (!toNotAdd.contains("android:id")) {
-                viewInitBuilder.append(getViewInitializerString(bean)).append("\r\n");
-            }
-        }
-        viewsInitializer = viewInitBuilder.toString();
-
         String baseCode =
                 "public class "
                         + adapterName
@@ -1184,12 +1154,10 @@ public class ComponentCodeGenerator {
                     View _view = _holder.itemView;\r
                     """;
 
-            if (!TextUtils.isEmpty(viewsInitializer)) {
-                baseCode += "\r\n" + viewsInitializer;
-            }
+            baseCode += rowViewInitializers(itemViews);
         }
 
-        if (!TextUtils.isEmpty(onBindCustomViewLogic)) {
+        if (!onBindCustomViewLogic.isEmpty()) {
             baseCode += "\r\n" + onBindCustomViewLogic + "\r\n";
         }
 

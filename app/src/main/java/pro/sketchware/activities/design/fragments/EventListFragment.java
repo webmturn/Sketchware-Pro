@@ -390,8 +390,7 @@ public class EventListFragment extends DesignProjectFragment
                     var data = projectData();
                     String file = currentActivity.getJavaName();
                     String spec = data.getMoreBlockSpec(file, moreBlock.targetId);
-                    var blocks =
-                            data.getBlocks(file, moreBlock.targetId + "_" + moreBlock.eventName);
+                    var blocks = data.getBlocks(file, moreBlock.getEventKey());
                     boolean addedResources =
                             favorites.addFromProject(projectResources(), name, spec, blocks);
                     SketchToast.toast(
@@ -407,8 +406,7 @@ public class EventListFragment extends DesignProjectFragment
     private void resetEvent(EventBean event) {
         ProjectDataStore projectDataStore = projectData();
         String javaName = currentActivity.getJavaName();
-        projectDataStore.putBlocks(
-                javaName, event.targetId + "_" + event.eventName, new ArrayList<>());
+        projectDataStore.putBlocks(javaName, event.getEventKey(), new ArrayList<>());
         SketchToast.toast(
                         requireContext(),
                         Helper.getResString(R.string.common_message_complete_reset),
@@ -429,7 +427,7 @@ public class EventListFragment extends DesignProjectFragment
     }
 
     private void deleteEvent(EventBean event) {
-        EventBean.deleteEvent(sc_id, event, currentActivity);
+        projectData().removeEvent(currentActivity.getJavaName(), event);
         SketchToast.toast(
                         requireContext(),
                         Helper.getResString(R.string.common_message_complete_delete),
@@ -444,13 +442,10 @@ public class EventListFragment extends DesignProjectFragment
         }
     }
 
-    private void openEvent(String targetId, String eventId) {
-        Intent intent = new Intent(requireActivity(), LogicEditorActivity.class);
+    private void openEvent(EventBean event) {
+        Intent intent =
+                LogicEditorActivity.eventIntent(requireActivity(), sc_id, currentActivity, event);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("id", targetId);
-        intent.putExtra("event", eventId);
-        intent.putExtra("project_file", currentActivity);
         openEvent.launch(intent);
     }
 
@@ -668,7 +663,7 @@ public class EventListFragment extends DesignProjectFragment
                             if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled())
                                 return;
                             EventBean event = getActiveList().get(position);
-                            openEvent(event.targetId, event.eventName);
+                            openEvent(event);
                         });
             }
 

@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
+import java.util.HashSet;
 import pro.sketchware.R;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
@@ -19,8 +20,8 @@ import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.callback.EventSelectedCallback;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.databinding.EventGridItemBinding;
-import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.ViewUtil;
 
@@ -29,7 +30,8 @@ public class ViewEvents extends LinearLayout {
     private final EventAdapter eventAdapter = new EventAdapter();
 
     private String sc_id;
-    private ProjectFileBean projectFileBean;
+    private String javaName;
+    private int eventType;
     private EventSelectedCallback onEventClickListener;
 
     public ViewEvents(Context context) {
@@ -53,60 +55,80 @@ public class ViewEvents extends LinearLayout {
         onEventClickListener = listener;
     }
 
-    void setData(String sc_id, ProjectFileBean projectFileBean, ViewBean viewBean) {
+    boolean bindLayout(String sc_id, ProjectFileBean layout) {
         this.sc_id = sc_id;
-        this.projectFileBean = projectFileBean;
-
-        String[] viewEvents = EventRegistry.getEventsForClass(viewBean.getClassInfo());
+        var owner = ProjectDataManager.getFileManager(sc_id).getActivityForLayout(layout);
+        javaName = owner == null ? null : owner.getJavaName();
+        eventType = layout.getViewEventType();
         events.clear();
+        eventAdapter.notifyDataSetChanged();
+        return owner != null;
+    }
 
-        ArrayList<EventBean> alreadyAddedEvents =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getEvents(projectFileBean.getJavaName());
-        for (String event : viewEvents) {
-            boolean eventAlreadyInActivity = false;
-            for (EventBean bean : alreadyAddedEvents) {
-                if (bean.eventType == EventBean.EVENT_TYPE_VIEW
-                        && viewBean.id.equals(bean.targetId)
-                        && event.equals(bean.eventName)) {
-                    eventAlreadyInActivity = true;
-                    break;
-                }
-            }
-
-            if (!event.equals("onBindCustomView")
-                    || !viewBean.customView.isEmpty() && !viewBean.customView.equals("none")) {
-                EventBean eventBean =
-                        new EventBean(EventBean.EVENT_TYPE_VIEW, viewBean.type, viewBean.id, event);
-                eventBean.isSelected = eventAlreadyInActivity;
-                events.add(eventBean);
+    void setData(ViewBean viewBean) {
+        if (javaName == null) return;
+        events.clear();
+        var selected = new HashSet<String>();
+        for (EventBean event :
+                ProjectDataManager.getProjectDataManager(sc_id).getEvents(javaName)) {
+            if (event.eventType == eventType && viewBean.id.equals(event.targetId)) {
+                selected.add(event.eventName);
             }
         }
-
+        for (String name : EventRegistry.getEventsForClass(viewBean.getClassInfo())) {
+            if ("onBindCustomView".equals(name) && !ViewReferences.hasCustomView(viewBean))
+                continue;
+            var event = new EventBean(eventType, viewBean.type, viewBean.id, name);
+            event.isSelected = selected.contains(name);
+            events.add(event);
+        }
         eventAdapter.notifyDataSetChanged();
     }
 
-    private void createEvent(int eventPosition) {
-        EventBean eventBean = events.get(eventPosition);
-        if (!eventBean.isSelected) {
-            eventBean.isSelected = true;
-            ProjectDataManager.getProjectDataManager(sc_id)
-                    .addEventBean(projectFileBean.getJavaName(), eventBean);
-            eventAdapter.notifyItemChanged(eventPosition);
+    private void createEvent(int position) {
+        EventBean event = events.get(position);
+        if (!event.isSelected) {
+            event.isSelected = true;
+            ProjectDataManager.getProjectDataManager(sc_id).addEventBean(javaName, event);
+            eventAdapter.notifyItemChanged(position);
             SketchToast.toast(
-                            getContext(), Helper.getResString(R.string.event_message_new_event), 0)
+                            getContext(),
+                            R.string.event_message_new_event,
+                            SketchToast.TOAST_NORMAL)
                     .show();
         }
-        if (onEventClickListener != null) {
-            onEventClickListener.onEventSelected(eventBean);
-        }
+        if (onEventClickListener != null) onEventClickListener.onEventSelected(event);
+    }
+
+    private void confirmDelete(EventBean event) {
+        String file = javaName;
+        new MaterialAlertDialogBuilder(getContext())
+                .setIcon(R.drawable.delete_96)
+                .setTitle(R.string.dialog_title_confirm_delete)
+                .setMessage(R.string.dialog_msg_delete_event_confirm)
+                .setPositiveButton(
+                        R.string.common_word_delete,
+                        (dialog, which) -> {
+                            ProjectDataManager.getProjectDataManager(sc_id)
+                                    .removeEvent(file, event);
+                            event.isSelected = false;
+                            int position = events.indexOf(event);
+                            if (position >= 0) eventAdapter.notifyItemChanged(position);
+                            SketchToast.toast(
+                                            getContext(),
+                                            R.string.common_message_complete_delete,
+                                            SketchToast.TOAST_NORMAL)
+                                    .show();
+                        })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
     }
 
     private class EventAdapter extends RecyclerView.Adapter<EventAdapter.ViewHolder> {
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             EventBean eventBean = events.get(position);
-            holder.bind(eventBean, position);
+            holder.bind(eventBean);
         }
 
         @Override
@@ -130,60 +152,32 @@ public class ViewEvents extends LinearLayout {
                 this.binding = binding;
             }
 
-            public void bind(EventBean event, int position) {
+            public void bind(EventBean event) {
                 binding.container.setOnClickListener(
                         v -> {
-                            int pos = getLayoutPosition();
-                            if (pos == RecyclerView.NO_POSITION) return;
-                            createEvent(pos);
+                            int pos = getBindingAdapterPosition();
+                            if (pos != RecyclerView.NO_POSITION) createEvent(pos);
+                        });
+                binding.container.setOnLongClickListener(
+                        v -> {
+                            if (!event.isSelected
+                                    || getBindingAdapterPosition() == RecyclerView.NO_POSITION)
+                                return false;
+                            confirmDelete(event);
+                            return true;
                         });
                 binding.imgIcon.setImageResource(
                         EventRegistry.getEventIconResource(event.eventName));
                 binding.tvTitle.setText(EventRegistry.getEventName(event.eventName));
-                binding.tvTitle.setTextColor(
+                int color =
                         MaterialColors.getColor(
                                 binding.tvTitle,
                                 event.isSelected
                                         ? com.google.android.material.R.attr.colorOnSurface
-                                        : com.google.android.material.R.attr.colorOutline));
-                binding.imgIcon.setColorFilter(
-                        MaterialColors.getColor(
-                                binding.tvTitle,
-                                event.isSelected
-                                        ? com.google.android.material.R.attr.colorOnSurface
-                                        : com.google.android.material.R.attr.colorOutline));
+                                        : com.google.android.material.R.attr.colorOutline);
+                binding.tvTitle.setTextColor(color);
+                binding.imgIcon.setColorFilter(color);
                 binding.imgUsedEvent.setVisibility(event.isSelected ? View.GONE : View.VISIBLE);
-
-                if (event.isSelected) {
-                    binding.container.setOnLongClickListener(
-                            v -> {
-                                MaterialAlertDialogBuilder dialog =
-                                        new MaterialAlertDialogBuilder(itemView.getContext());
-                                dialog.setIcon(R.drawable.delete_96);
-                                dialog.setTitle(R.string.dialog_title_confirm_delete);
-                                dialog.setMessage(R.string.dialog_msg_delete_event_confirm);
-
-                                dialog.setPositiveButton(
-                                        Helper.getResString(R.string.common_word_delete),
-                                        (view, which) -> {
-                                            view.dismiss();
-                                            EventBean.deleteEvent(sc_id, event, projectFileBean);
-                                            SketchToast.toast(
-                                                            getContext(),
-                                                            Helper.getResString(
-                                                                    R.string
-                                                                            .common_message_complete_delete),
-                                                            0)
-                                                    .show();
-                                            event.isSelected = false;
-                                            eventAdapter.notifyItemChanged(position);
-                                        });
-                                dialog.setNegativeButton(
-                                        Helper.getResString(R.string.common_word_cancel), null);
-                                dialog.show();
-                                return true;
-                            });
-                }
             }
         }
     }

@@ -21,17 +21,20 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.logic.ExtraMenuBean;
 import pro.sketchware.beans.BlockBean;
+import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.block.view.FieldBlockView;
 import pro.sketchware.core.project.BlockVariable;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectSettings;
 
 @RunWith(AndroidJUnit4.class)
 public class VariableReferenceNavigationTest {
@@ -57,16 +60,7 @@ public class VariableReferenceNavigationTest {
                             .putExtra("event", "initializeLogic")
                             .putExtra("project_file", page);
             try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
-                waitUntil(
-                        () -> {
-                            boolean[] ready = {false};
-                            editor.onActivity(
-                                    activity ->
-                                            ready[0] =
-                                                    activity.blockPane.getVisibility()
-                                                            == View.VISIBLE);
-                            return ready[0];
-                        });
+                waitForBlocks(editor);
                 editor.onActivity(
                         activity -> {
                             var toast = activity.blockPane.findBlockByString("99");
@@ -130,16 +124,15 @@ public class VariableReferenceNavigationTest {
                             .putExtra("project_file", page);
 
             try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
-                LogicEditorActivity[] original = {null};
-                editor.onActivity(activity -> original[0] = activity);
-                waitForBlocks(original[0]);
+                waitForBlocks(editor);
                 var monitor =
                         instrumentation.addMonitor(
                                 LogicEditorActivity.class.getName(), null, false);
                 LogicEditorActivity destination = null;
                 try {
-                    editor.onActivity(
-                            activity -> activity.navigateToEvent("onResume", "onResume", "21"));
+                    var resume =
+                            new EventBean(EventBean.EVENT_TYPE_ACTIVITY, 0, "onResume", "onResume");
+                    editor.onActivity(activity -> activity.navigateToEvent(resume, "21"));
                     destination =
                             (LogicEditorActivity)
                                     instrumentation.waitForMonitorWithTimeout(monitor, 8000);
@@ -174,6 +167,13 @@ public class VariableReferenceNavigationTest {
         }
     }
 
+    private static void waitForBlocks(ActivityScenario<LogicEditorActivity> editor)
+            throws Exception {
+        LogicEditorActivity[] original = {null};
+        editor.onActivity(activity -> original[0] = activity);
+        waitForBlocks(original[0]);
+    }
+
     private static void waitForBlocks(LogicEditorActivity editor) throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         waitUntil(
@@ -187,6 +187,133 @@ public class VariableReferenceNavigationTest {
                                                             == View.VISIBLE);
                     return ready[0];
                 });
+    }
+
+    @Test
+    public void viewPickerDistinguishesTheDrawerFromThePage() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            new ProjectSettings(fixture.id)
+                    .setValue(ProjectSettings.SETTING_ENABLE_VIEWBINDING, "true");
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = ProjectDataManager.getFileManager(fixture.id).getFileByXmlName("main.xml");
+            page.options |= ProjectFileBean.OPTION_ACTIVITY_DRAWER;
+            var label = data.getViewBean(page.getXmlName(), "status");
+            data.addView(page.getDrawerXmlName(), label.clone());
+            var click = new EventBean(EventBean.EVENT_TYPE_VIEW, label.type, label.id, "onClick");
+            data.addEventBean(page.getJavaName(), click);
+            data.putBlocks(
+                    page.getJavaName(),
+                    click.getEventKey(),
+                    stack("11", "setText", "%m.textview setText %s", "status", "unchanged"));
+            var instrumentation = InstrumentationRegistry.getInstrumentation();
+            var intent =
+                    LogicEditorActivity.eventIntent(
+                            instrumentation.getTargetContext(), fixture.id, page, click);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitForBlocks(editor);
+                editor.onActivity(
+                        activity -> {
+                            var block = activity.blockPane.findBlockByString("11");
+                            activity.showViewSelector((FieldBlockView) block.childViews.get(0));
+                        });
+                waitUntil(
+                        () -> {
+                            var root = instrumentation.getUiAutomation().getRootInActiveWindow();
+                            if (root == null) return false;
+                            for (var choice :
+                                    root.findAccessibilityNodeInfosByText(
+                                            "binding.drawer.status")) {
+                                if (choice.isCheckable())
+                                    return choice.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                            }
+                            return false;
+                        });
+                clickView(android.R.id.button1);
+                instrumentation.waitForIdleSync();
+                editor.onActivity(LogicEditorActivity::saveBlocks);
+                assertEquals(
+                        List.of("binding.drawer.status", "unchanged"),
+                        data.getBlocks(page.getJavaName(), click.getEventKey()).get(0).parameters);
+            }
+        }
+    }
+
+    @Test
+    public void drawerClickReferenceSavesSeparatelyFromPageClick() throws Exception {
+        try (var fixture = new ProjectEditorPersistenceTest.Fixture()) {
+            fixture.seed(false, false);
+            ProjectDataManager.reloadProjectFromData(fixture.id);
+            var data = ProjectDataManager.getProjectDataManager(fixture.id);
+            var page = ProjectDataManager.getFileManager(fixture.id).getFileByXmlName("main.xml");
+            page.options |= ProjectFileBean.OPTION_ACTIVITY_DRAWER;
+            var label = data.getViewBean(page.getXmlName(), "status");
+            data.addView(page.getDrawerXmlName(), label.clone());
+            String file = page.getJavaName();
+            data.addVariable(file, ExtraMenuBean.VARIABLE_TYPE_NUMBER, "counter");
+            var main = new EventBean(EventBean.EVENT_TYPE_VIEW, label.type, label.id, "onClick");
+            var drawer =
+                    new EventBean(
+                            EventBean.EVENT_TYPE_DRAWER_VIEW, label.type, label.id, "onClick");
+            data.addEventBean(file, main);
+            data.addEventBean(file, drawer);
+            data.putBlocks(
+                    file,
+                    main.getEventKey(),
+                    stack("11", "addSourceDirectly", "add source %s.inputOnly", "counter++;"));
+            data.putBlocks(
+                    file,
+                    drawer.getEventKey(),
+                    stack("21", "addSourceDirectly", "add source %s.inputOnly", "counter--;"));
+            var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            var intent = LogicEditorActivity.eventIntent(context, fixture.id, page, main);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(intent)) {
+                waitForBlocks(editor);
+                openSearch(editor, false);
+                clickRow("counter");
+                followReference(
+                        "counter--;",
+                        label.id,
+                        "onClick",
+                        "21",
+                        activity -> {
+                            assertEquals(drawer.getEventKey(), activity.getEventKey());
+                            var toast = activity.blockPane.findBlockByString("99");
+                            activity.setFieldValue(
+                                    (FieldBlockView) toast.childViews.get(0), "drawer");
+                            activity.saveBlocks();
+                        });
+                editor.onActivity(LogicEditorActivity::saveBlocks);
+                assertEquals(
+                        List.of("other"),
+                        data.getBlocks(file, main.getEventKey()).get(1).parameters);
+                assertEquals(
+                        List.of("drawer"),
+                        data.getBlocks(file, drawer.getEventKey()).get(1).parameters);
+            }
+            var drawerFile =
+                    new ProjectFileBean(
+                            ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, page.getDrawerName());
+            var fromProperties =
+                    LogicEditorActivity.eventIntent(context, fixture.id, drawerFile, drawer);
+            try (var editor = ActivityScenario.<LogicEditorActivity>launch(fromProperties)) {
+                waitForBlocks(editor);
+                editor.recreate();
+                waitForBlocks(editor);
+                editor.onActivity(
+                        activity -> {
+                            assertEquals(file, activity.projectFile.getJavaName());
+                            assertEquals(drawer.getEventKey(), activity.getEventKey());
+                            assertEquals(
+                                    List.of("drawer"),
+                                    activity.blockPane
+                                            .findBlockByString("99")
+                                            .getBean()
+                                            .parameters);
+                        });
+            }
+        }
     }
 
     @Test
@@ -255,16 +382,7 @@ public class VariableReferenceNavigationTest {
                         activity ->
                                 activity.getWindow()
                                         .addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
-                waitUntil(
-                        () -> {
-                            boolean[] ready = {false};
-                            editor.onActivity(
-                                    activity ->
-                                            ready[0] =
-                                                    activity.blockPane.getVisibility()
-                                                            == View.VISIBLE);
-                            return ready[0];
-                        });
+                waitForBlocks(editor);
                 openSearch(editor, true);
                 clickRow("rows");
                 followReference(
@@ -340,6 +458,16 @@ public class VariableReferenceNavigationTest {
 
     private static void followReference(String label, String target, String event, String blockId)
             throws Exception {
+        followReference(label, target, event, blockId, null);
+    }
+
+    private static void followReference(
+            String label,
+            String target,
+            String event,
+            String blockId,
+            Consumer<LogicEditorActivity> edit)
+            throws Exception {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         var monitor = instrumentation.addMonitor(LogicEditorActivity.class.getName(), null, false);
         LogicEditorActivity destination = null;
@@ -368,6 +496,7 @@ public class VariableReferenceNavigationTest {
                                 });
                         return located[0];
                     });
+            if (edit != null) instrumentation.runOnMainSync(() -> edit.accept(opened));
         } finally {
             if (destination != null) instrumentation.runOnMainSync(destination::finish);
             instrumentation.removeMonitor(monitor);

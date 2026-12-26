@@ -8,11 +8,11 @@ import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectSettings;
+import pro.sketchware.core.project.ViewReferences;
 
 public class EventCodeGenerator {
 
@@ -52,16 +52,9 @@ public class EventCodeGenerator {
             ViewBean fab = projectDataStore.getFabView(projectFileBean.getXmlName());
             views.add(fab);
         }
-        for (ViewBean view : views) {
-            viewEvents.add(
-                    new Event(
-                            this,
-                            isViewBindingEnabled
-                                    ? "binding."
-                                            + ViewBindingBuilder.generateParameterFromId(view.id)
-                                    : view.id,
-                            view.getClassInfo(),
-                            isViewBindingEnabled));
+        registerViews(views, false);
+        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+            registerViews(projectDataStore.getViews(projectFileBean.getDrawerXmlName()), true);
         }
 
         ArrayList<ComponentBean> components =
@@ -86,26 +79,17 @@ public class EventCodeGenerator {
             }
         }
 
-        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-            ArrayList<ViewBean> drawerViews =
-                    projectDataStore.getViews(projectFileBean.getDrawerXmlName());
-            for (ViewBean view : drawerViews) {
-                drawerViewEvents.add(
-                        new Event(
-                                this,
-                                isViewBindingEnabled
-                                        ? "binding.drawer."
-                                                + ViewBindingBuilder.generateParameterFromId(
-                                                        view.id)
-                                        : "_drawer_" + view.id,
-                                view.getClassInfo(),
-                                isViewBindingEnabled));
-            }
-        }
-
         processEvents(
                 projectDataStore.getEvents(projectFileBean.getJavaName()),
                 projectDataStore.getBlockMap(projectFileBean.getJavaName()));
+    }
+
+    private void registerViews(ArrayList<ViewBean> views, boolean drawer) {
+        var events = drawer ? drawerViewEvents : viewEvents;
+        for (ViewBean view : views) {
+            String name = ViewReferences.name(view.id, drawer, isViewBindingEnabled);
+            events.add(new Event(this, name, view.getClassInfo(), isViewBindingEnabled));
+        }
     }
 
     public String getOnActivityResultSwitchCases() {
@@ -186,8 +170,11 @@ public class EventCodeGenerator {
     private void processEvents(
             ArrayList<EventBean> events, HashMap<String, ArrayList<BlockBean>> logicBlocks) {
         for (EventBean eventBean : events) {
-            ArrayList<BlockBean> eventLogicBlocks =
-                    logicBlocks.get(eventBean.targetId + "_" + eventBean.eventName);
+            // Row binding is generated inside the adapter, where binding refers to the row.
+            if ("onBindCustomView".equals(eventBean.eventName)
+                    && (eventBean.eventType == EventBean.EVENT_TYPE_VIEW
+                            || eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW)) continue;
+            ArrayList<BlockBean> eventLogicBlocks = logicBlocks.get(eventBean.getEventKey());
             String eventLogic =
                     (eventLogicBlocks == null || eventLogicBlocks.isEmpty())
                             ? ""
@@ -201,7 +188,8 @@ public class EventCodeGenerator {
 
             switch (eventBean.eventType) {
                 case EventBean.EVENT_TYPE_VIEW:
-                    addViewListeners(eventBean.targetId, eventBean.eventName, eventLogic);
+                case EventBean.EVENT_TYPE_DRAWER_VIEW:
+                    addViewListeners(eventBean, eventLogic);
                     break;
 
                 case EventBean.EVENT_TYPE_COMPONENT:
@@ -228,10 +216,6 @@ public class EventCodeGenerator {
 
                 case EventBean.EVENT_TYPE_ACTIVITY:
                     addActivityEvent(eventBean.eventName, eventLogic);
-                    break;
-
-                case EventBean.EVENT_TYPE_DRAWER_VIEW:
-                    addDrawerEvents(eventBean.targetId, eventBean.eventName, eventLogic);
                     break;
 
                 default:
@@ -290,19 +274,6 @@ public class EventCodeGenerator {
         return sb.toString();
     }
 
-    private void addDrawerEvents(String targetId, String eventName, String eventLogic) {
-        for (Event next : drawerViewEvents) {
-            if (next.id.equals(
-                    isViewBindingEnabled
-                            ? "binding.drawer."
-                                    + ViewBindingBuilder.generateParameterFromId(targetId)
-                            : "_drawer_" + targetId)) {
-                next.addEvent(targetId, eventName, eventLogic);
-                return;
-            }
-        }
-    }
-
     public String generateDrawerEvents() {
         StringBuilder sb = new StringBuilder(4096);
         for (Event drawerViewEvent : drawerViewEvents) {
@@ -332,13 +303,12 @@ public class EventCodeGenerator {
         return imports;
     }
 
-    private void addViewListeners(String targetId, String eventName, String eventLogic) {
-        for (Event next : viewEvents) {
-            if (next.id.equals(
-                    isViewBindingEnabled
-                            ? "binding." + ViewBindingBuilder.generateParameterFromId(targetId)
-                            : targetId)) {
-                next.addEvent(targetId, eventName, eventLogic);
+    private void addViewListeners(EventBean event, String eventLogic) {
+        boolean drawer = event.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW;
+        String target = ViewReferences.name(event.targetId, drawer, isViewBindingEnabled);
+        for (Event next : drawer ? drawerViewEvents : viewEvents) {
+            if (next.id.equals(target)) {
+                next.addEvent(event.targetId, event.eventName, eventLogic);
                 return;
             }
         }

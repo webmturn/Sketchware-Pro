@@ -2,6 +2,7 @@ package pro.sketchware.beans;
 
 import androidx.annotation.NonNull;
 import java.util.ArrayList;
+import java.util.function.Predicate;
 import pro.sketchware.core.project.RemovedViewLogic;
 import pro.sketchware.util.format.ReflectiveToString;
 
@@ -120,6 +121,14 @@ public class HistoryViewBean extends ReflectiveToString {
 
     public RemovedViewLogic getRemovedLogic() {
         return removedLogic;
+    }
+
+    public boolean containsView(Predicate<ViewBean> matches) {
+        return (prevUpdateData != null && matches.test(prevUpdateData))
+                || (currentUpdateData != null && matches.test(currentUpdateData))
+                || (moveData != null && matches.test(moveData))
+                || (addedData != null && addedData.stream().anyMatch(matches))
+                || (removedData != null && removedData.stream().anyMatch(matches));
     }
 
     @Override

@@ -9,9 +9,7 @@ import pro.sketchware.beans.HistoryBlockBean;
 /**
  * Manages undo/redo history for block editing operations in the logic editor.
  *
- * <p>Each event handler has its own history stack, keyed by a composite string built via {@link
- * #buildKey(String, String, String)}. History entries are {@link HistoryBlockBean} objects that
- * record add, remove, move, and update actions.
+ * <p>Each event has its own history stack, keyed by the file and the event's block key.
  *
  * <p>This class is a singleton scoped by project ID ({@code scId}). Use {@link
  * #getInstance(String)} to obtain the instance and {@link #clearInstance()} to release it when the
@@ -37,18 +35,8 @@ public class BlockHistoryManager {
         positionMap = new HashMap<>();
     }
 
-    /**
-     * Builds a composite history key from file name, entry ID, and entry name.
-     *
-     * @param fileName the Java filename (e.g. {@code "MainActivity.java"})
-     * @param entryId the identifier segment for the logic entry (e.g. a target ID, MoreBlock name,
-     *     or {@code "onCreate"})
-     * @param entryName the logic entry name (e.g. {@code "onClick"}, {@code "moreBlock"}, or {@code
-     *     "initializeLogic"})
-     * @return the composite key in format {@code "fileName_entryId_entryName"}
-     */
-    public static String buildKey(String fileName, String entryId, String entryName) {
-        return fileName + "_" + entryId + "_" + entryName;
+    public static String buildKey(String fileName, String eventKey) {
+        return fileName + "_" + eventKey;
     }
 
     /**

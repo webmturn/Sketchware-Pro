@@ -3,6 +3,7 @@ package pro.sketchware.core.project;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import pro.sketchware.beans.HistoryViewBean;
 import pro.sketchware.beans.ViewBean;
 
@@ -24,25 +25,25 @@ public class ViewHistoryManager {
         positionMap = new HashMap<>();
     }
 
-    public static void clearInstance() {
-        ViewHistoryManager currentInstance = instance;
-        if (currentInstance != null) {
-            currentInstance.scId = "";
-            currentInstance.historyMap = null;
-            currentInstance.positionMap = null;
-        }
+    public static synchronized void clearInstance() {
         instance = null;
     }
 
-    public static ViewHistoryManager getInstance(String scId) {
-        if (instance == null) {
-            synchronized (ViewHistoryManager.class) {
-                if (instance == null || !instance.scId.equals(scId)) {
-                    instance = new ViewHistoryManager(scId);
-                }
-            }
-        }
+    static ViewHistoryManager forProject(String scId) {
+        var current = instance;
+        return current != null && current.scId.equals(scId) ? current : null;
+    }
+
+    public static synchronized ViewHistoryManager getInstance(String scId) {
+        if (forProject(scId) == null) instance = new ViewHistoryManager(scId);
         return instance;
+    }
+
+    public static void discardHistory(String scId, String layoutFileName) {
+        var current = forProject(scId);
+        if (current == null) return;
+        current.historyMap.remove(layoutFileName);
+        current.positionMap.remove(layoutFileName);
     }
 
     public final void trimFutureHistory(String layoutFileName) {
@@ -150,5 +151,29 @@ public class ViewHistoryManager {
         ArrayList<HistoryViewBean> entries = historyMap.get(layoutFileName);
         if (entries == null || position - 1 < 0) return null;
         return entries.get(position - 1).clone();
+    }
+
+    // A list may use a different row now, but undo can bring back its previous handler.
+    void renameRowViews(String layout, Map<String, String> names) {
+        for (var entries : historyMap.values()) {
+            for (var entry : entries) {
+                var logic = entry.getRemovedLogic();
+                if (logic != null) logic.renameRowViews(layout, names);
+            }
+        }
+    }
+
+    void discardInvalidRows(ProjectFileManager files) {
+        Predicate<ViewBean> missingRow =
+                view -> ViewReferences.hasCustomView(view) && !files.hasRowLayout(view.customView);
+        var layouts = historyMap.entrySet().iterator();
+        while (layouts.hasNext()) {
+            var layout = layouts.next();
+            if (layout.getValue().stream().anyMatch(step -> step.containsView(missingRow))) {
+                // One step can change both the row and the list ID. Older steps depend on that ID.
+                positionMap.remove(layout.getKey());
+                layouts.remove();
+            }
+        }
     }
 }

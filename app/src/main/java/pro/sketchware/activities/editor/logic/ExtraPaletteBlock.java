@@ -12,32 +12,28 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
-import java.util.Set;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.core.block.BlockTypeUtils;
 import pro.sketchware.core.block.ExtraBlockInfo;
 import pro.sketchware.core.block.view.BlockColorMapper;
-import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.codegen.BlockLoader;
 import pro.sketchware.core.codegen.BuiltinBlockLocalization;
 import pro.sketchware.core.codegen.ExtraBlockFile;
 import pro.sketchware.core.codegen.LayoutGenerator;
 import pro.sketchware.core.codegen.StringResource;
-import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.FileResConfig;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.core.resources.StringResourceResolver;
 import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
-import pro.sketchware.util.IdGenerator;
 import pro.sketchware.util.SketchwareUtil;
 
 /**
@@ -76,10 +72,9 @@ public class ExtraPaletteBlock {
     private final LogicClickListener clickListener;
     private final ExtraBlocks extraBlocks;
     private final FileResConfig frc;
-    private final HashMap<String, Object> mapSave = new HashMap<>();
+    private final HashMap<String, Boolean> widgetUsage = new HashMap<>();
     private final ProjectFileBean projectFile;
     private final Boolean isViewBindingEnabled;
-    private final LayoutGenerator layoutGenerator;
     public LogicEditorActivity logicEditor;
     private ArrayList<HashMap<String, Object>> cachedStringsListMap;
     private final Handler searchIndexHandler = new Handler(Looper.getMainLooper());
@@ -261,9 +256,6 @@ public class ExtraPaletteBlock {
         frc = new FileResConfig(sc_id);
         extraBlocks = new ExtraBlocks(logicEditor);
         clickListener = new LogicClickListener(logicEditor);
-        BuildConfig buildConfig = new BuildConfig();
-        buildConfig.sc_id = sc_id;
-        layoutGenerator = new LayoutGenerator(buildConfig, projectFile);
     }
 
     private boolean isWidgetUsed(String widgetType) {
@@ -272,49 +264,19 @@ public class ExtraPaletteBlock {
             return true;
         }
 
-        if (mapSave.containsKey(widgetType)) {
-            Object strValueInMapSave = mapSave.get(widgetType);
-            if (strValueInMapSave instanceof Boolean) {
-                return (boolean) strValueInMapSave;
-            } else {
-                return false;
-            }
-        }
-        if (eventName.equals("onBindCustomView")) {
-            var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-            var view = projectDataStore.getViewBean(xmlName, logicEditor.id);
-            if (view == null) {
-                // in case the View's in a Drawer
-                view = projectDataStore.getViewBean("_drawer_" + xmlName, logicEditor.id);
-            }
-            if (view == null) {
-                mapSave.put(widgetType, false);
-                return false;
-            }
-            String customView = view.customView;
-            if (customView != null && !customView.isEmpty()) {
-                for (ViewBean viewBean :
+        return widgetUsage.computeIfAbsent(
+                widgetType,
+                type ->
                         ProjectDataManager.getProjectDataManager(sc_id)
-                                .getViews(ProjectFileBean.getXmlName(customView))) {
-                    if (viewBean.getClassInfo().matchesType(widgetType)) {
-                        mapSave.put(widgetType, true);
-                        return true;
-                    }
-                }
-            }
-        } else if (ProjectDataManager.getProjectDataManager(sc_id)
-                .hasViewMatchingType(xmlName, widgetType)) {
-            mapSave.put(widgetType, true);
-            return true;
-        }
-        mapSave.put(widgetType, false);
-        return false;
+                                        .hasViewMatchingType(logicEditor.viewSelectorLayout(), type)
+                                || hasDrawerWidget(type));
     }
 
-    /*
-     * ExtraPaletteBlock#f(FieldBlockView) moved to mod.w3wide.menu.ExtraMenuBean#defineMenuSelector(FieldBlockView)
-     * for better block menu selections and to add new stuff easily.
-     */
+    private boolean hasDrawerWidget(String type) {
+        return projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                && ProjectDataManager.getProjectDataManager(sc_id)
+                        .hasViewMatchingType(projectFile.getDrawerXmlName(), type);
+    }
 
     public boolean hasExtraComponent(String componentType, String componentName) {
         return switch (componentType) {
@@ -560,8 +522,7 @@ public class ExtraPaletteBlock {
                 extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_NUMBER),
                 extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_STRING),
                 extraBlocks.isVariableUsed(ExtraMenuBean.VARIABLE_TYPE_MAP));
-        blockCustomViews();
-        blockDrawer();
+        blockViews();
         blockEvents();
         extraBlocks.eventBlocks();
         blockComponents();
@@ -591,129 +552,42 @@ public class ExtraPaletteBlock {
         }
     }
 
-    private void blockCustomViews() {
-        if (eventName.equals("onBindCustomView")) {
-            String viewId = logicEditor.id;
-            var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-            ViewBean viewBean = projectDataStore.getViewBean(xmlName, viewId);
-            if (viewBean == null) {
-                // Event is of a Drawer View
-                viewBean = projectDataStore.getViewBean("_drawer_" + xmlName, viewId);
-            }
-            if (viewBean == null) return;
-            String viewBeanCustomView = viewBean.customView;
-            if (viewBeanCustomView != null && !viewBeanCustomView.isEmpty()) {
-                ArrayList<ViewBean> customViews =
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getViews(ProjectFileBean.getXmlName(viewBeanCustomView));
-                for (int i = 0, customViewsSize = customViews.size(); i < customViewsSize; i++) {
-                    ViewBean customView = customViews.get(i);
-
-                    if (i == 0) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_custom_views),
-                                getTitleBgColor());
-                    }
-
-                    if (!customView.convert.equals("include")) {
-                        String typeName =
-                                customView.convert.isEmpty()
-                                        ? ViewBean.getViewTypeName(customView.type)
-                                        : IdGenerator.getLastPath(customView.convert);
-                        String resultId =
-                                isViewBindingEnabled
-                                        ? "binding."
-                                                + ViewBindingBuilder.generateParameterFromId(
-                                                        customView.id)
-                                        : customView.id;
-                        logicEditor
-                                .createPaletteBlockWithComponent(resultId, "v", typeName, "getVar")
-                                .setTag(resultId);
-                    }
-                }
-            }
+    private void blockViews() {
+        boolean row = "onBindCustomView".equals(eventName);
+        addViewBlocks(
+                logicEditor.viewSelectorLayout(),
+                row
+                        ? R.string.logic_editor_category_custom_views
+                        : R.string.logic_editor_category_views,
+                false);
+        if (row) {
             logicEditor.createPaletteBlock(" ", "notifyDataSetChanged");
             logicEditor.createPaletteBlock("c", "viewOnClick");
             logicEditor.createPaletteBlock("c", "viewOnLongClick");
             logicEditor.createPaletteBlock("c", "checkboxOnChecked");
             logicEditor.createPaletteBlock("b", "checkboxIsChecked");
-            return;
         }
-        ArrayList<ViewBean> views =
-                ProjectDataManager.getProjectDataManager(sc_id).getViews(xmlName);
-        for (int i = 0, viewsSize = views.size(); i < viewsSize; i++) {
-            ViewBean view = views.get(i);
-            Set<String> toNotAdd = layoutGenerator.readAttributesToReplace(view);
-
-            if (i == 0) {
-                logicEditor.addPaletteCategory(
-                        Helper.getResString(R.string.logic_editor_category_views),
-                        getTitleBgColor());
-            }
-
-            if (!view.convert.equals("include")) {
-                if (!toNotAdd.contains("android:id")) {
-                    String typeName =
-                            view.convert.isEmpty()
-                                    ? ViewBean.getViewTypeName(view.type)
-                                    : IdGenerator.getLastPath(view.convert);
-                    logicEditor
-                            .createPaletteBlockWithComponent(
-                                    isViewBindingEnabled
-                                            ? "binding."
-                                                    + ViewBindingBuilder.generateParameterFromId(
-                                                            view.id)
-                                            : view.id,
-                                    "v",
-                                    typeName,
-                                    "getVar")
-                            .setTag(
-                                    isViewBindingEnabled
-                                            ? "binding."
-                                                    + ViewBindingBuilder.generateParameterFromId(
-                                                            view.id)
-                                            : view.id);
-                }
-            }
+        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+            addViewBlocks(
+                    projectFile.getDrawerXmlName(),
+                    R.string.logic_editor_category_drawer_views,
+                    true);
         }
     }
 
-    private void blockDrawer() {
-        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-            ArrayList<ViewBean> drawerViews =
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .getViews(projectFile.getDrawerXmlName());
-            if (drawerViews != null) {
-                for (int i = 0, drawerViewsSize = drawerViews.size(); i < drawerViewsSize; i++) {
-                    ViewBean drawerView = drawerViews.get(i);
-
-                    if (i == 0) {
-                        logicEditor.addPaletteCategory(
-                                Helper.getResString(R.string.logic_editor_category_drawer_views),
-                                getTitleBgColor());
-                    }
-
-                    if (!drawerView.convert.equals("include")) {
-                        String id = "_drawer_" + drawerView.id;
-                        String typeName =
-                                drawerView.convert.isEmpty()
-                                        ? ViewBean.getViewTypeName(drawerView.type)
-                                        : IdGenerator.getLastPath(drawerView.convert);
-                        logicEditor
-                                .createPaletteBlockWithComponent(
-                                        isViewBindingEnabled
-                                                ? "binding.drawer."
-                                                        + ViewBindingBuilder
-                                                                .generateParameterFromId(
-                                                                        drawerView.id)
-                                                : id,
-                                        "v",
-                                        typeName,
-                                        "getVar")
-                                .setTag(id);
-                    }
-                }
+    private void addViewBlocks(String layout, int title, boolean drawer) {
+        var views = ProjectDataManager.getProjectDataManager(sc_id).getViews(layout);
+        boolean first = true;
+        for (var view : views) {
+            if (!LayoutGenerator.hasViewId(view)) continue;
+            if (first) {
+                logicEditor.addPaletteCategory(Helper.getResString(title), getTitleBgColor());
+                first = false;
             }
+            String id = ViewReferences.name(view.id, drawer, isViewBindingEnabled);
+            logicEditor
+                    .createPaletteBlockWithComponent(id, "v", view.getViewTypeName(), "getVar")
+                    .setTag(drawer ? ProjectFileBean.getDrawerName(view.id) : id);
         }
     }
 
@@ -1611,7 +1485,9 @@ public class ExtraPaletteBlock {
 
                         if (spinnerUsed) {
                             logicEditor.createPaletteBlock(" ", "spnSetData");
-                            logicEditor.createPaletteBlock(" ", "spnSetCustomViewData");
+                            if (!inOnBindCustomView || hasDrawerWidget("Spinner")) {
+                                logicEditor.createPaletteBlock(" ", "spnSetCustomViewData");
+                            }
                             logicEditor.createPaletteBlock(" ", "spnRefresh");
                             logicEditor.createPaletteBlock(" ", "spnSetSelection");
                             logicEditor.createPaletteBlock("d", "spnGetSelection");

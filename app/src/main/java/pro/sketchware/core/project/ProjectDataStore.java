@@ -8,6 +8,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
@@ -45,7 +47,13 @@ public class ProjectDataStore {
     private final ProjectLoadState viewLoadState = new ProjectLoadState();
 
     public boolean canSave() {
-        return logicLoadState.canSave() && viewLoadState.canSave();
+        if (!logicLoadState.canSave() || !viewLoadState.canSave()) return false;
+        // A section without an activity name (e.g. @_events) cannot be read back.
+        for (var sections :
+                List.of(eventMap, blockMap, variableMap, listMap, componentMap, moreBlockMap)) {
+            if (sections.containsKey("") || sections.containsKey(null)) return false;
+        }
+        return true;
     }
 
     public IOException getLoadFailure() {
@@ -78,14 +86,6 @@ public class ProjectDataStore {
         this.projectId = projectId;
         fileUtil = new EncryptedFileUtil();
         buildConfig = new BuildConfig();
-    }
-
-    private static boolean usesCustomViewLayout(int viewType) {
-        return viewType == ViewBean.VIEW_TYPE_WIDGET_LISTVIEW
-                || viewType == ViewBean.VIEW_TYPE_WIDGET_SPINNER
-                || viewType == ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW
-                || viewType == ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW
-                || viewType == ViewBeans.VIEW_TYPE_LAYOUT_VIEWPAGER;
     }
 
     /**
@@ -198,7 +198,8 @@ public class ProjectDataStore {
         if (!eventMap.containsKey(fileName)) return new ArrayList<>();
         ArrayList<EventBean> filteredEvents = new ArrayList<>();
         for (EventBean eventBean : eventMap.get(fileName)) {
-            if (eventBean.targetType == componentBean.type
+            if (eventBean.eventType == EventBean.EVENT_TYPE_COMPONENT
+                    && eventBean.targetType == componentBean.type
                     && eventBean.targetId.equals(componentBean.componentId))
                 filteredEvents.add(eventBean);
         }
@@ -244,38 +245,32 @@ public class ProjectDataStore {
      * @param fileManager the project file manager containing current file list
      */
     public void syncWithFileManager(ProjectFileManager fileManager) {
+        var history = ViewHistoryManager.forProject(projectId);
+        if (history != null) history.discardInvalidRows(fileManager);
         for (ProjectFileBean projectFileBean : fileManager.getActivities()) {
             if (!projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB))
                 removeFab(projectFileBean);
-            if (!projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER))
-                removeViewTypeEvents(projectFileBean.getJavaName());
+            if (!projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                removeDrawer(projectFileBean);
+            }
         }
-        ArrayList<String> viewKeysToRemove = new ArrayList<>();
-        for (Map.Entry<String, ArrayList<ViewBean>> entry : viewMap.entrySet()) {
-            String key = entry.getKey();
-            if (!fileManager.hasXmlName(key)) {
-                viewKeysToRemove.add(key);
+        var layouts = viewMap.entrySet().iterator();
+        while (layouts.hasNext()) {
+            var entry = layouts.next();
+            var layout = fileManager.getFileByXmlName(entry.getKey());
+            if (layout == null) {
+                ViewHistoryManager.discardHistory(projectId, entry.getKey());
+                layouts.remove();
                 continue;
             }
-            for (ViewBean viewBean : entry.getValue()) {
-                if (usesCustomViewLayout(viewBean.type)) {
-                    String customViewName = viewBean.customView;
-                    if (customViewName != null
-                            && customViewName.length() > 0
-                            && !customViewName.equals("none")) {
-                        boolean found = false;
-                        for (ProjectFileBean customView : fileManager.getCustomViews()) {
-                            if (customView.fileName.equals(viewBean.customView)) {
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) viewBean.customView = "";
-                    }
-                }
+            for (ViewBean view : entry.getValue()) {
+                if (!ViewReferences.hasCustomView(view)
+                        || fileManager.hasRowLayout(view.customView)) continue;
+                String previousRow = view.customView;
+                view.customView = "";
+                clearRowBinding(layout, view, previousRow, null);
             }
         }
-        for (String key : viewKeysToRemove) viewMap.remove(key);
         variableMap.entrySet().removeIf(entry -> !fileManager.hasJavaName(entry.getKey()));
         listMap.entrySet().removeIf(entry -> !fileManager.hasJavaName(entry.getKey()));
         moreBlockMap.entrySet().removeIf(entry -> !fileManager.hasJavaName(entry.getKey()));
@@ -374,42 +369,139 @@ public class ProjectDataStore {
                 break;
             }
         }
-        int fileType = fileBean.fileType;
-        if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-            removeTargetEvents(fileBean.getJavaName(), targetBean.id, false, removedLogic);
-            removeBlockReferences(
-                    fileBean.getJavaName(),
-                    targetBean.getClassInfo(),
+        if (fileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+            removePageTargetEvents(
+                    fileBean.getEventJavaName(),
                     targetBean.id,
-                    true,
+                    targetBean.customView,
                     removedLogic);
-        } else if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
-            ArrayList<Pair<String, String>> customViewPairs = new ArrayList<>();
-            for (Map.Entry<String, ArrayList<ViewBean>> entry : viewMap.entrySet()) {
-                for (ViewBean viewBean : entry.getValue()) {
-                    if (usesCustomViewLayout(viewBean.type)
-                            && viewBean.customView.equals(fileBean.fileName)) {
-                        String eventName = viewBean.id + "_onBindCustomView";
-                        String xmlKey = entry.getKey();
-                        customViewPairs.add(
-                                new Pair<>(
-                                        ProjectFileBean.getJavaName(
-                                                xmlKey.substring(0, xmlKey.lastIndexOf(".xml"))),
-                                        eventName));
-                    }
+        } else if (fileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER) {
+            removeEvents(
+                    fileBean.getEventJavaName(),
+                    event ->
+                            targetBean.id.equals(event.targetId)
+                                    && event.eventType == fileBean.getViewEventType(),
+                    targetBean.customView,
+                    removedLogic);
+        }
+        updateViewReferences(
+                fileBean,
+                ViewReferences.replacements(this, fileBean, targetBean.id, null),
+                removedLogic);
+    }
+
+    public void removeDrawer(ProjectFileBean activity) {
+        ViewHistoryManager.discardHistory(projectId, activity.getDrawerXmlName());
+        removeEvents(
+                activity.getJavaName(),
+                event -> event.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW);
+        var views = viewMap.remove(activity.getDrawerXmlName());
+        if (views == null) return;
+        var drawer =
+                new ProjectFileBean(
+                        ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, activity.getDrawerName());
+        var names = new HashMap<String, String>();
+        for (ViewBean view : views) {
+            names.putAll(ViewReferences.replacements(this, drawer, view.id, null));
+        }
+        updateViewReferences(drawer, names, null);
+    }
+
+    public void clearRowBinding(
+            ProjectFileBean layout, ViewBean list, String previousRow, RemovedViewLogic history) {
+        if (layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) return;
+        String opcode = ViewReferences.customViewOpcode(list.type);
+        if (opcode == null) return;
+        String file = layout.getEventJavaName();
+        int type = layout.getViewEventType();
+        removeEvents(
+                file,
+                event ->
+                        event.eventType == type
+                                && list.id.equals(event.targetId)
+                                && "onBindCustomView".equals(event.eventName),
+                previousRow,
+                history);
+        if (ViewReferences.hasCustomView(list)) return;
+
+        var names = ViewReferences.replacements(this, layout, list.id, null);
+        for (var entry : getBlockMap(file).entrySet()) {
+            if (type == EventBean.EVENT_TYPE_VIEW && entry.getKey().endsWith("_onBindCustomView"))
+                continue;
+            var blocks = entry.getValue();
+            var detached = new HashSet<String>();
+            for (var block : blocks) {
+                if (!opcode.equals(block.opCode) || block.parameters.isEmpty()) continue;
+                String target = block.parameters.get(0);
+                BlockBean field = null;
+                if (target.startsWith("@")) {
+                    field = RemovedViewLogic.findBlock(blocks, target.substring(1));
+                    if (field == null || !"getVar".equals(field.opCode)) continue;
+                }
+                if (!names.containsKey(field == null ? target : field.spec)) continue;
+                if (history != null)
+                    history.rememberReference(file, entry.getKey(), block, 0, field);
+                if (field != null) detached.add(target);
+                block.parameters.set(0, "");
+            }
+            if (detached.isEmpty()) continue;
+            for (var block : blocks) {
+                if (block.parameters != null) detached.removeAll(block.parameters);
+            }
+            blocks.removeIf(block -> detached.contains("@" + block.id));
+        }
+    }
+
+    public void renameViewReferences(ProjectFileBean layout, ViewBean view) {
+        for (var child : getViews(layout.getXmlName())) {
+            if (view.preId.equals(child.parent)) child.parent = view.id;
+        }
+        if (layout.fileType != ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
+            String file = layout.getEventJavaName();
+            int type = layout.getViewEventType();
+            var blocks = getBlockMap(file);
+            for (EventBean event : getEvents(file)) {
+                if (event.eventType != type || !view.preId.equals(event.targetId)) continue;
+                var body = blocks.remove(event.getEventKey());
+                event.targetId = view.id;
+                if (body != null) blocks.put(event.getEventKey(), body);
+            }
+        }
+        var names = ViewReferences.replacements(this, layout, view.preId, view.id);
+        updateViewReferences(layout, names, null);
+        if (layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
+            var history = ViewHistoryManager.forProject(projectId);
+            if (history != null) history.renameRowViews(layout.fileName, names);
+        }
+    }
+
+    private void updateViewReferences(
+            ProjectFileBean layout, Map<String, String> names, RemovedViewLogic history) {
+        if (layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
+            for (String xml : viewMap.keySet()) {
+                for (var adapter : getCustomViewBeans(xml)) {
+                    if (!layout.fileName.equals(adapter.customView)) continue;
+                    boolean drawer = xml.startsWith("_drawer_");
+                    String screen =
+                            xml.substring(
+                                    drawer ? "_drawer_".length() : 0,
+                                    xml.length() - ".xml".length());
+                    String file = ProjectFileBean.getJavaName(screen);
+                    int type =
+                            drawer ? EventBean.EVENT_TYPE_DRAWER_VIEW : EventBean.EVENT_TYPE_VIEW;
+                    String key = EventBean.getEventKey(type, adapter.id, "onBindCustomView");
+                    updateReferencesInStack(file, key, getBlocks(file, key), names, null, history);
                 }
             }
-            for (Pair<String, String> viewPair : customViewPairs) {
-                removeReferencesInStack(
-                        viewPair.first,
-                        viewPair.second,
-                        getBlocks(viewPair.first, viewPair.second),
-                        targetBean.getClassInfo(),
-                        targetBean.id,
-                        removedLogic);
-            }
-        } else if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER) {
-            removeTargetEvents(fileBean.getEventJavaName(), targetBean.id, true, removedLogic);
+            return;
+        }
+
+        boolean drawer = layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER;
+        String file = layout.getEventJavaName();
+        for (var entry : getBlockMap(file).entrySet()) {
+            // A row has its own unqualified IDs. Drawer fields are qualified in both scopes.
+            if (!drawer && entry.getKey().endsWith("_onBindCustomView")) continue;
+            updateReferencesInStack(file, entry.getKey(), entry.getValue(), names, null, history);
         }
     }
 
@@ -483,7 +575,7 @@ public class ProjectDataStore {
                             contentBuffer.append("\n");
                         }
                     }
-                    if (!sectionName.isEmpty() && contentBuffer.length() > 0)
+                    if (!sectionName.isEmpty())
                         parseLogicSection(
                                 sectionName,
                                 contentBuffer.toString(),
@@ -493,6 +585,10 @@ public class ProjectDataStore {
                                 parsedComponentMap,
                                 parsedEventMap,
                                 parsedBlockMap);
+                    for (var entry : parsedEventMap.entrySet()) {
+                        var blocks = parsedBlockMap.get(entry.getKey());
+                        if (blocks != null) migrateDrawerEvents(entry.getValue(), blocks);
+                    }
                     variableMap = parsedVariableMap;
                     listMap = parsedListMap;
                     moreBlockMap = parsedMoreBlockMap;
@@ -500,6 +596,34 @@ public class ProjectDataStore {
                     eventMap = parsedEventMap;
                     blockMap = parsedBlockMap;
                 });
+    }
+
+    private static void migrateDrawerEvents(
+            List<EventBean> events, Map<String, ArrayList<BlockBean>> blocks) {
+        Set<String> pageKeys = new HashSet<>();
+        for (var event : events) {
+            if (event.eventType != EventBean.EVENT_TYPE_DRAWER_VIEW) {
+                pageKeys.add(event.getEventKey());
+            }
+        }
+        for (var event : events) {
+            if (event.eventType != EventBean.EVENT_TYPE_DRAWER_VIEW) continue;
+            String key = event.getEventKey();
+            if (blocks.containsKey(key)) continue;
+            String oldKey =
+                    EventBean.getEventKey(
+                            EventBean.EVENT_TYPE_VIEW, event.targetId, event.eventName);
+            var body = blocks.get(oldKey);
+            if (body == null) continue;
+            if (pageKeys.contains(oldKey)) {
+                // Older projects used a single editable chain for both listeners.
+                var copy = new ArrayList<BlockBean>(body.size());
+                for (BlockBean block : body) copy.add(block.clone());
+                blocks.put(key, copy);
+            } else {
+                blocks.put(key, blocks.remove(oldKey));
+            }
+        }
     }
 
     /**
@@ -531,8 +655,7 @@ public class ProjectDataStore {
      */
     public void addEvent(
             String fileName, int eventType, int targetType, String targetId, String eventName) {
-        if (!eventMap.containsKey(fileName)) eventMap.put(fileName, new ArrayList<>());
-        eventMap.get(fileName).add(new EventBean(eventType, targetType, targetId, eventName));
+        addEventBean(fileName, new EventBean(eventType, targetType, targetId, eventName));
     }
 
     /**
@@ -563,70 +686,49 @@ public class ProjectDataStore {
                 .add(new ComponentBean(componentType, componentId, parameterValue));
     }
 
-    /**
-     * Removes or clears block references to a deleted view/component across all event handlers in
-     * the given file.
-     *
-     * @param fileName the Java filename key
-     * @param classInfo the class info of the removed element
-     * @param targetId the ID of the removed element
-     * @param skipCustomView if {@code true}, skips onBindCustomView event handlers
-     */
-    public void removeBlockReferences(
-            String fileName, ClassInfo classInfo, String targetId, boolean skipCustomView) {
-        removeBlockReferences(fileName, classInfo, targetId, skipCustomView, null);
-    }
-
-    private void removeBlockReferences(
-            String fileName,
-            ClassInfo classInfo,
-            String targetId,
-            boolean skipCustomView,
-            RemovedViewLogic removedLogic) {
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return;
-        for (Map.Entry<String, ArrayList<BlockBean>> entry : blockEntryMap.entrySet()) {
-            if (skipCustomView
-                    && entry.getKey()
-                            .substring(entry.getKey().lastIndexOf("_") + 1)
-                            .equals("onBindCustomView")) continue;
-            removeReferencesInStack(
-                    fileName, entry.getKey(), entry.getValue(), classInfo, targetId, removedLogic);
-        }
-    }
-
-    private static void removeReferencesInStack(
-            String fileName,
+    static void updateReferencesInStack(
+            String file,
             String key,
-            ArrayList<BlockBean> blocks,
-            ClassInfo classInfo,
-            String targetId,
-            RemovedViewLogic removedLogic) {
-        if (blocks == null) return;
+            List<BlockBean> blocks,
+            Map<String, String> names,
+            ClassInfo component,
+            RemovedViewLogic history) {
+        var removedIds = new HashSet<String>();
         for (int i = blocks.size() - 1; i >= 0; i--) {
-            BlockBean block = blocks.get(i);
-            ClassInfo blockClassInfo = block.getClassInfo();
-            if (blockClassInfo != null
-                    && blockClassInfo.isExactType(classInfo.getClassName())
-                    && block.spec.equals(targetId)) {
-                if (removedLogic != null) removedLogic.rememberBlock(fileName, key, i, block);
+            var block = blocks.get(i);
+            String replacement = names.get(block.spec);
+            if (replacement == null) continue;
+            var type = block.getClassInfo();
+            if (type == null) continue;
+            boolean matches =
+                    component == null ? type.isView() : type.isExactType(component.getClassName());
+            if (!matches) continue;
+            if (replacement.isEmpty()) {
+                if (history != null) history.rememberBlock(file, key, i, block);
+                removedIds.add("@" + block.id);
                 blocks.remove(i);
-                continue;
+            } else {
+                block.spec = replacement;
             }
-            var parameterTypes = block.getParamClassInfo();
-            if (block.parameters == null) continue;
-            for (int slot = 0;
-                    slot < Math.min(parameterTypes.size(), block.parameters.size());
-                    slot++) {
-                ClassInfo parameterType = parameterTypes.get(slot);
-                if (parameterType != null
-                        && classInfo.isAssignableFrom(parameterType)
-                        && targetId.equals(block.parameters.get(slot))) {
-                    if (removedLogic != null) {
-                        removedLogic.rememberReference(fileName, key, block, slot);
-                    }
-                    block.parameters.set(slot, "");
+        }
+        for (var block : blocks) {
+            if (block.parameters == null || block.parameters.isEmpty()) continue;
+            var slots = block.getParamClassInfo();
+            for (int i = 0; i < block.parameters.size(); i++) {
+                String value = block.parameters.get(i);
+                String replacement = names.get(value);
+                if (removedIds.contains(value)) {
+                    replacement = "";
+                } else {
+                    if (replacement == null || i >= slots.size()) continue;
+                    var slot = slots.get(i);
+                    if (slot == null) continue;
+                    boolean matches =
+                            component == null ? slot.isView() : component.isAssignableFrom(slot);
+                    if (!matches) continue;
                 }
+                if (history != null) history.rememberReference(file, key, block, i, null);
+                block.parameters.set(i, replacement);
             }
         }
     }
@@ -722,6 +824,15 @@ public class ProjectDataStore {
                 StringBuilder contentBuilder = new StringBuilder();
                 for (EventBean eventBean : events) {
                     contentBuilder.append(gson.toJson(eventBean)).append("\n");
+                    // An empty drawer section prevents re-importing the page's blocks on reload.
+                    if (eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW
+                            && getBlocks(entry.getKey(), eventBean.getEventKey()).isEmpty()) {
+                        buffer.append("@")
+                                .append(entry.getKey())
+                                .append("_")
+                                .append(eventBean.getEventKey())
+                                .append("\n\n");
+                    }
                 }
                 buffer.append("@").append(entry.getKey()).append("_events").append("\n");
                 buffer.append(contentBuilder).append("\n");
@@ -836,7 +947,7 @@ public class ProjectDataStore {
 
     public void removeFab(ProjectFileBean fileBean) {
         if (fabMap.containsKey(fileBean.getXmlName())) fabMap.remove(fileBean.getXmlName());
-        removeEventsByTarget(fileBean.getJavaName(), "_fab");
+        removePageTargetEvents(fileBean.getJavaName(), "_fab", null, null);
     }
 
     public void removeMapViews(ProjectLibraryBean libraryBean, ProjectFileManager fileManager) {
@@ -905,9 +1016,17 @@ public class ProjectDataStore {
         ArrayList<ComponentBean> components = componentMap.get(fileName);
         if (!components.contains(componentBean)) return;
         components.remove(componentBean);
-        removeEventsByTarget(fileName, componentBean.componentId);
-        removeBlockReferences(
-                fileName, componentBean.getClassInfo(), componentBean.componentId, false);
+        removePageTargetEvents(fileName, componentBean.componentId, null, null);
+        var names = Collections.singletonMap(componentBean.componentId, "");
+        for (var entry : getBlockMap(fileName).entrySet()) {
+            updateReferencesInStack(
+                    fileName,
+                    entry.getKey(),
+                    entry.getValue(),
+                    names,
+                    componentBean.getClassInfo(),
+                    null);
+        }
         buildConfig.constVarComponent.handleDeleteComponent(componentBean.componentId);
     }
 
@@ -1095,22 +1214,13 @@ public class ProjectDataStore {
         return filteredViews;
     }
 
-    public void removeEvent(String fileName, String targetId, String eventName) {
-        if (!eventMap.containsKey(fileName)) return;
-        ArrayList<EventBean> events = eventMap.get(fileName);
-        if (events == null) return;
-        for (int i = events.size() - 1; i >= 0; i--) {
-            EventBean eventBean = events.get(i);
-            if (eventBean.targetId.equals(targetId) && eventName.equals(eventBean.eventName)) {
-                events.remove(i);
-                HashMap<String, ArrayList<BlockBean>> fileBlocks =
-                        blockMap != null ? blockMap.get(fileName) : null;
-                if (fileBlocks != null) {
-                    String eventKey = eventBean.targetId + "_" + eventBean.eventName;
-                    fileBlocks.remove(eventKey);
-                }
-            }
-        }
+    public void removeEvent(String fileName, EventBean event) {
+        removeEvents(
+                fileName,
+                existing ->
+                        existing.eventType == event.eventType
+                                && existing.targetId.equals(event.targetId)
+                                && existing.eventName.equals(event.eventName));
     }
 
     public boolean hasViewBackup() {
@@ -1170,12 +1280,7 @@ public class ProjectDataStore {
         ArrayList<ViewBean> viewBeans = viewMap.get(xmlName);
         if (viewBeans == null) return customViews;
         for (ViewBean viewBean : viewBeans) {
-            if (usesCustomViewLayout(viewBean.type)) {
-                String customViewName = viewBean.customView;
-                if (customViewName != null
-                        && customViewName.length() > 0
-                        && !viewBean.customView.equals("none")) customViews.add(viewBean);
-            }
+            if (ViewReferences.hasCustomView(viewBean)) customViews.add(viewBean);
         }
         return customViews;
     }
@@ -1302,7 +1407,8 @@ public class ProjectDataStore {
             HashMap<String, ArrayList<EventBean>> targetEventMap,
             HashMap<String, HashMap<String, ArrayList<BlockBean>>> targetBlockMap)
             throws IOException {
-        if (sectionContent.length() <= 0) return;
+        if (sectionContent.isEmpty()
+                && !sectionKey.contains(".java_" + EventBean.DRAWER_KEY_PREFIX)) return;
         try {
             ProjectDataParser parser = new ProjectDataParser(sectionKey);
             String parsedFileName = parser.getFileName();
@@ -1337,13 +1443,13 @@ public class ProjectDataStore {
                                     parser.parseDataStrict(sectionContent));
                     break;
                 case EVENT_BLOCK:
-                    if (!targetBlockMap.containsKey(parsedFileName)) {
-                        targetBlockMap.put(
-                                parsedFileName, new HashMap<String, ArrayList<BlockBean>>());
-                    }
+                    ArrayList<BlockBean> blocks =
+                            sectionContent.isEmpty()
+                                    ? new ArrayList<>()
+                                    : parser.parseDataStrict(sectionContent);
                     targetBlockMap
-                            .get(parsedFileName)
-                            .put(parser.getBlockKey(), parser.parseDataStrict(sectionContent));
+                            .computeIfAbsent(parsedFileName, ignored -> new HashMap<>())
+                            .put(parser.getBlockKey(), blocks);
                     break;
                 default:
                     throw new IOException("Unexpected logic section type");
@@ -1438,51 +1544,50 @@ public class ProjectDataStore {
         }
     }
 
-    public void removeBlockEntry(String fileName, String blockKey) {
-        if (!blockMap.containsKey(fileName)) return;
-        HashMap<String, ArrayList<BlockBean>> blockEntryMap = blockMap.get(fileName);
-        if (blockEntryMap == null) return;
-        blockEntryMap.remove(blockKey);
-    }
-
-    public void removeViewTypeEvents(String fileName) {
-        if (!eventMap.containsKey(fileName)) return;
-        ArrayList<EventBean> events = eventMap.get(fileName);
-        events.removeIf(event -> event.eventType == 4);
-    }
-
-    public void removeViewEventsByTarget(String fileName, String targetId) {
-        removeTargetEvents(fileName, targetId, true, null);
-    }
-
     public final boolean saveLogicFile(String filePath) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
         return ProjectMetadataFile.write(fileUtil, filePath, this::serializeLogicData);
     }
 
-    public void removeEventsByTarget(String fileName, String targetId) {
-        removeTargetEvents(fileName, targetId, false, null);
+    private void removePageTargetEvents(
+            String fileName, String targetId, String row, RemovedViewLogic removedLogic) {
+        // Page widgets and components share IDs. Drawer widgets have their own layout.
+        removeEvents(
+                fileName,
+                event ->
+                        targetId.equals(event.targetId)
+                                && (event.eventType == EventBean.EVENT_TYPE_VIEW
+                                        || event.eventType == EventBean.EVENT_TYPE_COMPONENT),
+                row,
+                removedLogic);
     }
 
-    private void removeTargetEvents(
-            String fileName, String targetId, boolean drawerOnly, RemovedViewLogic removedLogic) {
+    private void removeEvents(String fileName, Predicate<EventBean> matches) {
+        removeEvents(fileName, matches, null, null);
+    }
+
+    private void removeEvents(
+            String fileName,
+            Predicate<EventBean> matches,
+            String row,
+            RemovedViewLogic removedLogic) {
         ArrayList<EventBean> events = eventMap.get(fileName);
         if (events == null) return;
-        HashMap<String, ArrayList<BlockBean>> fileBlocks =
-                blockMap != null ? blockMap.get(fileName) : null;
+        var fileBlocks = blockMap.get(fileName);
         for (int i = events.size() - 1; i >= 0; i--) {
             EventBean eventBean = events.get(i);
-            if (!eventBean.targetId.equals(targetId)
-                    || (drawerOnly && eventBean.eventType != EventBean.EVENT_TYPE_DRAWER_VIEW)) {
-                continue;
-            }
+            if (!matches.test(eventBean)) continue;
             if (removedLogic != null) removedLogic.rememberEvent(fileName, i, eventBean);
             events.remove(i);
-            if (!drawerOnly && fileBlocks != null) {
+            if (fileBlocks != null) {
                 String key = eventBean.getEventKey();
                 var blocks = fileBlocks.remove(key);
                 if (blocks != null && removedLogic != null) {
-                    removedLogic.rememberEventBlocks(fileName, key, blocks);
+                    removedLogic.rememberEventBlocks(
+                            fileName,
+                            key,
+                            blocks,
+                            "onBindCustomView".equals(eventBean.eventName) ? row : null);
                 }
             }
         }

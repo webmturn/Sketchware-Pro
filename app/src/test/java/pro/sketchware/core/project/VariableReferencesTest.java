@@ -104,9 +104,9 @@ public class VariableReferencesTest {
     @Test
     public void undoAndRedoKeepTheRenamedSelectorAndTheOriginalText() {
         var history = new BlockHistoryManager("test");
-        String event = BlockHistoryManager.buildKey(PAGE, "onCreate", "initializeLogic");
+        String event = BlockHistoryManager.buildKey(PAGE, "onCreate_initializeLogic");
         String otherPage =
-                BlockHistoryManager.buildKey("OtherActivity.java", "onCreate", "initializeLogic");
+                BlockHistoryManager.buildKey("OtherActivity.java", "onCreate_initializeLogic");
         var before =
                 block(
                         "1",

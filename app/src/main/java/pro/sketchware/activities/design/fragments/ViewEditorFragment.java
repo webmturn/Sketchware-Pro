@@ -114,7 +114,13 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     SketchwareUtil.toast(Helper.getResString(R.string.common_word_deleted));
                 });
         viewProperty.setOnEventClickListener(
-                eventBean -> toLogicEditorActivity(eventBean.targetId, eventBean.eventName));
+                event -> {
+                    Intent intent =
+                            LogicEditorActivity.eventIntent(
+                                    requireContext(), sc_id, projectFileBean, event);
+                    intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    startActivity(intent);
+                });
         viewProperty.setOnPropertyTargetChangeListener(viewEditor::updateSelection);
         viewEditor.setOnWidgetSelectedListener(
                 new BuildCallback() {
@@ -193,16 +199,6 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         }
         updateViewDisplay(viewBean);
         viewProperty.refreshPropertyGroups();
-    }
-
-    private void toLogicEditorActivity(String eventId, String eventName) {
-        Intent intent = new Intent(requireContext(), LogicEditorActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("id", eventId);
-        intent.putExtra("event", eventName);
-        intent.putExtra("project_file", projectFileBean);
-        requireContext().startActivity(intent);
     }
 
     public void loadViews(ArrayList<ViewBean> viewBeans) {

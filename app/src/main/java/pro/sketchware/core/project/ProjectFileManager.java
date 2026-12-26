@@ -236,6 +236,11 @@ public class ProjectFileManager {
         this.activities = activities;
     }
 
+    public boolean hasRowLayout(String name) {
+        var row = getFileByXmlName(ProjectFileBean.getXmlName(name));
+        return row != null && row.fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW;
+    }
+
     public ProjectFileBean getFileByXmlName(String xmlName) {
         for (ProjectFileBean projectFileBean : activities) {
             if (projectFileBean.getXmlName().equals(xmlName)) return projectFileBean;

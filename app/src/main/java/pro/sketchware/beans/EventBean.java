@@ -4,7 +4,6 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import com.google.gson.annotations.Expose;
 import pro.sketchware.R;
-import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.util.Helper;
 
@@ -47,6 +46,7 @@ public class EventBean extends CollapsibleBean implements Parcelable {
     public static final int EVENT_TYPE_ETC = 5;
 
     public static final String SEPARATOR = "_";
+    public static final String DRAWER_KEY_PREFIX = "drawer:";
 
     @Expose public String eventName;
     @Expose public int eventType;
@@ -88,21 +88,6 @@ public class EventBean extends CollapsibleBean implements Parcelable {
         };
     }
 
-    /**
-     * Deletes this event and its associated block chain from the project data store.
-     *
-     * @param sc_id the project identifier
-     * @param event the event to delete
-     * @param projectFileBean the file containing this event
-     */
-    public static void deleteEvent(String sc_id, EventBean event, ProjectFileBean projectFileBean) {
-        ProjectDataManager.getProjectDataManager(sc_id)
-                .removeEvent(projectFileBean.getJavaName(), event.targetId, event.eventName);
-        ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-        String javaName = projectFileBean.getJavaName();
-        projectDataStore.removeBlockEntry(javaName, event.targetId + "_" + event.eventName);
-    }
-
     public static int getEventTypeBgRes(int eventType) {
         return switch (eventType) {
             case EVENT_TYPE_VIEW -> R.drawable.bg_event_type_view;
@@ -137,14 +122,14 @@ public class EventBean extends CollapsibleBean implements Parcelable {
         return 0;
     }
 
-    /**
-     * Returns the composite key used to identify this event's block chain in the block map (format:
-     * {@code "targetId_eventName"}).
-     *
-     * @return the event key string
-     */
     public String getEventKey() {
-        return targetId + SEPARATOR + eventName;
+        return getEventKey(eventType, targetId, eventName);
+    }
+
+    public static String getEventKey(int eventType, String targetId, String eventName) {
+        // A colon can't occur in a view ID, even when an imported ID starts with "_drawer_".
+        String key = targetId + SEPARATOR + eventName;
+        return eventType == EVENT_TYPE_DRAWER_VIEW ? DRAWER_KEY_PREFIX + key : key;
     }
 
     public void print() {}

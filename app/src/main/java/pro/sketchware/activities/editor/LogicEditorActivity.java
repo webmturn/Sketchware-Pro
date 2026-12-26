@@ -65,6 +65,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -94,6 +95,7 @@ import pro.sketchware.activities.resourceseditor.ResourcesEditorActivity;
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.BlockCollectionBean;
 import pro.sketchware.beans.ComponentBean;
+import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.HistoryBlockBean;
 import pro.sketchware.beans.MoreBlockCollectionBean;
 import pro.sketchware.beans.ProjectFileBean;
@@ -108,7 +110,6 @@ import pro.sketchware.core.block.view.BlockView;
 import pro.sketchware.core.block.view.DefinitionBlockView;
 import pro.sketchware.core.block.view.FieldBlockView;
 import pro.sketchware.core.build.ProjectFilePaths;
-import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.callback.BlockSizeListener;
 import pro.sketchware.core.codegen.BlockInterpreter;
 import pro.sketchware.core.codegen.EventRegistry;
@@ -119,7 +120,6 @@ import pro.sketchware.core.project.BlockCollectionManager;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.BlockHistoryManager;
 import pro.sketchware.core.project.BlockVariable;
-import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
@@ -128,6 +128,7 @@ import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwareConstants;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.core.validation.IdentifierValidator;
 import pro.sketchware.databinding.ImagePickerItemBinding;
 import pro.sketchware.databinding.SearchWithRecyclerViewBinding;
@@ -136,7 +137,6 @@ import pro.sketchware.graphics.VectorDrawableLoader;
 import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.FontPreview;
 import pro.sketchware.util.Helper;
-import pro.sketchware.util.IdGenerator;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.MapValueHelper;
 import pro.sketchware.util.SketchToast;
@@ -166,6 +166,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     public String scId = "";
     public String id = "";
     public String eventName = "";
+    private int eventType;
     private String pendingScrollBlockId = null;
     private Vibrator vibrator;
     private LinearLayout paletteLayout, paletteArea;
@@ -463,11 +464,15 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         invalidateOptionsMenu();
     }
 
+    public String getEventKey() {
+        return EventBean.getEventKey(eventType, id, eventName);
+    }
+
     public void saveBlocks() {
         if (!blocksLoaded) return;
         ProjectDataStore projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         String javaName = projectFile.getJavaName();
-        projectDataStore.putBlocks(javaName, id + "_" + eventName, blockPane.getBlocks());
+        projectDataStore.putBlocks(javaName, getEventKey(), blockPane.getBlocks());
     }
 
     public void showAddListDialog() {
@@ -1104,20 +1109,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                     } else {
                         if (block.childViews.get(i) instanceof FieldBlockView ss) {
                             String javaName = projectFile.getJavaName();
-                            String xmlName = projectFile.getXmlName();
-                            if (eventName.equals("onBindCustomView")) {
-                                var projectDataStore =
-                                        ProjectDataManager.getProjectDataManager(scId);
-                                var view = projectDataStore.getViewBean(xmlName, id);
-                                if (view == null) {
-                                    // Event is of a Drawer View
-                                    view = projectDataStore.getViewBean("_drawer_" + xmlName, id);
-                                }
-                                String customView = view.customView;
-                                if (customView != null) {
-                                    xmlName = ProjectFileBean.getXmlName(customView);
-                                }
-                            }
+                            String xmlName = viewSelectorLayout();
 
                             if (!parameter.isEmpty()) {
                                 if (ss.blockType.equals("m")) {
@@ -1894,10 +1886,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         return linearLayout;
     }
 
-    public RadioButton createViewRadioButton(String type, String id) {
-        if (isViewBindingEnabled) {
-            id = ViewBindingBuilder.generateParameterFromId(id);
-        }
+    private RadioButton createViewRadioButton(String type, String id) {
         RadioButton radioButton = new RadioButton(this);
         radioButton.setText(type + " : " + id);
         radioButton.setTag(id);
@@ -2062,56 +2051,51 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         viewLogicEditor.setLayoutParams(layoutParams);
     }
 
+    public String viewSelectorLayout() {
+        if (!"onBindCustomView".equals(eventName)) return projectFile.getXmlName();
+        String layout =
+                eventType == EventBean.EVENT_TYPE_DRAWER_VIEW
+                        ? projectFile.getDrawerXmlName()
+                        : projectFile.getXmlName();
+        var adapter = ProjectDataManager.getProjectDataManager(scId).getViewBean(layout, id);
+        return adapter != null && ViewReferences.hasCustomView(adapter)
+                ? ProjectFileBean.getXmlName(adapter.customView)
+                : null;
+    }
+
+    private void addViewChoices(
+            RadioGroup choices, FieldBlockView field, List<ViewBean> views, boolean drawer) {
+        String expected = field.getClassInfo().getClassName();
+        var selected = ViewReferences.find(views, field.getArgValue().toString(), drawer);
+        for (var view : views) {
+            if (!LayoutGenerator.hasViewId(view)) continue;
+            if (!drawer
+                    && "onBindCustomView".equals(eventName)
+                    && field.parentBlock.opCode.equals(ViewReferences.customViewOpcode(view.type)))
+                continue;
+            var type = view.getClassInfo();
+            if (!type.matchesType(expected)
+                    && !(expected.equals("CheckBox") && type.matchesType("CompoundButton")))
+                continue;
+            String value = ViewReferences.selectorValue(view.id, drawer, isViewBindingEnabled);
+            var choice = createViewRadioButton(view.getViewTypeName(), value);
+            choices.addView(choice);
+            if (selected == view) choices.check(choice.getId());
+        }
+    }
+
     public void showViewSelector(FieldBlockView fieldBlock) {
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         View customView = ViewUtil.inflateLayout(this, R.layout.property_popup_selector_single);
-        ViewGroup viewGroup = customView.findViewById(R.id.rg_content);
-        String xmlName = projectFile.getXmlName();
-
-        if (eventName.equals("onBindCustomView")) {
-            var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-            var view = projectDataStore.getViewBean(xmlName, id);
-            if (view == null) {
-                view = projectDataStore.getViewBean("_drawer_" + xmlName, id);
-            }
-            if (view != null && view.customView != null) {
-                xmlName = ProjectFileBean.getXmlName(view.customView);
-            }
-        }
-
+        RadioGroup viewGroup = customView.findViewById(R.id.rg_content);
         dialog.setTitle(R.string.logic_editor_title_select_view);
-        ArrayList<ViewBean> views =
-                ProjectDataManager.getProjectDataManager(scId).getViews(xmlName);
-        for (ViewBean viewBean : views) {
-            String convert = viewBean.convert;
-            String typeName =
-                    convert.isEmpty()
-                            ? ViewBean.getViewTypeName(viewBean.type)
-                            : IdGenerator.getLastPath(convert);
-            if (!convert.equals("include")) {
-                Set<String> toNotAdd =
-                        new LayoutGenerator(new BuildConfig(), projectFile)
-                                .readAttributesToReplace(viewBean);
-                if (!toNotAdd.contains("android:id")) {
-                    String classInfo = fieldBlock.getClassInfo().getClassName();
-                    if ((classInfo.equals("CheckBox")
-                                    && viewBean.getClassInfo().matchesType("CompoundButton"))
-                            || viewBean.getClassInfo().matchesType(classInfo)) {
-                        viewGroup.addView(createViewRadioButton(typeName, viewBean.id));
-                    }
-                }
-                ExtraMenuBean.setupSearchView(customView, viewGroup);
-            }
+        var data = ProjectDataManager.getProjectDataManager(scId);
+        addViewChoices(viewGroup, fieldBlock, data.getViews(viewSelectorLayout()), false);
+        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+            addViewChoices(
+                    viewGroup, fieldBlock, data.getViews(projectFile.getDrawerXmlName()), true);
         }
-
-        for (int i = 0; i < viewGroup.getChildCount(); i++) {
-            RadioButton radioButton = (RadioButton) viewGroup.getChildAt(i);
-            String argValue = fieldBlock.getArgValue().toString();
-            if (argValue.equals(radioButton.getTag().toString())) {
-                radioButton.setChecked(true);
-                break;
-            }
-        }
+        ExtraMenuBean.setupSearchView(customView, viewGroup);
 
         dialog.setView(customView);
         dialog.setNeutralButton(
@@ -2127,13 +2111,9 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         dialog.setPositiveButton(
                 R.string.common_word_select,
                 (v, which) -> {
-                    for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                        RadioButton radioButton = (RadioButton) viewGroup.getChildAt(i);
-                        if (radioButton.isChecked()) {
-                            setFieldValue(fieldBlock, radioButton.getTag());
-                            break;
-                        }
-                    }
+                    RadioButton selected =
+                            viewGroup.findViewById(viewGroup.getCheckedRadioButtonId());
+                    if (selected != null) setFieldValue(fieldBlock, selected.getTag());
                     v.dismiss();
                 });
         dialog.setNegativeButton(R.string.common_word_cancel, null);
@@ -2146,7 +2126,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
 
     @Override
     public void finish() {
-        BlockHistoryManager.getInstance(scId).removeHistory(buildHistoryKey());
+        if (projectFile != null)
+            BlockHistoryManager.getInstance(scId).removeHistory(buildHistoryKey());
         super.finish();
     }
 
@@ -2420,7 +2401,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                 projectFile.getJavaName(),
                 variable,
                 packageName,
-                id + "_" + eventName,
+                getEventKey(),
                 blockPane.getCanvasBlocks());
     }
 
@@ -2611,24 +2592,35 @@ public class LogicEditorActivity extends BaseAppCompatActivity
             scId = getIntent().getStringExtra("sc_id");
             id = getIntent().getStringExtra("id");
             eventName = getIntent().getStringExtra("event");
+            eventType = getIntent().getIntExtra("event_type", EventBean.EVENT_TYPE_VIEW);
             pendingScrollBlockId = getIntent().getStringExtra("scroll_to_block_id");
             parcelable = getIntent().getParcelableExtra("project_file");
         } else {
             scId = savedInstanceState.getString("sc_id");
             id = savedInstanceState.getString("id");
             eventName = savedInstanceState.getString("event");
+            eventType = savedInstanceState.getInt("event_type", EventBean.EVENT_TYPE_VIEW);
             pendingScrollBlockId = savedInstanceState.getString("scroll_to_block_id");
             parcelable = savedInstanceState.getParcelable("project_file");
         }
-        if (parcelable == null) {
+        if (parcelable == null || scId == null || scId.isEmpty()) {
             finish();
             return;
+        }
+        ProjectFileBean layout = (ProjectFileBean) parcelable;
+        projectFile = ProjectDataManager.getFileManager(scId).getActivityForLayout(layout);
+        if (projectFile == null) {
+            finish();
+            return;
+        }
+        if (layout.fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER
+                && eventType == EventBean.EVENT_TYPE_VIEW) {
+            eventType = EventBean.EVENT_TYPE_DRAWER_VIEW;
         }
         isViewBindingEnabled =
                 new ProjectSettings(scId)
                         .getValue(ProjectSettings.SETTING_ENABLE_VIEWBINDING, "false")
                         .equals("true");
-        projectFile = (ProjectFileBean) parcelable;
         dummyOffsetY = (int) ViewUtil.dpToPx(getContext(), (float) dummyOffsetY);
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
@@ -2641,7 +2633,11 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         isVibrationEnabled = new SharedPrefsHelper(getContext(), "P12").getBoolean("P12I0", true);
         minDist = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        toolbar.setTitle(id.equals("_fab") ? "fab" : MoreblockSpecUtils.getMbName(id));
+        String target = id.equals("_fab") ? "fab" : MoreblockSpecUtils.getMbName(id);
+        if (eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
+            target = getString(R.string.common_word_drawer) + " · " + target;
+        }
+        toolbar.setTitle(target);
         toolbar.setSubtitle(
                 eventName.equals("moreBlock")
                         ? MoreblockSpecUtils.getMbTypeList(id)
@@ -2822,7 +2818,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         var eventBlocks = new ArrayList<BlockBean>();
         for (BlockBean block :
                 ProjectDataManager.getProjectDataManager(scId)
-                        .getBlocks(projectFile.getJavaName(), id + "_" + eventName)) {
+                        .getBlocks(projectFile.getJavaName(), getEventKey())) {
             eventBlocks.add(block.clone());
         }
         OPEN_EDITORS.add(this);
@@ -2853,6 +2849,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         bundle.putString("sc_id", scId);
         bundle.putString("id", id);
         bundle.putString("event", eventName);
+        bundle.putInt("event_type", eventType);
         bundle.putString("scroll_to_block_id", pendingScrollBlockId);
         bundle.putParcelable("project_file", projectFile);
         super.onSaveInstanceState(bundle);
@@ -3402,7 +3399,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
     }
 
     public final String buildHistoryKey() {
-        return BlockHistoryManager.buildKey(projectFile.getJavaName(), id, eventName);
+        return BlockHistoryManager.buildKey(projectFile.getJavaName(), getEventKey());
     }
 
     public void showSourceCode() {
@@ -3418,7 +3415,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                                 blockPane.getBlocks(),
                                 isViewBindingEnabled,
                                 projectFile.getXmlName())
-                        .interpretBlocks();
+                        .interpretBlocks(
+                                "onBindCustomView".equals(eventName) ? viewSelectorLayout() : null);
         var intent = new Intent(this, CodeViewerActivity.class);
         intent.putExtra("code", code);
         intent.putExtra("sc_id", scId);
@@ -3738,13 +3736,19 @@ public class LogicEditorActivity extends BaseAppCompatActivity
         }
     }
 
-    public void navigateToEvent(String targetId, String targetEventName, String blockId) {
+    public static Intent eventIntent(
+            Context context, String scId, ProjectFileBean file, EventBean event) {
+        return new Intent(context, LogicEditorActivity.class)
+                .putExtra("sc_id", scId)
+                .putExtra("project_file", file)
+                .putExtra("id", event.targetId)
+                .putExtra("event", event.eventName)
+                .putExtra("event_type", event.eventType);
+    }
+
+    public void navigateToEvent(EventBean event, String blockId) {
         saveBlocks();
-        Intent intent = new Intent(this, LogicEditorActivity.class);
-        intent.putExtra("sc_id", scId);
-        intent.putExtra("id", targetId);
-        intent.putExtra("event", targetEventName);
-        intent.putExtra("project_file", projectFile);
+        Intent intent = eventIntent(this, scId, projectFile, event);
         if (blockId != null) {
             intent.putExtra("scroll_to_block_id", blockId);
         }
