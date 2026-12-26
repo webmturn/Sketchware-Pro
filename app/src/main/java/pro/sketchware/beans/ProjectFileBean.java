@@ -264,12 +264,17 @@ public class ProjectFileBean extends SelectableBean implements Parcelable {
         return fileType != PROJECT_FILE_TYPE_ACTIVITY ? "" : getDrawerName() + ".xml";
     }
 
-    public String getDrawersJavaName() {
-        return fileType != PROJECT_FILE_TYPE_DRAWER
-                ? ""
-                : !fileName.contains(DRAWER_FILE_PREFIX)
-                        ? ""
-                        : getJavaName(fileName.substring(DRAWER_FILE_PREFIX.length()));
+    public String getEventJavaName() {
+        if (fileType != PROJECT_FILE_TYPE_DRAWER) return getJavaName();
+        if (!fileName.startsWith(DRAWER_FILE_PREFIX)
+                || fileName.length() == DRAWER_FILE_PREFIX.length()) return "";
+        return getJavaName(fileName.substring(DRAWER_FILE_PREFIX.length()));
+    }
+
+    public int getViewEventType() {
+        return fileType == PROJECT_FILE_TYPE_DRAWER
+                ? EventBean.EVENT_TYPE_DRAWER_VIEW
+                : EventBean.EVENT_TYPE_VIEW;
     }
 
     public String getJavaName() {

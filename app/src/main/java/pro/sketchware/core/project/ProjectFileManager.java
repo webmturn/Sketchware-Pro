@@ -53,6 +53,16 @@ public class ProjectFileManager {
         return null;
     }
 
+    public ProjectFileBean getActivityForLayout(ProjectFileBean layout) {
+        if (layout == null) return null;
+        return switch (layout.fileType) {
+            case ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY -> layout;
+            case ProjectFileBean.PROJECT_FILE_TYPE_DRAWER ->
+                    getActivityByJavaName(layout.getEventJavaName());
+            default -> null;
+        };
+    }
+
     public void deleteBackup() {
         fileUtil.deleteFileByPath(
                 SketchwarePaths.getBackupPath(projectId) + File.separator + "file");

@@ -409,7 +409,7 @@ public class ProjectDataStore {
                         removedLogic);
             }
         } else if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER) {
-            removeTargetEvents(fileBean.getDrawersJavaName(), targetBean.id, true, removedLogic);
+            removeTargetEvents(fileBean.getEventJavaName(), targetBean.id, true, removedLogic);
         }
     }
 

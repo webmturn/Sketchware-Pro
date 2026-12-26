@@ -89,14 +89,12 @@ public class ComponentListFragment extends DesignProjectFragment implements View
         super.onViewCreated(view, savedInstanceState);
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
-                .activeProjectFile()
+                .activeActivity()
                 .observe(
                         getViewLifecycleOwner(),
-                        projectFile -> {
-                            if (projectFile != null) {
-                                setProjectFile(projectFile);
-                                refreshData();
-                            }
+                        activity -> {
+                            projectFile = activity;
+                            refreshData();
                         });
         getParentFragmentManager()
                 .setFragmentResultListener(
@@ -133,10 +131,6 @@ public class ComponentListFragment extends DesignProjectFragment implements View
         adapter = new Adapter();
         binding.componentList.setAdapter(adapter);
         binding.fab.setOnClickListener(this);
-    }
-
-    private void setProjectFile(ProjectFileBean projectFileBean) {
-        projectFile = projectFileBean;
     }
 
     private void openEvent(String targetId, String eventName) {

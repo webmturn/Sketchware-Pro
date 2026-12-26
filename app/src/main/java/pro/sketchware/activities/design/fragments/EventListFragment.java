@@ -140,7 +140,7 @@ public class EventListFragment extends DesignProjectFragment
 
     @Override
     public void onClick(View v) {
-        if (!UIHelper.isClickThrottled() && v.getId() == R.id.fab) {
+        if (currentActivity != null && !UIHelper.isClickThrottled() && v.getId() == R.id.fab) {
             Intent intent =
                     new Intent(requireActivity().getApplicationContext(), AddEventActivity.class);
             intent.putExtra("sc_id", sc_id);
@@ -164,19 +164,13 @@ public class EventListFragment extends DesignProjectFragment
         super.onViewCreated(view, savedInstanceState);
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
-                .activeProjectFile()
+                .activeActivity()
                 .observe(
                         getViewLifecycleOwner(),
                         projectFile -> {
-                            if (projectFile != null) {
-                                setCurrentActivity(projectFile);
-                                refreshEvents();
-                            }
+                            currentActivity = projectFile;
+                            refreshEvents();
                         });
-    }
-
-    private void setCurrentActivity(ProjectFileBean projectFileBean) {
-        currentActivity = projectFileBean;
     }
 
     public void refreshEvents() {

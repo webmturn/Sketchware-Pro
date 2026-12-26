@@ -129,7 +129,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     private MaterialButton btnOptions;
     private DesignEditorViewModel editorViewModel;
     private TextView fileName;
-    private String currentJavaFileName;
     private ViewEditorFragment viewTabAdapter;
     private final ActivityResultLauncher<Intent> openCollectionManager =
             registerForActivityResult(
@@ -146,7 +145,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     new ActivityResultContracts.StartActivityForResult(),
                     result -> {
                         if (result.getResultCode() == RESULT_OK) {
-                            editorViewModel.refreshActiveProjectFile();
+                            refresh();
                         }
                     });
     private final ActivityResultLauncher<Intent> openViewCodeEditor =
@@ -177,10 +176,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                             var data = result.getData();
                             if (data == null) return;
                             ProjectFileBean selectedFile = data.getParcelableExtra("project_file");
-                            if (selectedFile != null) {
-                                editorViewModel.selectProjectFile(selectedFile);
-                                refresh();
-                            }
+                            if (selectedFile != null) selectProjectFile(selectedFile);
                         }
                     });
     private final ActivityResultLauncher<Intent> openLibraryManager =
@@ -237,60 +233,15 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         BlockHistoryManager.getInstance(sc_id);
     }
 
-    private ProjectFileBean getDefaultProjectFile() {
-        return ProjectDataManager.getFileManager(sc_id)
-                .getFileByXmlName(ProjectFileBean.DEFAULT_XML_NAME);
-    }
-
-    private boolean refreshFileSelector() {
-        boolean projectFileChanged = false;
-        ProjectFileBean projectFile = editorViewModel.getActiveProjectFile();
-        if (projectFile == null) {
-            projectFile = getDefaultProjectFile();
-            if (projectFile == null) {
-                return false;
-            }
-            editorViewModel.selectProjectFile(projectFile);
-            projectFileChanged = true;
-        }
-
-        String javaFileName = projectFile.getJavaName();
-        String xmlFileName = projectFile.getXmlName();
-
-        if (!javaFileName.isEmpty()) {
-            currentJavaFileName = javaFileName;
-        }
-
-        if (viewPager.getCurrentItem() == 0) {
-            if (!ProjectFileBean.DEFAULT_XML_NAME.equals(xmlFileName)
-                    && ProjectDataManager.getFileManager(sc_id).getFileByXmlName(xmlFileName)
-                            == null) {
-                projectFile = getDefaultProjectFile();
-                if (projectFile == null) {
-                    return false;
-                }
-                editorViewModel.selectProjectFile(projectFile);
-                projectFileChanged = true;
-                xmlFileName = ProjectFileBean.DEFAULT_XML_NAME;
-            }
-            fileName.setText(xmlFileName);
-        } else {
-            if (!ProjectFileBean.DEFAULT_JAVA_NAME.equals(currentJavaFileName)
-                    && ProjectDataManager.getFileManager(sc_id)
-                                    .getActivityByJavaName(currentJavaFileName)
-                            == null) {
-                projectFile = getDefaultProjectFile();
-                if (projectFile == null) {
-                    return false;
-                }
-                editorViewModel.selectProjectFile(projectFile);
-                projectFileChanged = true;
-                currentJavaFileName = ProjectFileBean.DEFAULT_JAVA_NAME;
-            }
-            fileName.setText(currentJavaFileName);
-        }
+    private void refreshFileSelector() {
+        boolean layout = viewPager.getCurrentItem() == 0;
+        ProjectFileBean file =
+                layout
+                        ? editorViewModel.getActiveProjectFile()
+                        : editorViewModel.activeActivity().getValue();
+        if (file == null) return;
+        fileName.setText(layout ? file.getXmlName() : file.getJavaName());
         updateFileSelectorIcon();
-        return projectFileChanged;
     }
 
     private void updateFileSelectorIcon() {
@@ -305,10 +256,13 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     void refresh() {
+        selectProjectFile(editorViewModel.getActiveProjectFile());
+    }
+
+    void selectProjectFile(ProjectFileBean file) {
         if (projectFilePaths != null) projectFilePaths.refreshLibrarySettings();
-        if (!refreshFileSelector()) {
-            editorViewModel.refreshActiveProjectFile();
-        }
+        editorViewModel.selectProjectFile(ProjectDataManager.getFileManager(sc_id), file);
+        refreshFileSelector();
     }
 
     public void setTouchEventEnabled(boolean touchEventEnabled) {
@@ -1136,8 +1090,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         var adapter = new JavaFileAdapter(sc_id);
         adapter.setOnItemClickListener(
                 projectFileBean -> {
-                    editorViewModel.selectProjectFile(projectFileBean);
-                    refreshFileSelector();
+                    selectProjectFile(projectFileBean);
                     dialog.dismiss();
                 });
         recyclerView.setAdapter(adapter);
@@ -1218,9 +1171,12 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
     /** Opens {@link AndroidManifestInjection}. */
     void toAndroidManifestManager() {
-        if (editorViewModel.getActiveProjectFile() == null) return;
+        ProjectFileBean activity = editorViewModel.activeActivity().getValue();
+        if (activity == null) return;
         launchActivity(
-                AndroidManifestInjection.class, null, new Pair<>("file_name", currentJavaFileName));
+                AndroidManifestInjection.class,
+                null,
+                new Pair<>("file_name", activity.getJavaName()));
     }
 
     /** Opens {@link ManageAppCompatActivity}. */
