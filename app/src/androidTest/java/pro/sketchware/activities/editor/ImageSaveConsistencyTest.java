@@ -138,6 +138,25 @@ public class ImageSaveConsistencyTest {
     }
 
     @Test
+    public void failedResourceSaveKeepsBackupUntilRetrySucceeds() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            assertTrue(fixture.resources.saveToBackup());
+            Path backup = Path.of(SketchwarePaths.getBackupPath(fixture.id), "resource");
+            byte[] before = Files.readAllBytes(backup);
+            Path target = Path.of(SketchwarePaths.getDataPath(fixture.id), "resource");
+            Files.createDirectories(target);
+
+            assertFalse(fixture.resources.saveToData());
+            assertArrayEquals(before, Files.readAllBytes(backup));
+
+            Files.delete(target);
+            assertTrue(fixture.resources.saveToData());
+            assertTrue(Files.isRegularFile(target));
+            assertFalse(Files.exists(backup));
+        }
+    }
+
+    @Test
     public void laterOutputFailureLeavesExistingBitmapUntouched() throws Exception {
         try (Fixture fixture = new Fixture()) {
             Path imageFile = fixture.output("existing.png");

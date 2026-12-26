@@ -6,11 +6,9 @@ import com.google.gson.GsonBuilder;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
-import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 public class ProjectFileManager {
@@ -64,17 +62,6 @@ public class ProjectFileManager {
         activities = new ArrayList<>();
         customViews = new ArrayList<>();
         addFile(0, "main");
-    }
-
-    private byte[] encryptStringForStorage(String content, String filePath) throws IOException {
-        try {
-            return fileUtil.encryptString(
-                    content,
-                    ApplicationSettings.isSettingEnabled(
-                            ApplicationSettings.SETTING_PROJECT_DATA_ENCRYPTION));
-        } catch (GeneralSecurityException e) {
-            throw new IOException("Failed to encrypt project file metadata: " + filePath, e);
-        }
     }
 
     private boolean loadIfPresent(ProjectMetadataFile file) {
@@ -302,24 +289,7 @@ public class ProjectFileManager {
 
     public final boolean writeToFile(String filePath) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeFiles(contentBuffer);
-        try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            filePath, encryptStringForStorage(contentBuffer.toString(), filePath));
-            if (!saved)
-                Log.e(
-                        "ProjectFileManager",
-                        "Failed to write file data for project " + projectId + " to " + filePath);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.e(
-                    "ProjectFileManager",
-                    "Failed to write file data for project " + projectId + " to " + filePath,
-                    e);
-        }
-        return false;
+        return ProjectMetadataFile.write(fileUtil, filePath, this::serializeFiles);
     }
 
     public boolean hasBackup() {

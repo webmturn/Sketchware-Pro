@@ -12,7 +12,6 @@ import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 public class ResourceManager {
@@ -114,17 +112,6 @@ public class ResourceManager {
             if (file.isFile() && !names.contains(file.getName()) && !file.delete()) {
                 Log.w("ResourceManager", "Could not delete unused resource " + file);
             }
-        }
-    }
-
-    private byte[] encryptStringForStorage(String content, String filePath) throws IOException {
-        try {
-            return fileUtil.encryptString(
-                    content,
-                    ApplicationSettings.isSettingEnabled(
-                            ApplicationSettings.SETTING_PROJECT_DATA_ENCRYPTION));
-        } catch (GeneralSecurityException e) {
-            throw new IOException("Failed to encrypt resource data file: " + filePath, e);
         }
     }
 
@@ -502,56 +489,20 @@ public class ResourceManager {
 
     public boolean saveToData() {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        String resourcePath = SketchwarePaths.getDataPath(projectId) + File.separator + "resource";
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeResources(contentBuffer);
+        String path = SketchwarePaths.getDataPath(projectId) + File.separator + "resource";
+        if (!ProjectMetadataFile.write(fileUtil, path, this::serializeResources)) return false;
         try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            resourcePath,
-                            encryptStringForStorage(contentBuffer.toString(), resourcePath));
-            if (!saved)
-                Log.w(
-                        "ResourceManager",
-                        "Failed to write resource data for project "
-                                + projectId
-                                + " to "
-                                + resourcePath);
-            if (saved) deleteBackup();
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.w(
-                    "ResourceManager",
-                    "Failed to save resource data for project " + projectId + " to " + resourcePath,
-                    e);
+            deleteBackup();
+            return true;
+        } catch (RuntimeException e) {
+            Log.w("ResourceManager", "Failed to delete resource backup for " + projectId, e);
+            return false;
         }
-        return false;
     }
 
     public boolean saveToBackup() {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        String backupPath = SketchwarePaths.getBackupPath(projectId) + File.separator + "resource";
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeResources(contentBuffer);
-        try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            backupPath,
-                            encryptStringForStorage(contentBuffer.toString(), backupPath));
-            if (!saved)
-                Log.w(
-                        "ResourceManager",
-                        "Failed to write resource backup for project "
-                                + projectId
-                                + " to "
-                                + backupPath);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.w(
-                    "ResourceManager",
-                    "Failed to save resource backup for project " + projectId + " to " + backupPath,
-                    e);
-        }
-        return false;
+        String path = SketchwarePaths.getBackupPath(projectId) + File.separator + "resource";
+        return ProjectMetadataFile.write(fileUtil, path, this::serializeResources);
     }
 }

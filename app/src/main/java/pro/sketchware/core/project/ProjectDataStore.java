@@ -7,7 +7,6 @@ import com.google.gson.GsonBuilder;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,7 +25,6 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ProjectLibraryBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
-import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 /**
@@ -227,17 +225,6 @@ public class ProjectDataStore {
         String backupDir = SketchwarePaths.getBackupPath(projectId);
         fileUtil.deleteFileByPath(backupDir + File.separator + "view");
         fileUtil.deleteFileByPath(backupDir + File.separator + "logic");
-    }
-
-    private byte[] encryptStringForStorage(String content, String filePath) throws IOException {
-        try {
-            return fileUtil.encryptString(
-                    content,
-                    ApplicationSettings.isSettingEnabled(
-                            ApplicationSettings.SETTING_PROJECT_DATA_ENCRYPTION));
-        } catch (GeneralSecurityException e) {
-            throw new IOException("Failed to encrypt project data file: " + filePath, e);
-        }
     }
 
     private boolean loadLogicIfPresent(ProjectMetadataFile file) {
@@ -1470,24 +1457,7 @@ public class ProjectDataStore {
 
     public final boolean saveLogicFile(String filePath) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeLogicData(contentBuffer);
-        try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            filePath, encryptStringForStorage(contentBuffer.toString(), filePath));
-            if (!saved)
-                Log.e(
-                        "ProjectDataStore",
-                        "Failed to write logic file for project " + projectId + " to " + filePath);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.e(
-                    "ProjectDataStore",
-                    "Failed to save logic file for project " + projectId + " to " + filePath,
-                    e);
-            return false;
-        }
+        return ProjectMetadataFile.write(fileUtil, filePath, this::serializeLogicData);
     }
 
     public void removeEventsByTarget(String fileName, String targetId) {
@@ -1520,24 +1490,7 @@ public class ProjectDataStore {
 
     public final boolean saveViewFile(String filePath) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeViewData(contentBuffer);
-        try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            filePath, encryptStringForStorage(contentBuffer.toString(), filePath));
-            if (!saved)
-                Log.e(
-                        "ProjectDataStore",
-                        "Failed to write view file for project " + projectId + " to " + filePath);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.e(
-                    "ProjectDataStore",
-                    "Failed to save view file for project " + projectId + " to " + filePath,
-                    e);
-            return false;
-        }
+        return ProjectMetadataFile.write(fileUtil, filePath, this::serializeViewData);
     }
 
     public void removeMoreBlock(String fileName, String moreBlockName) {

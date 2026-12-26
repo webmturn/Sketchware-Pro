@@ -5,7 +5,10 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
+import java.security.GeneralSecurityException;
 import java.util.Arrays;
+import java.util.function.Consumer;
+import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 record ProjectMetadataFile(String path, byte[] backupBytes, boolean readFailed) {
@@ -49,6 +52,22 @@ record ProjectMetadataFile(String path, byte[] backupBytes, boolean readFailed) 
             Log.e("ProjectMetadataFile", "Failed to load " + file.path, e);
         }
         return true;
+    }
+
+    static boolean write(EncryptedFileUtil files, String path, Consumer<StringBuilder> serialize) {
+        StringBuilder content = new StringBuilder();
+        serialize.accept(content);
+        try {
+            boolean encrypt =
+                    ApplicationSettings.isSettingEnabled(
+                            ApplicationSettings.SETTING_PROJECT_DATA_ENCRYPTION);
+            byte[] bytes = files.encryptString(content.toString(), encrypt);
+            if (files.writeBytes(path, bytes)) return true;
+            Log.e("ProjectMetadataFile", "Failed to write " + path);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            Log.e("ProjectMetadataFile", "Failed to write " + path, e);
+        }
+        return false;
     }
 
     private BufferedReader open(EncryptedFileUtil files) throws IOException {

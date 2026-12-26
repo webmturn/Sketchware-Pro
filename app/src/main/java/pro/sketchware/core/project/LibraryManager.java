@@ -6,9 +6,7 @@ import com.google.gson.GsonBuilder;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
 import pro.sketchware.beans.ProjectLibraryBean;
-import pro.sketchware.core.settings.ApplicationSettings;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 public class LibraryManager {
@@ -51,17 +49,6 @@ public class LibraryManager {
     public void deleteBackup() {
         String backupPath = SketchwarePaths.getBackupPath(projectId) + File.separator + "library";
         fileUtil.deleteFileByPath(backupPath);
-    }
-
-    private byte[] encryptStringForStorage(String content, String filePath) throws IOException {
-        try {
-            return fileUtil.encryptString(
-                    content,
-                    ApplicationSettings.isSettingEnabled(
-                            ApplicationSettings.SETTING_PROJECT_DATA_ENCRYPTION));
-        } catch (GeneralSecurityException e) {
-            throw new IOException("Failed to encrypt library metadata file: " + filePath, e);
-        }
     }
 
     private boolean loadIfPresent(ProjectMetadataFile file) {
@@ -120,27 +107,7 @@ public class LibraryManager {
 
     public final boolean writeToFile(String filePath) {
         if (!canSave() || !ProjectDataManager.canSaveLoadedProject(projectId)) return false;
-        StringBuilder contentBuffer = new StringBuilder();
-        serializeLibraries(contentBuffer);
-        try {
-            boolean saved =
-                    fileUtil.writeBytes(
-                            filePath, encryptStringForStorage(contentBuffer.toString(), filePath));
-            if (!saved)
-                Log.w(
-                        "LibraryManager",
-                        "Failed to write library metadata for project "
-                                + projectId
-                                + " to "
-                                + filePath);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            Log.w(
-                    "LibraryManager",
-                    "Failed to write library metadata for project " + projectId + " to " + filePath,
-                    e);
-        }
-        return false;
+        return ProjectMetadataFile.write(fileUtil, filePath, this::serializeLibraries);
     }
 
     public void parseLibrarySection(String sectionName, String sectionContent) {
