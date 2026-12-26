@@ -17,7 +17,6 @@ import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.ProjectFileBean;
-import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.core.block.BlockTypeUtils;
 import pro.sketchware.core.block.ExtraBlockInfo;
 import pro.sketchware.core.block.view.BlockColorMapper;
@@ -66,7 +65,6 @@ public class ExtraPaletteBlock {
 
     private final String eventName;
     private final String javaName;
-    private final String xmlName;
     private final String sc_id;
 
     private final LogicClickListener clickListener;
@@ -249,7 +247,6 @@ public class ExtraPaletteBlock {
 
         projectFile = logicEditor.projectFile;
         javaName = projectFile.getJavaName();
-        xmlName = projectFile.getXmlName();
         sc_id = logicEditor.scId;
         this.isViewBindingEnabled = isViewBindingEnabled;
 
@@ -276,114 +273,6 @@ public class ExtraPaletteBlock {
         return projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
                 && ProjectDataManager.getProjectDataManager(sc_id)
                         .hasViewMatchingType(projectFile.getDrawerXmlName(), type);
-    }
-
-    public boolean hasExtraComponent(String componentType, String componentName) {
-        return switch (componentType) {
-            case "circleimageview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_WIDGET_CIRCLEIMAGEVIEW,
-                                    componentName);
-            case "asynctask" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasComponent(
-                                    javaName,
-                                    ComponentBean.COMPONENT_TYPE_ASYNC_TASK,
-                                    componentName);
-            case "otpview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_WIDGET_OTPVIEW, componentName);
-            case "lottie" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_WIDGET_LOTTIEANIMATIONVIEW,
-                                    componentName);
-            case "phoneauth" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasComponent(
-                                    javaName,
-                                    ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_PHONE,
-                                    componentName);
-            case "codeview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_WIDGET_CODEVIEW, componentName);
-            case "recyclerview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW,
-                                    componentName);
-            case "googlelogin" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasComponent(
-                                    javaName,
-                                    ComponentBean.COMPONENT_TYPE_FIREBASE_AUTH_GOOGLE_LOGIN,
-                                    componentName);
-            case "youtubeview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_WIDGET_YOUTUBEPLAYERVIEW,
-                                    componentName);
-            case "signinbutton" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_WIDGET_SIGNINBUTTON,
-                                    componentName);
-            case "cardview" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW, componentName);
-            case "radiogroup" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_LAYOUT_RADIOGROUP, componentName);
-            case "textinputlayout" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_LAYOUT_TEXTINPUTLAYOUT,
-                                    componentName);
-            case "collapsingtoolbar" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_LAYOUT_COLLAPSINGTOOLBARLAYOUT,
-                                    componentName);
-            case "cloudmessage" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasComponent(
-                                    javaName,
-                                    ComponentBean.COMPONENT_TYPE_FIREBASE_CLOUD_MESSAGE,
-                                    componentName);
-            case "datepicker" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_WIDGET_DATEPICKER, componentName);
-            case "customVar" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasVariable(
-                                    xmlName,
-                                    ExtraMenuBean.VARIABLE_TYPE_CUSTOM_LEGACY,
-                                    componentName);
-            case "timepicker" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName, ViewBeans.VIEW_TYPE_WIDGET_TIMEPICKER, componentName);
-            case "swiperefreshlayout" ->
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .hasViewOfType(
-                                    xmlName,
-                                    ViewBeans.VIEW_TYPE_LAYOUT_SWIPEREFRESHLAYOUT,
-                                    componentName);
-            default -> true;
-        };
     }
 
     /**
