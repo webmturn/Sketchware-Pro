@@ -8,6 +8,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.view.View;
 import android.widget.RelativeLayout;
+import pro.sketchware.core.block.BlockSpecParser;
 import pro.sketchware.core.codegen.ComponentTypeMapper;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.util.ViewUtil;
@@ -155,11 +156,7 @@ public class BaseBlockView extends RelativeLayout {
         classInfo = null;
         this.context = context;
         this.blockType = blockType;
-        if (typeName != null && typeName.indexOf(".") > 0) {
-            this.componentType = typeName.substring(0, typeName.indexOf("."));
-        } else {
-            this.componentType = typeName;
-        }
+        this.componentType = BlockSpecParser.componentType(typeName);
         initClassInfo();
         String type = this.blockType;
         switch (type) {

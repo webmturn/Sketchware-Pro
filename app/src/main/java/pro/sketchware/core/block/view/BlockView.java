@@ -8,17 +8,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-import com.google.gson.Gson;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.beans.BlockBean;
-import pro.sketchware.core.block.ExtraBlockInfo;
-import pro.sketchware.core.codegen.BlockLoader;
 import pro.sketchware.core.codegen.BuiltinBlockLocalization;
-import pro.sketchware.core.codegen.StringResource;
 import pro.sketchware.core.project.ProjectTracker;
 import pro.sketchware.util.format.FormatUtil;
-import pro.sketchware.util.locale.LocalizedDisplayNames;
 
 public class BlockView extends BaseBlockView {
     private static final int CHAIN_TRAVERSAL_LIMIT = 200;
@@ -111,14 +106,7 @@ public class BlockView extends BaseBlockView {
 
     public final TextView createLabel(String label) {
         TextView textView = new TextView(context);
-        String text = label;
-        if (opCode.equals("getVar") || opCode.equals("getArg")) {
-            String prefix = componentType;
-            if (prefix != null && prefix.length() > 0) {
-                text = getComponentTypeDisplayName() + " : " + label;
-            }
-        }
-        textView.setText(text);
+        textView.setText(BlockAppearance.label(context, label, blockType, componentType, opCode));
         textView.setTextSize(10.0f);
         textView.setPadding(0, 0, 0, 0);
         textView.setGravity(Gravity.CENTER_VERTICAL);
@@ -133,19 +121,8 @@ public class BlockView extends BaseBlockView {
     }
 
     protected final String getComponentTypeDisplayName() {
-        // Java class names can collide with labels such as Image, Color, or Default.
-        // Only variable/argument blocks with canonical Map/List metadata use translated prefixes.
-        boolean isBuiltinVariable = "getVar".equals(opCode) || "getArg".equals(opCode);
-        boolean isBuiltinType =
-                "a".equals(blockType) && "Map".equals(componentType)
-                        || "l".equals(blockType)
-                                && ("List".equals(componentType)
-                                        || "List Number".equals(componentType)
-                                        || "List String".equals(componentType)
-                                        || "List Map".equals(componentType)
-                                        || "List Boolean".equals(componentType));
-        return isBuiltinVariable && isBuiltinType
-                ? LocalizedDisplayNames.get(getContext(), componentType)
+        return "getVar".equals(opCode) || "getArg".equals(opCode)
+                ? BlockAppearance.componentTypeName(getContext(), blockType, componentType)
                 : componentType;
     }
 
@@ -606,56 +583,12 @@ public class BlockView extends BaseBlockView {
             default:
                 break;
         }
-        int color = BlockColorMapper.getBlockColor(opCode, blockType);
-        if (!isDefinitionBlock
-                && !opCode.equals("definedFunc")
-                && !opCode.equals("getVar")
-                && !opCode.equals("getResStr")
-                && !opCode.equals("getArg")
-                && color != BlockColorMapper.CUSTOM_BLOCK_FALLBACK_COLOR) {
-            spec = StringResource.getInstance().getEventTranslation(getContext(), opCode);
-        }
-        if (color == BlockColorMapper.CUSTOM_BLOCK_FALLBACK_COLOR) {
-            ExtraBlockInfo info = BlockLoader.getBlockInfo(opCode);
-            ExtraBlockInfo blockInfo = info;
-            if (ProjectTracker.SC_ID != null
-                    && info.isMissing
-                    && !ProjectTracker.SC_ID.equals("")) {
-                blockInfo = BlockLoader.getBlockFromProject(ProjectTracker.SC_ID, opCode);
-                if (Log.isLoggable("BlockView", Log.DEBUG)) {
-                    Log.d("BlockView", "BlockView:returned block: " + new Gson().toJson(blockInfo));
-                }
-            }
-            spec2 = blockInfo.getSpec2();
-            if (spec.equals("")) {
-                spec = blockInfo.getSpec();
-            }
-            if (spec.equals("")) {
-                spec = opCode;
-            }
-            setSpec(spec);
-            int blockColor = blockInfo.getColor();
-            int paletteColor = blockInfo.getPaletteColor();
-            if (!opCode.equals("definedFunc")
-                    && !opCode.equals("getVar")
-                    && !opCode.equals("getResStr")
-                    && !opCode.equals("getArg")) {
-                if (blockColor != 0) {
-                    this.blockColor = blockColor;
-                    return;
-                }
-                if (paletteColor != 0) {
-                    this.blockColor = paletteColor;
-                    return;
-                }
-            }
-        } else {
-            if (spec.equals("")) {
-                spec = opCode;
-            }
-            setSpec(spec);
-        }
-        this.blockColor = color;
+        var appearance =
+                BlockAppearance.resolve(
+                        getContext(), ProjectTracker.SC_ID, spec, blockType, opCode);
+        spec2 = appearance.spec2();
+        setSpec(appearance.spec());
+        blockColor = appearance.color();
     }
 
     public void recalculateToRoot() {
@@ -887,13 +820,7 @@ public class BlockView extends BaseBlockView {
                 blockColor);
         for (View view : specViews) addView(view);
         rebuildChildViews();
-        if (blockType.equals("e") && opCode.equals("ifElse")) {
-            elseLabel =
-                    createLabel(
-                            StringResource.getInstance().getEventTranslation(getContext(), "else"));
-            addView(elseLabel);
-        }
-        if (blockType.equals("e") && !spec2.equals("")) {
+        if (!spec2.isEmpty()) {
             elseLabel =
                     createLabel(
                             BuiltinBlockLocalization.getSpec(getContext(), opCode, spec2, true));
