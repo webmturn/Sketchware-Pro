@@ -10,6 +10,7 @@ import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.layout.ViewTypeNames;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.ViewHistoryManager;
 
 public class PresetLayoutFactory {
     public static int getListItemPresetIcon(String presetName) {
@@ -164,6 +165,7 @@ public class PresetLayoutFactory {
                     default -> getActivityPresetViews(presetName);
                 };
         ProjectDataStore project = ProjectDataManager.getProjectDataManager(projectId);
+        ViewHistoryManager.discardHistory(projectId, file.getXmlName());
         ArrayList<ViewBean> previous = project.getViews(file.getXmlName());
         for (int i = previous.size() - 1; i >= 0; i--) {
             project.removeView(file, previous.get(i));

@@ -13,6 +13,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.Set;
 import pro.sketchware.R;
@@ -284,10 +285,21 @@ public class AddViewActivity extends BaseAppCompatActivity {
         binding.btnSave.setOnClickListener(
                 v -> {
                     if (!revalidateName()) return;
-                    if (REQUEST_CODE_EDIT == requestCode) {
-                        handleEditFile();
-                    } else {
+                    if (requestCode != REQUEST_CODE_EDIT) {
                         handleCreateFile();
+                    } else if (!featureDrawer
+                            && projectFileBean.hasActivityOption(
+                                    ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                        new MaterialAlertDialogBuilder(this)
+                                .setTitle(R.string.common_word_drawer)
+                                .setMessage(R.string.create_view_remove_drawer_warning)
+                                .setNegativeButton(R.string.common_word_cancel, null)
+                                .setPositiveButton(
+                                        R.string.common_word_remove,
+                                        (dialog, which) -> handleEditFile())
+                                .show();
+                    } else {
+                        handleEditFile();
                     }
                 });
 

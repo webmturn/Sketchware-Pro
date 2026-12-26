@@ -3042,7 +3042,7 @@ Do you want to continue?"</string>
     <string name="pref_show_all_palette_blocks_title">Show all blocks of palettes</string>
     <string name="pref_show_all_var_blocks_summary">Include variable blocks even when no variables exist.</string>
     <string name="pref_show_all_var_blocks_title">Show all variable blocks</string>
-    <string name="preset_setting_edit_warning">If you apply a Preset, exiting View data will be deleted. Continue?</string>
+    <string name="preset_setting_edit_warning">Applying this preset will replace the current layout.</string>
     <string name="preset_setting_title">Preset Settings</string>
     <string name="review_firebase_config_title">Review</string>
     <string name="settings_appearance">Appearance</string>
@@ -3891,6 +3891,7 @@ Please try again later"</string>
     <string name="editor_preview_drawer">Drawer</string>
     <string name="create_view_drawer_without_toolbar">Swipe from the start edge to open the drawer. For a custom menu button, add the Open drawer block to its click event.</string>
     <string name="create_view_drawer_name_taken">Cannot add a drawer. The layout name %1$s is already in use.</string>
+    <string name="create_view_remove_drawer_warning">Removing the drawer will delete its views, events and blocks. This cannot be undone.</string>
     <string name="editor_preview_fab">FAB</string>
     <string name="editor_preview_tab1">Tab 1</string>
     <string name="editor_preview_tab2">Tab 2</string>

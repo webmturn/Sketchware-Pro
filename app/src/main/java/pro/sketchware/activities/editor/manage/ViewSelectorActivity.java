@@ -187,10 +187,6 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         if (file == null) return;
         ProjectFileManager files = ProjectDataManager.getFileManager(sc_id);
         files.addProjectFile(file);
-        if (file.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
-                && file.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
-            files.addFile(ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, file.getDrawerName());
-        }
         presets.addViews(sc_id, file, data.getParcelableArrayListExtra("preset_views"));
         files.refreshNameLists();
         files.saveToBackup();
@@ -209,23 +205,27 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
             return;
         }
 
+        updateActivitySettings(files, activity, edited);
+        viewSelectorAdapter.notifyDataSetChanged();
+        setResult(RESULT_OK, new Intent().putExtra("project_file", activity));
+    }
+
+    private void updateActivitySettings(
+            ProjectFileManager files, ProjectFileBean activity, ProjectFileBean edited) {
+        boolean hadDrawer = activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER);
         activity.keyboardSetting = edited.keyboardSetting;
         activity.orientation = edited.orientation;
         activity.options = edited.options;
 
         boolean hasDrawer = activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER);
-        if (hasDrawer) {
-            if (files.getFileByXmlName(activity.getDrawerXmlName()) == null) {
-                files.addFile(ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, activity.getDrawerName());
-            }
-        } else {
+        if (hadDrawer && !hasDrawer) {
             files.removeFile(ProjectFileBean.PROJECT_FILE_TYPE_DRAWER, activity.getDrawerName());
+            ProjectDataManager.getProjectDataManager(sc_id).removeDrawer(activity);
         }
+        files.refreshNameLists();
         if (hasDrawer || activity.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
             ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
         }
-        viewSelectorAdapter.notifyDataSetChanged();
-        setResult(RESULT_OK, new Intent().putExtra("project_file", edited));
     }
 
     private void applyPresetResult(ActivityResult result) {
@@ -238,16 +238,9 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
         if (target == null || target.fileType != preset.fileType) return;
 
         if (target.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-            target.keyboardSetting = preset.keyboardSetting;
-            target.orientation = preset.orientation;
-            target.options = preset.options;
-            if (target.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
-                    || target.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
-                ProjectDataManager.getLibraryManager(sc_id).getCompat().useYn = "Y";
-            }
+            updateActivitySettings(files, target, preset);
         }
         presets.replaceViews(sc_id, target, preset.presetName);
-        files.refreshNameLists();
         viewSelectorAdapter.notifyDataSetChanged();
         setResult(RESULT_OK, new Intent().putExtra("project_file", target));
     }

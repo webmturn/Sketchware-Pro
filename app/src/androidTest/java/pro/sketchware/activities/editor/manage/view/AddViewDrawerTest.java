@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -19,6 +20,7 @@ import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.google.android.material.textfield.TextInputLayout;
 import java.util.ArrayList;
@@ -113,6 +115,68 @@ public class AddViewDrawerTest {
     }
 
     @Test(timeout = 30000)
+    @SdkSuppress(minSdkVersion = 29)
+    public void cancellingDrawerRemovalKeepsTheActivityEditorOpen() {
+        var page = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main");
+        page.options |= ProjectFileBean.OPTION_ACTIVITY_DRAWER;
+        var intent = editPage(page.fileName).putExtra("project_file", page);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        try (ActivityScenario<AddViewActivity> scenario =
+                ActivityScenario.launchActivityForResult(intent)) {
+            try {
+                instrumentation.waitForIdleSync();
+                scenario.onActivity(
+                        activity -> {
+                            option(activity, R.string.editor_preview_drawer).performClick();
+                            activity.findViewById(R.id.btn_save).performClick();
+                            assertFalse(activity.isFinishing());
+                        });
+                instrumentation.waitForIdleSync();
+                scenario.onActivity(
+                        activity -> {
+                            for (View root : WindowInspector.getGlobalWindowViews()) {
+                                View cancel = root.findViewById(android.R.id.button2);
+                                if (cancel != null && cancel.isShown()) {
+                                    cancel.performClick();
+                                    return;
+                                }
+                            }
+                            throw new AssertionError("Missing drawer removal confirmation");
+                        });
+                instrumentation.waitForIdleSync();
+                scenario.onActivity(
+                        activity -> {
+                            assertFalse(activity.isFinishing());
+                            var drawer = option(activity, R.string.editor_preview_drawer);
+                            assertFalse(drawer.isChecked());
+                            drawer.performClick();
+                            activity.findViewById(R.id.btn_save).performClick();
+                        });
+            } finally {
+                finishEditor(scenario);
+            }
+            Intent data = scenario.getResult().getResultData();
+            assertNotNull(data);
+            data.setExtrasClassLoader(ProjectFileBean.class.getClassLoader());
+            ProjectFileBean result = data.getParcelableExtra("project_file");
+            assertNotNull(result);
+            assertTrue(result.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER));
+        }
+    }
+
+    private static void finishEditor(ActivityScenario<AddViewActivity> scenario) {
+        if (scenario.getState() == Lifecycle.State.RESUMED) {
+            scenario.onActivity(Activity::finish);
+        }
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        while (scenario.getState() != Lifecycle.State.DESTROYED
+                && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(25);
+        }
+        assertEquals(Lifecycle.State.DESTROYED, scenario.getState());
+    }
+
+    @Test(timeout = 30000)
     public void drawerCanBeEnabledAndSavedWithoutAToolbar() {
         Intent intent = editPage("main");
         try (ActivityScenario<AddViewActivity> scenario =
@@ -148,15 +212,7 @@ public class AddViewDrawerTest {
                             activity.findViewById(R.id.btn_save).performClick();
                         });
             } finally {
-                if (scenario.getState() == Lifecycle.State.RESUMED) {
-                    scenario.onActivity(Activity::finish);
-                }
-                long deadline = SystemClock.uptimeMillis() + 5000;
-                while (scenario.getState() != Lifecycle.State.DESTROYED
-                        && SystemClock.uptimeMillis() < deadline) {
-                    SystemClock.sleep(25);
-                }
-                assertEquals(Lifecycle.State.DESTROYED, scenario.getState());
+                finishEditor(scenario);
             }
 
             var result = scenario.getResult();

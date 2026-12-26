@@ -34,6 +34,10 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
         return new Intent(context, PresetSettingActivity.class)
                 .putExtra("request_code", code)
                 .putExtra("edit_mode", true)
+                .putExtra(
+                        "has_drawer",
+                        target.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
+                                && target.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER))
                 .putExtra("file_name", target.fileName);
     }
 
@@ -67,7 +71,12 @@ public class PresetSettingActivity extends BaseDialogActivity implements View.On
         dialog.setTitle(Helper.getResString(R.string.preset_setting_title));
         dialog.setIcon(R.drawable.ic_detail_setting_48dp);
         dialog.setCancelable(false);
-        dialog.setMessage(Helper.getResString(R.string.preset_setting_edit_warning));
+        String warning = getString(R.string.preset_setting_edit_warning);
+        if (getIntent().getBooleanExtra("has_drawer", false)
+                && !presets.get(index).hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+            warning += "\n\n" + getString(R.string.create_view_remove_drawer_warning);
+        }
+        dialog.setMessage(warning);
         dialog.setPositiveButton(
                 Helper.getResString(R.string.common_word_ok), (v, which) -> close());
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
