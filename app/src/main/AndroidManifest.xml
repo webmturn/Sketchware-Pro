@@ -69,7 +69,7 @@
             android:name="pro.sketchware.activities.editor.LogicEditorActivity"
             android:configChanges="orientation|screenSize"
             android:theme="@style/Theme.SketchwarePro.SmallToolbar"
-            android:windowSoftInputMode="adjustPan|stateAlwaysHidden" />
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity
             android:name="pro.sketchware.activities.editor.PropertyActivity"
             android:configChanges="orientation|screenSize" />

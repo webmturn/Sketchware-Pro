@@ -1739,6 +1739,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity
                             if (result.getResultCode() == RESULT_OK) loadBlockCollections();
                         });
         setContentView(R.layout.logic_editor);
+        EditorInsets.install(getWindow());
         if (!super.isStoragePermissionGranted()) {
             finish();
         }

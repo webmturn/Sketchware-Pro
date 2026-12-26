@@ -6,16 +6,21 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static pro.sketchware.activities.design.ProjectEditorPersistenceTest.waitUntil;
 
+import android.animation.ValueAnimator;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -313,6 +318,50 @@ public class LogicPaletteTest {
                     Rect visible = new Rect();
                     assertTrue(fab.getGlobalVisibleRect(visible));
                     assertEquals(fab.getHeight(), visible.height());
+                });
+    }
+
+    @Test
+    public void paletteMovesWithTheKeyboardAndReturnsToItsOriginalPosition() throws Exception {
+        var heights = new ArrayList<Integer>();
+        editor.onActivity(
+                activity -> {
+                    View layout = activity.findViewById(R.id.layout);
+                    heights.add(layout.getHeight());
+                    layout.addOnLayoutChangeListener(
+                            (v, l, t, r, b, oldL, oldT, oldR, oldB) -> heights.add(v.getHeight()));
+                    EditText search = activity.findViewById(R.id.search_header);
+                    assertTrue(search.requestFocus());
+                    activity.getSystemService(InputMethodManager.class).showSoftInput(search, 0);
+                });
+        await(
+                activity -> {
+                    View layout = activity.findViewById(R.id.layout);
+                    var insets = ViewCompat.getRootWindowInsets(layout);
+                    if (insets == null || !insets.isVisible(WindowInsetsCompat.Type.ime()))
+                        return false;
+                    int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                    int navigation =
+                            insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+                    return layout.getHeight() == heights.get(0) - keyboard + navigation;
+                });
+        editor.onActivity(
+                activity -> {
+                    int open = activity.findViewById(R.id.layout).getHeight();
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        assertTrue(
+                                heights.toString(),
+                                heights.stream().anyMatch(h -> h > open && h < heights.get(0)));
+                    }
+                    scrollToCanvasEdge(activity);
+                    submit(activity, "a");
+                });
+        await(activity -> activity.findViewById(R.id.layout).getHeight() == heights.get(0));
+        editor.onActivity(
+                activity -> {
+                    View canvas = activity.findViewById(R.id.editor);
+                    int bottom = Math.max(0, activity.blockPane.getHeight() - canvas.getHeight());
+                    assertEquals(bottom, canvas.getScrollY());
                 });
     }
 
