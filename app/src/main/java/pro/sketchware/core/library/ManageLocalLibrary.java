@@ -8,7 +8,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import pro.sketchware.R;
-import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.SketchwareUtil;
@@ -57,67 +56,6 @@ public class ManageLocalLibrary {
         }
 
         return assets;
-    }
-
-    public ArrayList<String> getDexLocalLibrary() {
-        ArrayList<String> dexes = new ArrayList<>();
-
-        for (int i = 0, listSize = list.size(); i < listSize; i++) {
-            HashMap<String, Object> localLibrary = list.get(i);
-            Object dexPath = localLibrary.get("dexPath");
-
-            if (dexPath instanceof String) {
-                dexes.add((String) dexPath);
-            } else {
-                SketchwareUtil.toastError(
-                        String.format(Helper.getResString(R.string.local_lib_error_invalid_dex), i),
-                        Toast.LENGTH_LONG);
-            }
-        }
-
-        return dexes;
-    }
-
-    public ArrayList<String> getExtraDexes() {
-        ArrayList<String> extraDexes = new ArrayList<>();
-
-        for (String localLibraryDexPath : getDexLocalLibrary()) {
-            File dexPath = new File(localLibraryDexPath);
-            if (dexPath.getParentFile() != null) {
-                File[] dexPathFiles = dexPath.getParentFile().listFiles();
-
-                if (dexPathFiles != null) {
-                    for (File dexPathFile : dexPathFiles) {
-                        String dexPathFilename = dexPathFile.getName();
-                        if (!dexPathFilename.equals("classes.dex")
-                                && dexPathFilename.startsWith("classes")
-                                && dexPathFilename.endsWith(".dex")) {
-                            extraDexes.add(dexPathFile.getAbsolutePath());
-                        }
-                    }
-                }
-            }
-        }
-
-        return extraDexes;
-    }
-
-    public ArrayList<String> getGenLocalLibrary() {
-        ArrayList<String> genPaths = new ArrayList<>();
-
-        for (String packageName : getPackageNames()) {
-            if (!packageName.isEmpty()) {
-                File projectGenFolder = new File(SketchwarePaths.getMyscPath(projectId), "gen");
-                String rJavaPath =
-                        packageName
-                                .replace(".", File.separator)
-                                .concat(File.separator)
-                                .concat("R.java");
-                genPaths.add(new File(projectGenFolder, rJavaPath).getAbsolutePath());
-            }
-        }
-
-        return genPaths;
     }
 
     public ArrayList<String> getImportLocalLibrary() {

@@ -14,12 +14,14 @@ import pro.sketchware.core.project.ProguardHandler;
 import pro.sketchware.core.project.StringfogHandler;
 import pro.sketchware.databinding.ManageProguardBinding;
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.SketchwareUtil;
 
 public class ManageProguardActivity extends BaseAppCompatActivity {
 
     private ProguardHandler proguardHandler;
 
     private ManageProguardBinding binding;
+    private boolean loadingConfig;
 
     private void editRules() {
         Intent intent = new Intent(this, SrcCodeEditor.class);
@@ -53,6 +55,7 @@ public class ManageProguardActivity extends BaseAppCompatActivity {
 
         String[] libraries = new String[mll.list.size()];
         boolean[] enabledLibraries = new boolean[mll.list.size()];
+        var fullModeLibraries = proguardHandler.getFullModeLibraries();
 
         for (int i = 0; i < mll.list.size(); i++) {
             HashMap<String, Object> current = mll.list.get(i);
@@ -60,7 +63,7 @@ public class ManageProguardActivity extends BaseAppCompatActivity {
             Object name = current.get("name");
             if (name instanceof String) {
                 libraries[i] = (String) name;
-                enabledLibraries[i] = proguardHandler.libIsProguardFMEnabled(libraries[i]);
+                enabledLibraries[i] = fullModeLibraries.contains(libraries[i]);
             } else {
                 libraries[i] = Helper.getResString(R.string.library_broken_configuration);
                 enabledLibraries[i] = false;
@@ -84,7 +87,9 @@ public class ManageProguardActivity extends BaseAppCompatActivity {
                         }
                     }
 
-                    proguardHandler.setProguardFMLibs(finalList);
+                    if (!proguardHandler.setProguardFMLibs(finalList)) {
+                        SketchwareUtil.toastError(getString(R.string.common_message_save_failed));
+                    }
                 });
         bld.setNegativeButton(R.string.common_word_cancel, null);
         bld.create().show();
@@ -99,27 +104,23 @@ public class ManageProguardActivity extends BaseAppCompatActivity {
 
         String projectId = getIntent().getStringExtra("sc_id");
         proguardHandler = new ProguardHandler(projectId);
-        binding.swPgEnabled.setChecked(proguardHandler.isShrinkingEnabled());
-        binding.swPgDebug.setChecked(proguardHandler.isDebugFilesEnabled());
-        binding.shrinkerChoice.check(
-                proguardHandler.isR8Enabled() ? R.id.engine_r8 : R.id.engine_proguard);
-        updateControls();
+        loadConfig();
 
         binding.swPgEnabled.setOnCheckedChangeListener(
                 (button, enabled) -> {
-                    proguardHandler.setProguardEnabled(enabled);
-                    updateControls();
+                    if (!loadingConfig) onConfigSaved(proguardHandler.setProguardEnabled(enabled));
                 });
         binding.shrinkerMasterRow.setOnClickListener(view -> binding.swPgEnabled.performClick());
         binding.shrinkerChoice.addOnButtonCheckedListener(
                 (group, checkedId, isChecked) -> {
-                    if (isChecked) {
-                        proguardHandler.setR8Enabled(checkedId == R.id.engine_r8);
-                        updateControls();
+                    if (isChecked && !loadingConfig) {
+                        onConfigSaved(proguardHandler.setR8Enabled(checkedId == R.id.engine_r8));
                     }
                 });
         binding.swPgDebug.setOnCheckedChangeListener(
-                (button, enabled) -> proguardHandler.setDebugEnabled(enabled));
+                (button, enabled) -> {
+                    if (!loadingConfig) onConfigSaved(proguardHandler.setDebugEnabled(enabled));
+                });
         binding.debugRow.setOnClickListener(
                 view -> {
                     if (binding.swPgDebug.isEnabled()) binding.swPgDebug.performClick();
@@ -132,6 +133,26 @@ public class ManageProguardActivity extends BaseAppCompatActivity {
         binding.swStringfog.setOnCheckedChangeListener(
                 (button, enabled) -> stringFog.setStringfogEnabled(enabled));
         binding.stringfogRow.setOnClickListener(view -> binding.swStringfog.performClick());
+    }
+
+    private void loadConfig() {
+        loadingConfig = true;
+        var config = proguardHandler.readConfig();
+        binding.swPgEnabled.setChecked(config.enabled());
+        binding.swPgDebug.setChecked(config.debug());
+        binding.shrinkerChoice.check(config.r8() ? R.id.engine_r8 : R.id.engine_proguard);
+        updateControls();
+        loadingConfig = false;
+    }
+
+    private void onConfigSaved(boolean saved) {
+        if (saved) {
+            updateControls();
+        } else {
+            // The toggle group finishes updating its other buttons after the checked callback.
+            binding.shrinkerChoice.post(this::loadConfig);
+            SketchwareUtil.toastError(getString(R.string.common_message_save_failed));
+        }
     }
 
     private void updateControls() {

@@ -1,6 +1,5 @@
 package pro.sketchware.activities.editor.manage.library;
 
-import androidx.activity.OnBackPressedCallback;
 import android.content.res.TypedArray;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,20 +15,15 @@ import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.transition.TransitionManager;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.transition.MaterialFadeThrough;
-
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -43,15 +37,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.Helper;
 import pro.sketchware.core.library.BuiltInLibraries;
-import pro.sketchware.util.LogUtil;
-import pro.sketchware.R;
+import pro.sketchware.core.library.ExcludeBuiltInLibrariesConfig;
 import pro.sketchware.databinding.DialogSelectLibrariesBinding;
 import pro.sketchware.databinding.ManageLibraryExcludeBuiltinLibrariesBinding;
+import pro.sketchware.util.Helper;
+import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.SketchwareUtil;
 
 public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
@@ -83,22 +78,33 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (config != null && config.first.equals(isExcludingEnabled) && config.second.equals(excludedLibraries)) {
-                    finish();
-                } else {
-                    showLoadingDialog();
-                    try {
-                        new Handler(Looper.myLooper()).postDelayed(() ->
-                                new SaveConfigTask(ExcludeBuiltInLibrariesActivity.this).execute(), 500);
-                    } catch (Exception e) {
-                        onSaveError(e);
-                    }
-                }
-            }
-        });
+        getOnBackPressedDispatcher()
+                .addCallback(
+                        this,
+                        new OnBackPressedCallback(true) {
+                            @Override
+                            public void handleOnBackPressed() {
+                                if (config != null
+                                        && config.first.equals(isExcludingEnabled)
+                                        && config.second.equals(excludedLibraries)) {
+                                    finish();
+                                } else {
+                                    showLoadingDialog();
+                                    try {
+                                        new Handler(Looper.myLooper())
+                                                .postDelayed(
+                                                        () ->
+                                                                new SaveConfigTask(
+                                                                                ExcludeBuiltInLibrariesActivity
+                                                                                        .this)
+                                                                        .execute(),
+                                                        500);
+                                    } catch (Exception e) {
+                                        onSaveError(e);
+                                    }
+                                }
+                            }
+                        });
         if (!isStoragePermissionGranted()) {
             finish();
             return;
@@ -123,10 +129,16 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
             if (excludedLibraries == null) {
                 excludedLibraries = new ArrayList<>();
             } else {
-                // Parcel recreates objects; the picker and unchanged-config check use known instances.
-                excludedLibraries = excludedLibraries.stream()
-                        .map(library -> BuiltInLibraries.BuiltInLibrary.ofName(library.getName()).orElse(library))
-                        .collect(Collectors.toList());
+                // Parcel recreates objects; the picker and unchanged-config check use known
+                // instances.
+                excludedLibraries =
+                        excludedLibraries.stream()
+                                .map(
+                                        library ->
+                                                BuiltInLibraries.BuiltInLibrary.ofName(
+                                                                library.getName())
+                                                        .orElse(library))
+                                .collect(Collectors.toList());
             }
         }
 
@@ -134,16 +146,20 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         getSupportActionBar().setDisplayShowTitleEnabled(true);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setTitle(R.string.library_title_exclude);
-        binding.toolbar.setNavigationOnClickListener(view -> getOnBackPressedDispatcher().onBackPressed());
+        binding.toolbar.setNavigationOnClickListener(
+                view -> getOnBackPressedDispatcher().onBackPressed());
 
-        binding.tvEnable.setText(Helper.getResString(R.string.design_library_settings_title_enabled));
+        binding.tvEnable.setText(
+                Helper.getResString(R.string.design_library_settings_title_enabled));
 
         binding.excludeLibrary.setOnClickListener(v -> showSelectBuiltInLibrariesDialog());
-        binding.layoutSwitchCard.setOnClickListener(v -> binding.libSwitch.setChecked(!binding.libSwitch.isChecked()));
-        binding.libSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            isExcludingEnabled = isChecked;
-            refresh();
-        });
+        binding.layoutSwitchCard.setOnClickListener(
+                v -> binding.libSwitch.setChecked(!binding.libSwitch.isChecked()));
+        binding.libSwitch.setOnCheckedChangeListener(
+                (buttonView, isChecked) -> {
+                    isExcludingEnabled = isChecked;
+                    refresh();
+                });
         refresh();
     }
 
@@ -167,7 +183,9 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
     }
 
     private void onSaveError(Throwable throwable) {
-        String errorMessage = Helper.getResString(R.string.library_save_configuration_failed, throwable.getMessage());
+        String errorMessage =
+                Helper.getResString(
+                        R.string.library_save_configuration_failed, throwable.getMessage());
         LogUtil.e(TAG, errorMessage, throwable);
         onSaveError(errorMessage);
     }
@@ -194,9 +212,10 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
             binding.excludeLibrary.hide();
         }
 
-        String libraries = excludedLibraries.stream()
-                .map(BuiltInLibraries.BuiltInLibrary::getName)
-                .collect(Collectors.joining(", "));
+        String libraries =
+                excludedLibraries.stream()
+                        .map(BuiltInLibraries.BuiltInLibrary::getName)
+                        .collect(Collectors.joining(", "));
 
         libraries = isExcludingEnabled ? libraries : "";
 
@@ -213,19 +232,22 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         dialog.setIcon(R.drawable.rollback_96);
         dialog.setTitle(Helper.getResString(R.string.common_word_reset));
         dialog.setMessage(R.string.library_msg_reset_confirm);
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_reset), (v, which) -> {
-            ExcludeBuiltInLibrariesConfig.saveConfig(sc_id, false, Collections.emptyList());
-            binding.libSwitch.setChecked(false);
-            excludedLibraries = Collections.emptyList();
-            refresh();
-            v.dismiss();
-        });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_reset),
+                (v, which) -> {
+                    ExcludeBuiltInLibrariesConfig.saveConfig(sc_id, false, Collections.emptyList());
+                    binding.libSwitch.setChecked(false);
+                    excludedLibraries = Collections.emptyList();
+                    refresh();
+                    v.dismiss();
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
         dialog.show();
     }
 
     private void showSelectBuiltInLibrariesDialog() {
-        DialogSelectLibrariesBinding binding = DialogSelectLibrariesBinding.inflate(getLayoutInflater());
+        DialogSelectLibrariesBinding binding =
+                DialogSelectLibrariesBinding.inflate(getLayoutInflater());
 
         MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this);
         dialog.setTitle(R.string.library_title_select);
@@ -249,27 +271,29 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         adapter.setHasStableIds(true);
         binding.recyclerView.setAdapter(adapter);
 
-        binding.searchInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+        binding.searchInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                adapter.filter(s.toString());
-            }
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        adapter.filter(s.toString());
+                    }
 
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-        });
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
 
         dialog.setView(binding.getRoot());
-        dialog.setPositiveButton(Helper.getResString(R.string.common_word_save), (v, which) -> {
-            excludedLibraries = adapter.getSelectedBuiltInLibraries();
-            v.dismiss();
-            refresh();
-        });
+        dialog.setPositiveButton(
+                Helper.getResString(R.string.common_word_save),
+                (v, which) -> {
+                    excludedLibraries = adapter.getSelectedBuiltInLibraries();
+                    v.dismiss();
+                    refresh();
+                });
         dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
 
         dialog.show();
@@ -285,8 +309,12 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         public void execute() {
             var act = activity.get();
             if (act == null) return;
-            BackgroundTasks.runSerial(TaskHost.of(act), "ExcludeBuiltInLibrariesActivity$SaveConfigTask",
-                    this::doWork, this::onSuccess, this::onError);
+            BackgroundTasks.runSerial(
+                    TaskHost.of(act),
+                    "ExcludeBuiltInLibrariesActivity$SaveConfigTask",
+                    this::doWork,
+                    this::onSuccess,
+                    this::onError);
         }
 
         private void onSuccess() {
@@ -300,33 +328,32 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         private void onError(Throwable error) {
             var act = activity.get();
             if (act == null) return;
-            act.onSaveError(Helper.getResString(R.string.library_save_configuration_failed, buildErrorMessage(error)));
+            String message = error.getMessage();
+            if (message == null || message.isEmpty())
+                message = act.getString(R.string.common_error_an_error_occurred);
+            act.onSaveError(act.getString(R.string.library_save_configuration_failed, message));
         }
 
         private void doWork() {
             var act = activity.get();
             if (act == null) return;
-            ExcludeBuiltInLibrariesConfig.saveConfig(act.sc_id, act.isExcludingEnabled, act.excludedLibraries);
+            ExcludeBuiltInLibrariesConfig.saveConfig(
+                    act.sc_id, act.isExcludingEnabled, act.excludedLibraries);
         }
-
-        private String buildErrorMessage(Throwable error) {
-            String errorMessage = error != null ? error.getMessage() : null;
-            if (errorMessage == null || errorMessage.isEmpty()) {
-                return Helper.getResString(R.string.common_error_an_error_occurred);
-            }
-            return errorMessage;
-        }
-
     }
 
-    private static class BuiltInLibraryAdapter extends RecyclerView.Adapter<BuiltInLibraryAdapter.ViewHolder> {
+    private static class BuiltInLibraryAdapter
+            extends RecyclerView.Adapter<BuiltInLibraryAdapter.ViewHolder> {
         private final List<BuiltInLibraries.BuiltInLibrary> libraries;
         private final Map<Integer, Void> checkedIndices;
         private List<BuiltInLibraries.BuiltInLibrary> filteredLibraries;
 
         public BuiltInLibraryAdapter(List<BuiltInLibraries.BuiltInLibrary> excludedLibraries) {
             libraries = Arrays.asList(BuiltInLibraries.KNOWN_BUILT_IN_LIBRARIES);
-            libraries.sort(Comparator.comparing(BuiltInLibraries.BuiltInLibrary::getName, String.CASE_INSENSITIVE_ORDER));
+            libraries.sort(
+                    Comparator.comparing(
+                            BuiltInLibraries.BuiltInLibrary::getName,
+                            String.CASE_INSENSITIVE_ORDER));
             filteredLibraries = new ArrayList<>(libraries);
             checkedIndices = new HashMap<>();
 
@@ -351,7 +378,12 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.manage_library_exclude_builtin_libraries_list_item, parent, false));
+            return new ViewHolder(
+                    LayoutInflater.from(parent.getContext())
+                            .inflate(
+                                    R.layout.manage_library_exclude_builtin_libraries_list_item,
+                                    parent,
+                                    false));
         }
 
         @Override
@@ -368,25 +400,27 @@ public class ExcludeBuiltInLibrariesActivity extends BaseAppCompatActivity {
                 holder.packageName.setVisibility(View.GONE);
             }
 
-            View.OnClickListener selectingListener = v -> {
-                CheckBox selected = holder.selected;
-                if (v.getId() != R.id.chk_select) {
-                    selected.setChecked(!selected.isChecked());
-                }
+            View.OnClickListener selectingListener =
+                    v -> {
+                        CheckBox selected = holder.selected;
+                        if (v.getId() != R.id.chk_select) {
+                            selected.setChecked(!selected.isChecked());
+                        }
 
-                if (selected.isChecked()) {
-                    checkedIndices.put(originalPosition, null);
-                } else {
-                    checkedIndices.remove(originalPosition);
-                }
-            };
+                        if (selected.isChecked()) {
+                            checkedIndices.put(originalPosition, null);
+                        } else {
+                            checkedIndices.remove(originalPosition);
+                        }
+                    };
             holder.selected.setOnClickListener(selectingListener);
             holder.selectableItem.setOnClickListener(selectingListener);
         }
 
         public List<BuiltInLibraries.BuiltInLibrary> getSelectedBuiltInLibraries() {
             Set<Integer> checkedIndicesKeySet = checkedIndices.keySet();
-            List<BuiltInLibraries.BuiltInLibrary> selectedLibraries = new ArrayList<>(checkedIndicesKeySet.size());
+            List<BuiltInLibraries.BuiltInLibrary> selectedLibraries =
+                    new ArrayList<>(checkedIndicesKeySet.size());
             for (int i : checkedIndicesKeySet) {
                 selectedLibraries.add(libraries.get(i));
             }
