@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import pro.sketchware.R;
@@ -40,8 +41,7 @@ public class AndroidManifestInjector {
         return new File(SketchwarePaths.getAndroidManifestAppComponentsPath(sc_id));
     }
 
-    private static ArrayList<HashMap<String, Object>> readAndroidManifestAttributeInjections(
-            String sc_id) {
+    static ArrayList<HashMap<String, Object>> readAndroidManifestAttributeInjections(String sc_id) {
         ArrayList<HashMap<String, Object>> attributes;
 
         parseAttributes:
@@ -62,6 +62,7 @@ public class AndroidManifestInjector {
                         errorMessage = "result == null";
                         // fall-through for shared error handling
                     } else {
+                        attributes.removeIf(Objects::isNull);
                         break parseAttributes;
                     }
                 } else {
@@ -211,6 +212,7 @@ public class AndroidManifestInjector {
             if (data == null) return manifestXml;
             for (int i = 0; i < data.size(); i++) {
                 HashMap<String, Object> activityComponents = data.get(i);
+                if (activityComponents == null) continue;
 
                 Object name = activityComponents.get("name");
 

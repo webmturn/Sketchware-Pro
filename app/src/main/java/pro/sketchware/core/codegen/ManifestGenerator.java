@@ -8,10 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Build;
-import android.util.Log;
 import android.util.Pair;
-import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,7 +25,6 @@ import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.util.FileUtil;
-import pro.sketchware.util.Helper;
 import pro.sketchware.util.xml.XmlBuilder;
 
 /**
@@ -819,7 +815,9 @@ public class ManifestGenerator {
             EditorManifest.manifestFBGoogleLogin(applicationTag);
         }
         if (FileUtil.isExistFile(SketchwarePaths.getProjectJavaManifestPath(buildConfig.sc_id))) {
-            ArrayList<HashMap<String, Object>> activityAttrs = getActivityAttrs();
+            var activityAttrs =
+                    AndroidManifestInjector.readAndroidManifestAttributeInjections(
+                            buildConfig.sc_id);
             for (String activityName : fileResConfig.getJavaManifestList()) {
                 writeJava(applicationTag, activityName, activityAttrs);
             }
@@ -882,22 +880,5 @@ public class ManifestGenerator {
             activityTag.addAttribute("android", "configChanges", "orientation|screenSize");
         }
         applicationTag.addChildNode(activityTag);
-    }
-
-    private ArrayList<HashMap<String, Object>> getActivityAttrs() {
-        String activityAttributesPath =
-                SketchwarePaths.getAndroidManifestAttributesPath(buildConfig.sc_id);
-        if (FileUtil.isExistFile(activityAttributesPath)) {
-            try {
-                return new Gson()
-                        .fromJson(FileUtil.readFile(activityAttributesPath), Helper.TYPE_MAP_LIST);
-            } catch (JsonSyntaxException e) {
-                Log.w(
-                        "ManifestGenerator",
-                        "Failed to parse activity attributes from: " + activityAttributesPath,
-                        e);
-            }
-        }
-        return new ArrayList<>();
     }
 }

@@ -15,9 +15,12 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
-import com.google.gson.JsonSyntaxException;
+import com.google.gson.JsonParseException;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
@@ -32,6 +35,7 @@ import pro.sketchware.core.codegen.AndroidManifestInjector;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.AndroidManifestInjectionBinding;
+import pro.sketchware.util.DefinitionFiles;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
@@ -40,7 +44,9 @@ import pro.sketchware.util.ViewUtil;
 @SuppressLint("SetTextI18n")
 public class AndroidManifestInjection extends BaseAppCompatActivity {
 
-    private final ArrayList<HashMap<String, Object>> activitiesListMap = new ArrayList<>();
+    private final ArrayList<String> activityNames = new ArrayList<>();
+    private final ListAdapter adapter = new ListAdapter();
+    private File attributesFile;
     private AndroidManifestInjectionBinding binding;
     private String sc_id;
     private String currentActivityName;
@@ -59,11 +65,10 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
             return;
         }
 
+        attributesFile = AndroidManifestInjector.getPathAndroidManifestAttributeInjection(sc_id);
         setupCustomToolbar();
-        checkAttrs();
         setupOptions();
-        refreshList();
-        checkAttrs();
+        binding.activitiesListView.setAdapter(adapter);
 
         binding.addActivity.setOnClickListener(v -> showAddActivityDialog());
     }
@@ -71,49 +76,50 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
-        checkAttrs();
-        refreshList();
+        var attributes = readEntries(attributesFile);
+        if (attributes == null) return;
+        if (attributesFile.exists() && !hasApplicationTheme(attributes)) {
+            attributes.add(attribute("_application_attrs", "android:theme=\"@style/AppTheme\""));
+            writeEntries(attributesFile, attributes);
+        }
+        showActivities(attributes);
     }
 
-    private String getAttributesPath() {
-        return SketchwarePaths.getAndroidManifestAttributesPath(sc_id);
-    }
-
-    private String getAppComponentsPath() {
-        return SketchwarePaths.getAndroidManifestAppComponentsPath(sc_id);
-    }
-
-    private String getActivitiesComponentsPath() {
-        return SketchwarePaths.getAndroidManifestActivitiesComponentsPath(sc_id);
-    }
-
-    private void checkAttrs() {
-        String path = getAttributesPath();
-        if (FileUtil.isExistFile(path)) {
-            ArrayList<HashMap<String, Object>> data;
-            try {
-                data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
-            } catch (JsonSyntaxException e) {
-                return;
+    private static boolean hasApplicationTheme(List<HashMap<String, Object>> attributes) {
+        for (var item : attributes) {
+            if (item != null
+                    && "_application_attrs".equals(item.get("name"))
+                    && item.get("value") instanceof String value
+                    && value.contains("android:theme")) {
+                return true;
             }
-            if (data == null) {
-                return;
-            }
-            for (int i = 0; i < data.size(); i++) {
-                if (data.get(i) == null) continue;
-                Object rawName = data.get(i).get("name");
-                if ("_application_attrs".equals(rawName)) {
-                    Object rawValue = data.get(i).get("value");
-                    if (rawValue != null && rawValue.toString().contains("android:theme")) {
-                        return;
-                    }
-                }
-            }
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", "_application_attrs");
-            _item.put("value", "android:theme=\"@style/AppTheme\"");
-            data.add(_item);
-            FileUtil.writeFile(path, getGson().toJson(data));
+        }
+        return false;
+    }
+
+    private ArrayList<HashMap<String, Object>> readEntries(File file) {
+        try {
+            String json = DefinitionFiles.read(file);
+            if (json == null) return new ArrayList<>();
+            ArrayList<HashMap<String, Object>> entries =
+                    getGson().fromJson(json, Helper.TYPE_MAP_LIST);
+            if (entries != null) return entries;
+            // The source editor treats blank or JSON-null component files as empty.
+            if (!file.equals(attributesFile)) return new ArrayList<>();
+            throw new JsonParseException("Expected a list of manifest attributes");
+        } catch (JsonParseException | IOException e) {
+            SketchwareUtil.toastError(getString(R.string.manifest_attributes_read_error));
+            return null;
+        }
+    }
+
+    private boolean writeEntries(File file, List<HashMap<String, Object>> entries) {
+        try {
+            DefinitionFiles.write(file, entries);
+            return true;
+        } catch (IOException e) {
+            SketchwareUtil.toastError(getString(R.string.common_error_failed_to_save));
+            return false;
         }
     }
 
@@ -201,9 +207,9 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         Intent intent = new Intent();
         intent.setClass(getApplicationContext(), SrcCodeEditor.class);
 
-        String APP_COMPONENTS_PATH = getAppComponentsPath();
-        if (!FileUtil.isExistFile(APP_COMPONENTS_PATH)) FileUtil.writeFile(APP_COMPONENTS_PATH, "");
-        intent.putExtra("content", APP_COMPONENTS_PATH);
+        String path = SketchwarePaths.getAndroidManifestAppComponentsPath(sc_id);
+        if (!FileUtil.isExistFile(path)) FileUtil.writeFile(path, "");
+        intent.putExtra("content", path);
         intent.putExtra("xml", "");
         intent.putExtra("disableHeader", "");
         intent.putExtra("title", Helper.getResString(R.string.manifest_option_app_components));
@@ -250,15 +256,12 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
                                                 AndroidManifestInjector.setLauncherActivity(
                                                         sc_id, name);
                                             } else {
-                                                for (HashMap<String, Object> item :
-                                                        activitiesListMap) {
-                                                    if (name.equals(item.get("act_name"))) {
-                                                        input.setError(
-                                                                getString(
-                                                                        R.string
-                                                                                .manifest_activity_exists));
-                                                        return;
-                                                    }
+                                                if (activityNames.contains(name)) {
+                                                    input.setError(
+                                                            getString(
+                                                                    R.string
+                                                                            .manifest_activity_exists));
+                                                    return;
                                                 }
                                                 if (!addNewActivity(name)) return;
                                             }
@@ -273,157 +276,64 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         dialog.show();
     }
 
-    private boolean addNewActivity(String componentName) {
-        String path = getAttributesPath();
-        ArrayList<HashMap<String, Object>> data = new ArrayList<>();
-        if (FileUtil.isExistFile(path)) {
-            try {
-                data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
-            } catch (JsonSyntaxException e) {
-                SketchwareUtil.toastError(getString(R.string.manifest_attributes_read_error));
-                return false;
-            }
-        }
-        if (data == null) {
-            SketchwareUtil.toastError(getString(R.string.manifest_attributes_read_error));
-            return false;
-        }
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put(
-                    "value",
-                    "android:configChanges=\"orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout\"");
+    private static HashMap<String, Object> attribute(String name, String value) {
+        var item = new HashMap<String, Object>();
+        item.put("name", name);
+        item.put("value", value);
+        return item;
+    }
 
-            data.add(_item);
-        }
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put("value", "android:hardwareAccelerated=\"true\"");
-
-            data.add(_item);
-        }
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put("value", "android:supportsPictureInPicture=\"true\"");
-
-            data.add(_item);
-        }
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put("value", "android:screenOrientation=\"portrait\"");
-
-            data.add(_item);
-        }
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put("value", "android:theme=\"@style/AppTheme\"");
-
-            data.add(_item);
-        }
-
-        {
-            HashMap<String, Object> _item = new HashMap<>();
-            _item.put("name", componentName);
-            _item.put("value", "android:windowSoftInputMode=\"stateHidden\"");
-
-            data.add(_item);
-        }
-
-        FileUtil.writeFile(path, getGson().toJson(data));
-        refreshList();
+    private boolean addNewActivity(String name) {
+        var attributes = readEntries(attributesFile);
+        if (attributes == null) return false;
+        attributes.add(
+                attribute(
+                        name,
+                        "android:configChanges=\"orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout\""));
+        attributes.add(attribute(name, "android:hardwareAccelerated=\"true\""));
+        attributes.add(attribute(name, "android:supportsPictureInPicture=\"true\""));
+        attributes.add(attribute(name, "android:screenOrientation=\"portrait\""));
+        attributes.add(attribute(name, "android:theme=\"@style/AppTheme\""));
+        attributes.add(attribute(name, "android:windowSoftInputMode=\"stateHidden\""));
+        if (!writeEntries(attributesFile, attributes)) return false;
+        showActivities(attributes);
         return true;
     }
 
-    private void refreshList() {
-        activitiesListMap.clear();
-        String path = getAttributesPath();
-        ArrayList<String> temp = new ArrayList<>();
-        ArrayList<HashMap<String, Object>> data;
-        if (FileUtil.isExistFile(path)) {
-            try {
-                data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
-            } catch (JsonSyntaxException e) {
-                return;
+    private void showActivities(List<HashMap<String, Object>> attributes) {
+        var names = new LinkedHashSet<String>();
+        for (var item : attributes) {
+            if (item == null || !(item.get("name") instanceof String name)) continue;
+            if (!"_application_attrs".equals(name)
+                    && !"_apply_for_all_activities".equals(name)
+                    && !"_application_permissions".equals(name)) {
+                names.add(name);
             }
-            if (data == null) {
-                return;
-            }
-            for (int i = 0; i < data.size(); i++) {
-                if (data.get(i) == null) continue;
-                Object rawName = data.get(i).get("name");
-                if (rawName != null) {
-                    String name = rawName.toString();
-                    if (!temp.contains(name)) {
-                        if (!"_application_attrs".equals(name)
-                                && !"_apply_for_all_activities".equals(name)
-                                && !"_application_permissions".equals(name)) {
-                            temp.add(name);
-                        }
-                    }
-                }
-            }
-            for (int i = 0; i < temp.size(); i++) {
-                HashMap<String, Object> map = new HashMap<>();
-                map.put("act_name", temp.get(i));
-                activitiesListMap.add(map);
-            }
-            binding.activitiesListView.setAdapter(new ListAdapter(activitiesListMap));
-            ((BaseAdapter) binding.activitiesListView.getAdapter()).notifyDataSetChanged();
         }
+        activityNames.clear();
+        activityNames.addAll(names);
+        adapter.notifyDataSetChanged();
     }
 
-    private void deleteActivity(int pos) {
-        Object actNameValue = activitiesListMap.get(pos).get("act_name");
-        String activity_name = actNameValue != null ? actNameValue.toString() : "";
-        String path = getAttributesPath();
-        ArrayList<HashMap<String, Object>> data;
-        try {
-            data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
-        } catch (JsonSyntaxException e) {
-            return;
-        }
-        if (data == null) {
-            return;
-        }
-        for (int i = data.size() - 1; i > -1; i--) {
-            Object rawName = data.get(i).get("name");
-            if (activity_name.equals(rawName)) {
-                data.remove(i);
-            }
-        }
-        FileUtil.writeFile(path, getGson().toJson(data));
-        refreshList();
-        removeComponents(activity_name);
-        SketchwareUtil.toast(Helper.getResString(R.string.toast_activity_removed));
-    }
+    private void deleteActivity(String name) {
+        var attributes = readEntries(attributesFile);
+        if (attributes == null) return;
+        File componentsFile =
+                AndroidManifestInjector.getPathAndroidManifestActivitiesComponents(sc_id);
+        var components = readEntries(componentsFile);
+        if (components == null) return;
 
-    private void removeComponents(String activityName) {
-        String path = getActivitiesComponentsPath();
-        ArrayList<HashMap<String, Object>> data;
-        if (FileUtil.isExistFile(path)) {
-            try {
-                data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
-            } catch (JsonSyntaxException e) {
-                return;
-            }
-            if (data == null) {
-                return;
-            }
-            for (int i = data.size() - 1; i > -1; i--) {
-                if (data.get(i) == null) continue;
-                Object rawName = data.get(i).get("name");
-                if (activityName.equals(rawName)) {
-                    data.remove(i);
-                    break;
-                }
-            }
-            FileUtil.writeFile(path, getGson().toJson(data));
+        var remaining = new ArrayList<>(attributes);
+        if (!remaining.removeIf(item -> item != null && name.equals(item.get("name")))) return;
+        if (!writeEntries(attributesFile, remaining)) return;
+        if (components.removeIf(item -> item != null && name.equals(item.get("name")))
+                && !writeEntries(componentsFile, components)) {
+            // Keep the activity available for retry if its components could not be removed.
+            if (!writeEntries(attributesFile, attributes)) showActivities(remaining);
+            return;
         }
+        showActivities(remaining);
+        SketchwareUtil.toast(getString(R.string.toast_activity_removed));
     }
 
     private void setupCustomToolbar() {
@@ -489,20 +399,14 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     }
 
     private class ListAdapter extends BaseAdapter {
-        private final ArrayList<HashMap<String, Object>> _data;
-
-        public ListAdapter(ArrayList<HashMap<String, Object>> data) {
-            _data = data;
-        }
-
         @Override
         public int getCount() {
-            return _data.size();
+            return activityNames.size();
         }
 
         @Override
-        public HashMap<String, Object> getItem(int position) {
-            return _data.get(position);
+        public String getItem(int position) {
+            return activityNames.get(position);
         }
 
         @Override
@@ -512,52 +416,38 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            CustomAttributeView attributeView = new CustomAttributeView(parent.getContext());
-
-            attributeView.getImageView().setVisibility(View.GONE);
-            attributeView
-                    .getTextView()
-                    .setText((String) activitiesListMap.get(position).get("act_name"));
-            attributeView.setOnClickListener(
+            String name = getItem(position);
+            CustomAttributeView view = new CustomAttributeView(parent.getContext());
+            view.getImageView().setVisibility(View.GONE);
+            view.getTextView().setText(name);
+            view.setOnClickListener(
                     v -> {
-                        Intent intent = new Intent();
-                        intent.setClass(
-                                getApplicationContext(), AndroidManifestInjectionDetails.class);
+                        Intent intent =
+                                new Intent(
+                                        AndroidManifestInjection.this,
+                                        AndroidManifestInjectionDetails.class);
                         intent.putExtra("sc_id", sc_id);
-                        intent.putExtra("file_name", (String) _data.get(position).get("act_name"));
+                        intent.putExtra("file_name", name);
                         intent.putExtra("type", "activity");
                         startActivity(intent);
                     });
-            attributeView.setOnLongClickListener(
+            view.setOnLongClickListener(
                     v -> {
-                        {
-                            MaterialAlertDialogBuilder dialog =
-                                    new MaterialAlertDialogBuilder(AndroidManifestInjection.this);
-                            dialog.setIcon(R.drawable.icon_delete);
-                            dialog.setTitle(
-                                    Helper.getResString(
-                                            R.string.delete_custom_activity_dialog_title));
-                            dialog.setMessage(
-                                    Helper.getResString(
-                                                    R.string.delete_custom_activity_dialog_message)
-                                            .replace(
-                                                    "%1$s",
-                                                    (String) _data.get(position).get("act_name")));
-
-                            dialog.setPositiveButton(
-                                    Helper.getResString(R.string.common_word_delete),
-                                    (v1, which) -> {
-                                        deleteActivity(position);
-                                        v1.dismiss();
-                                    });
-                            dialog.setNegativeButton(
-                                    Helper.getResString(R.string.common_word_cancel), null);
-                            dialog.show();
-                        }
+                        new MaterialAlertDialogBuilder(AndroidManifestInjection.this)
+                                .setIcon(R.drawable.icon_delete)
+                                .setTitle(R.string.delete_custom_activity_dialog_title)
+                                .setMessage(
+                                        getString(
+                                                R.string.delete_custom_activity_dialog_message,
+                                                name))
+                                .setPositiveButton(
+                                        R.string.common_word_delete,
+                                        (dialog, which) -> deleteActivity(name))
+                                .setNegativeButton(R.string.common_word_cancel, null)
+                                .show();
                         return true;
                     });
-
-            return attributeView;
+            return view;
         }
     }
 }
