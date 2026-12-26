@@ -30,7 +30,7 @@ import pro.sketchware.core.exception.SketchwareException;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.validation.FileNameValidator;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.graphics.BitmapUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
@@ -44,7 +44,7 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
 
     private TextView tv_add_photo;
     private ImageView preview;
-    private FileNameValidator imageNameValidator;
+    private ResourceNameValidator imageNameValidator;
     private EditText ed_input_edittext;
     private EasyDeleteEditText ed_input;
     private ImageView tv_desc;
@@ -128,7 +128,7 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
                                     isImagePicked = true;
                                     setImageFromUri(result.getData().getData());
                                     if (imageNameValidator != null) {
-                                        imageNameValidator.setBatchCount(1);
+                                        imageNameValidator.setNumberedCount(0);
                                     }
                                 }
                             }
@@ -159,12 +159,12 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_image_hint_enter_image_name));
         imageNameValidator =
-                new FileNameValidator(
+                new ResourceNameValidator(
                         this,
                         ed_input.getTextInputLayout(),
                         BlockConstants.RESERVED_KEYWORDS,
-                        getReservedImageNames());
-        imageNameValidator.setBatchCount(1);
+                        getReservedImageNames(),
+                        editing ? editTarget.resName : null);
         tv_add_photo.setText(R.string.design_manager_image_title_add_image);
         preview.setOnClickListener(this);
         img_rotate.setOnClickListener(this);
@@ -185,14 +185,6 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
             editTarget.isEdited = true;
             setDialogTitle(
                     Helper.getResString(R.string.design_manager_image_title_edit_image_name));
-            imageNameValidator =
-                    new FileNameValidator(
-                            this,
-                            ed_input.getTextInputLayout(),
-                            BlockConstants.RESERVED_KEYWORDS,
-                            getReservedImageNames(),
-                            editTarget.resName);
-            imageNameValidator.setBatchCount(1);
             ed_input_edittext.setText(editTarget.resName);
             chk_collection.setVisibility(View.GONE);
             tv_add_photo.setVisibility(View.GONE);
@@ -239,11 +231,12 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
 
     private void save() {
         if (validateAndCheckFile(imageNameValidator)) {
+            var task = new SaveAsyncTask(this);
             new Handler(Looper.getMainLooper())
                     .postDelayed(
                             () -> {
                                 showLoadingDialog();
-                                new SaveAsyncTask(this).execute();
+                                task.execute();
                             },
                             500L);
         }
@@ -260,7 +253,7 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
         }
     }
 
-    private boolean validateAndCheckFile(FileNameValidator validator) {
+    private boolean validateAndCheckFile(ResourceNameValidator validator) {
         if (!validator.isValid()) {
             return false;
         }
@@ -327,9 +320,11 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
 
     private static class SaveAsyncTask {
         private final WeakReference<AddImageCollectionActivity> activity;
+        private final String resourceName;
 
         public SaveAsyncTask(AddImageCollectionActivity activity) {
             this.activity = new WeakReference<>(activity);
+            resourceName = activity.imageNameValidator.getText();
         }
 
         public void execute() {
@@ -365,7 +360,7 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
                 var image =
                         new ProjectResourceBean(
                                 ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                Helper.getText(activity.ed_input_edittext).trim(),
+                                resourceName,
                                 activity.imageFilePath);
                 image.savedPos = 1;
                 image.isNew = true;
@@ -374,10 +369,7 @@ public class AddImageCollectionActivity extends BaseDialogActivity implements Vi
                 image.flipHorizontal = activity.imageScaleX;
                 ImageCollectionManager.getInstance().addResource(activity.sc_id, image);
             } else if (!ImageCollectionManager.getInstance()
-                    .renameResource(
-                            activity.editTarget,
-                            Helper.getText(activity.ed_input_edittext),
-                            true)) {
+                    .renameResource(activity.editTarget, resourceName, true)) {
                 throw new SketchwareException(
                         activity.getString(R.string.common_message_save_failed));
             }

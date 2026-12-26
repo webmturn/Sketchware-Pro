@@ -147,6 +147,8 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
             soundsDirectory = ProjectDataManager.getResourceManager(sc_id).getSoundDirPath();
         }
         int requestCode = intent.getIntExtra("request_code", -1);
+        ProjectResourceBean editedSound =
+                requestCode == 270 ? intent.getParcelableExtra("project_resource") : null;
         nowPlayingFilename = findViewById(R.id.file_name);
         nowPlayingProgress = findViewById(R.id.current_time);
         nowPlayingTotalDuration = findViewById(R.id.file_length);
@@ -165,7 +167,8 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
                         this,
                         soundInputLayout,
                         BlockConstants.RESERVED_KEYWORDS,
-                        existingSoundNames);
+                        existingSoundNames,
+                        editedSound == null ? null : editedSound.resName);
         playPause.setEnabled(false);
         playPause.setOnClickListener(this);
         nowPlayingProgressBar.setOnSeekBarChangeListener(
@@ -198,23 +201,16 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
         selectFile.setOnClickListener(this);
         dialogOkButton.setOnClickListener(this);
         dialogCancelButton.setOnClickListener(this);
-        if (requestCode == 270) {
+        if (editedSound != null) {
             setDialogTitle(Helper.getResString(R.string.design_manager_sound_title_edit_sound));
-            ProjectResourceBean projectResourceBean = intent.getParcelableExtra("project_resource");
-            soundNameValidator =
-                    new ResourceNameValidator(
-                            this,
-                            soundInputLayout,
-                            BlockConstants.RESERVED_KEYWORDS,
-                            new ArrayList<>());
-            soundName.setText(projectResourceBean.resName);
+            soundName.setText(editedSound.resName);
             soundName.setEnabled(false);
             addToCollection.setEnabled(false);
             String soundPath;
-            if (projectResourceBean.isNew) {
-                soundPath = projectResourceBean.resFullName;
+            if (editedSound.isNew) {
+                soundPath = editedSound.resFullName;
             } else {
-                soundPath = getSoundFilePath(projectResourceBean);
+                soundPath = getSoundFilePath(editedSound);
             }
             editingSound = true;
             playSound(Uri.fromFile(new File(soundPath)));
@@ -229,7 +225,8 @@ public class AddSoundActivity extends BaseDialogActivity implements View.OnClick
 
     private void saveSound() {
         if (!isSoundValid(soundNameValidator) || !dialogOkButton.isEnabled()) return;
-        String soundName = Helper.getText(this.soundName);
+        String soundName =
+                editingSound ? Helper.getText(this.soundName) : soundNameValidator.getText();
         boolean saveToCollection = addToCollection.isChecked();
         dialogOkButton.setEnabled(false);
 

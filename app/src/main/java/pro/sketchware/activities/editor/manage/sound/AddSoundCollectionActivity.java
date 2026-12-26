@@ -146,7 +146,8 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
                         this,
                         binding.tiInput,
                         BlockConstants.RESERVED_KEYWORDS,
-                        getResourceNames());
+                        getResourceNames(),
+                        isEditing ? editTarget.resName : null);
         binding.play.setEnabled(false);
         binding.play.setOnClickListener(this);
         binding.seek.setOnSeekBarChangeListener(
@@ -182,13 +183,6 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
         if (isEditing) {
             setDialogTitle(
                     Helper.getResString(R.string.design_manager_sound_title_edit_sound_name));
-            nameValidator =
-                    new ResourceNameValidator(
-                            this,
-                            binding.tiInput,
-                            BlockConstants.RESERVED_KEYWORDS,
-                            getResourceNames(),
-                            editTarget.resName);
             binding.edInput.setText(editTarget.resName);
             loadSoundFromPath(getResourceFilePath(editTarget));
         }
@@ -223,15 +217,15 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
 
     private void saveSound() {
         if (validateAndCheckFile(nameValidator)) {
+            String name = nameValidator.getText();
             if (!isEditing) {
-                String obj = Helper.getText(binding.edInput);
                 String soundFilePath = UriPathResolver.resolve(this, pickedSoundUri);
                 if (soundFilePath == null) {
                     return;
                 }
                 ProjectResourceBean projectResourceBean =
                         new ProjectResourceBean(
-                                ProjectResourceBean.PROJECT_RES_TYPE_FILE, obj, soundFilePath);
+                                ProjectResourceBean.PROJECT_RES_TYPE_FILE, name, soundFilePath);
                 projectResourceBean.savedPos = 1;
                 projectResourceBean.isNew = true;
                 try {
@@ -247,8 +241,7 @@ public class AddSoundCollectionActivity extends BaseDialogActivity implements Vi
                     return;
                 }
             } else {
-                if (!SoundCollectionManager.getInstance()
-                        .renameResource(editTarget, Helper.getText(binding.edInput), true)) {
+                if (!SoundCollectionManager.getInstance().renameResource(editTarget, name, true)) {
                     SketchToast.warning(this, R.string.common_message_save_failed, 1).show();
                     return;
                 }

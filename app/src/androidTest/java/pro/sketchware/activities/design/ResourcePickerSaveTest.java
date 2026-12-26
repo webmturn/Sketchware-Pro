@@ -159,7 +159,7 @@ public class ResourcePickerSaveTest {
                     });
             scenario.onActivity(
                     activity -> {
-                        ((EditText) activity.findViewById(R.id.ed_input)).setText(name);
+                        ((EditText) activity.findViewById(R.id.ed_input)).setText(" " + name + " ");
                         ((CheckBox) activity.findViewById(R.id.chk_collection)).setChecked(true);
                         activity.dialogOkButton.performClick();
                     });

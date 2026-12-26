@@ -1,7 +1,7 @@
-// ImportIconActivity.java
 package pro.sketchware.activities.importicon;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -9,8 +9,6 @@ import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Pair;
 import android.view.Gravity;
 import android.view.Menu;
@@ -49,7 +47,6 @@ import pro.sketchware.databinding.DialogFilterIconsLayoutBinding;
 import pro.sketchware.databinding.DialogSaveIconBinding;
 import pro.sketchware.databinding.ImportIconBinding;
 import pro.sketchware.graphics.SvgUtils;
-import pro.sketchware.util.Helper;
 import pro.sketchware.util.PropertiesUtil;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.io.ZipUtil;
@@ -110,16 +107,12 @@ public class ImportIconActivity extends BaseAppCompatActivity
                 / 80;
     }
 
-    private boolean doExtractedIconsExist() {
-        return new File(SketchwarePaths.getExtractedIconPackStoreLocation(), ICON_FAMILY_MATERIAL)
-                .isDirectory();
-    }
-
-    private void extractIcons() {
-        ZipUtil.extractAssetZip(
-                this,
-                "icons" + File.separator + "icon_pack.zip",
-                SketchwarePaths.getExtractedIconPackStoreLocation());
+    static void ensureMaterialIcons(Context context, Path root) throws IOException {
+        // The first ZIP entry creates svg/ even if a later icon fails to extract.
+        Path ready = root.resolve(ICON_FAMILY_MATERIAL).resolve(".ready");
+        if (Files.isRegularFile(ready)) return;
+        ZipUtil.extractAssetZip(context, "icons/icon_pack.zip", root.toString());
+        Files.createFile(ready);
     }
 
     @Override
@@ -185,7 +178,6 @@ public class ImportIconActivity extends BaseAppCompatActivity
                 new GridLayoutManager(getBaseContext(), getGridLayoutColumnCount()));
         adapter = new IconAdapter(this, selected_icon_type, selected_color, this);
         binding.imageList.setAdapter(adapter);
-        showLoadingDialog();
 
         binding.filterIconsButton.setOnClickListener(v -> showFilterDialog());
 
@@ -215,8 +207,7 @@ public class ImportIconActivity extends BaseAppCompatActivity
                     }
                 });
 
-        new Handler(Looper.getMainLooper())
-                .postDelayed(() -> new InitialIconLoader(this).execute(), 300L);
+        reloadIcons();
     }
 
     @Override
@@ -257,9 +248,10 @@ public class ImportIconActivity extends BaseAppCompatActivity
 
     private List<Pair<String, String>> loadIconPaths(String family) throws IOException {
         List<Pair<String, String>> loadedIcons = new ArrayList<>();
-        String iconPackStoreLocation =
-                SketchwarePaths.getExtractedIconPackStoreLocation() + File.separator + family;
-        try (Stream<Path> iconFiles = Files.list(Paths.get(iconPackStoreLocation))) {
+        Path root = Paths.get(SketchwarePaths.getExtractedIconPackStoreLocation());
+        if (ICON_FAMILY_MATERIAL.equals(family)) ensureMaterialIcons(this, root);
+        Path directory = root.resolve(family);
+        try (Stream<Path> iconFiles = Files.list(directory)) {
             iconFiles
                     .filter(Files::isDirectory)
                     .map(Path::getFileName)
@@ -270,8 +262,7 @@ public class ImportIconActivity extends BaseAppCompatActivity
                                     loadedIcons.add(
                                             new Pair<>(
                                                     folderName,
-                                                    Paths.get(iconPackStoreLocation, folderName)
-                                                            .toString())));
+                                                    directory.resolve(folderName).toString())));
         }
 
         return loadedIcons;
@@ -508,8 +499,7 @@ public class ImportIconActivity extends BaseAppCompatActivity
                                         return;
                                     }
                                     Intent intent = new Intent();
-                                    intent.putExtra(
-                                            "iconName", Helper.getText(dialogBinding.inputText));
+                                    intent.putExtra("iconName", iconNameValidator.getText());
                                     intent.putExtra("iconPath", source.getAbsolutePath());
 
                                     intent.putExtra("iconColor", color);
@@ -550,45 +540,6 @@ public class ImportIconActivity extends BaseAppCompatActivity
         if (adapter == null || position < 0 || position >= adapter.getCurrentList().size()) return;
         if (!UIHelper.isClickThrottled()) {
             showSaveDialog(adapter.getCurrentList().get(position));
-        }
-    }
-
-    private static class InitialIconLoader {
-        private final WeakReference<ImportIconActivity> activity;
-
-        public InitialIconLoader(ImportIconActivity activity) {
-            this.activity = new WeakReference<>(activity);
-        }
-
-        public void execute() {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            BackgroundTasks.runSerialIfAlive(
-                    TaskHost.of(activity),
-                    "ImportIconActivity$InitialIconLoader",
-                    this::doWork,
-                    this::onSuccess,
-                    this::onError);
-        }
-
-        private void onSuccess() {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            activity.reloadIcons();
-        }
-
-        private void doWork() {
-            var activity = this.activity.get();
-            if (activity == null) return;
-            if (ICON_FAMILY_MATERIAL.equals(activity.selected_icon_family)
-                    && !activity.doExtractedIconsExist()) {
-                activity.extractIcons();
-            }
-        }
-
-        private void onError(Throwable error) {
-            var activity = this.activity.get();
-            if (activity != null) activity.showLoadingError(error);
         }
     }
 
@@ -645,8 +596,6 @@ public class ImportIconActivity extends BaseAppCompatActivity
             if (activity == null) return;
             if (ICON_FAMILY_SYMBOLS.equals(family)) {
                 loadedSymbols = MaterialSymbolsPack.load(activity, type);
-            } else if (ICON_FAMILY_MATERIAL.equals(family) && !activity.doExtractedIconsExist()) {
-                activity.extractIcons();
             }
             if (reloadCatalog) {
                 // The build verifies that all three bundled styles have the same icon names.

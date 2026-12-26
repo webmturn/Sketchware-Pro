@@ -31,7 +31,7 @@ import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.validation.FileNameValidator;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.graphics.BitmapUtil;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
@@ -46,7 +46,7 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
     private TextView tv_add_photo;
     private ImageView preview;
     private ArrayList<Uri> pickedImageUris;
-    private FileNameValidator nameValidator;
+    private ResourceNameValidator nameValidator;
     private EditText ed_input_edittext;
     private EasyDeleteEditText ed_input;
     private ImageView tv_desc;
@@ -121,7 +121,7 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
                                         multipleImagesPicked = false;
                                         setImageFromUri(data.getData());
                                         if (nameValidator != null) {
-                                            nameValidator.setBatchCount(1);
+                                            nameValidator.setNumberedCount(0);
                                         }
                                     } else {
                                         ClipData clipData = data.getClipData();
@@ -130,13 +130,13 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
                                             multipleImagesPicked = false;
                                             setImageFromUri(clipData.getItemAt(0).getUri());
                                             if (nameValidator != null) {
-                                                nameValidator.setBatchCount(1);
+                                                nameValidator.setNumberedCount(0);
                                             }
                                         } else {
                                             handleImagePickClipData(clipData);
                                             multipleImagesPicked = true;
                                             if (nameValidator != null) {
-                                                nameValidator.setBatchCount(
+                                                nameValidator.setNumberedCount(
                                                         clipData.getItemCount());
                                             }
                                         }
@@ -173,12 +173,12 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
         ed_input_edittext.setPrivateImeOptions("defaultInputmode=english;");
         ed_input.setHint(Helper.getResString(R.string.design_manager_image_hint_enter_image_name));
         nameValidator =
-                new FileNameValidator(
+                new ResourceNameValidator(
                         this,
                         ed_input.getTextInputLayout(),
                         BlockConstants.RESERVED_KEYWORDS,
-                        getReservedImageNames());
-        nameValidator.setBatchCount(1);
+                        getReservedImageNames(),
+                        editing ? image.resName : null);
         chk_collection.setText(R.string.design_manager_title_add_to_collection);
         tv_add_photo.setText(R.string.design_manager_image_title_add_image);
         preview.setOnClickListener(this);
@@ -204,14 +204,6 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
             imageRotationDegrees = image.rotate;
             imageScaleX = image.flipHorizontal;
             imageScaleY = image.flipVertical;
-            nameValidator =
-                    new FileNameValidator(
-                            this,
-                            ed_input.getTextInputLayout(),
-                            BlockConstants.RESERVED_KEYWORDS,
-                            getReservedImageNames(),
-                            image.resName);
-            nameValidator.setBatchCount(1);
             ed_input_edittext.setText(image.resName);
             ed_input_edittext.setEnabled(false);
             chk_collection.setEnabled(false);
@@ -245,11 +237,12 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
 
     private void save() {
         if (validateAndCheckFile(nameValidator)) {
+            var task = new SaveAsyncTask(this);
             new Handler(Looper.getMainLooper())
                     .postDelayed(
                             () -> {
                                 showLoadingDialog();
-                                new SaveAsyncTask(this).execute();
+                                task.execute();
                             },
                             500L);
         }
@@ -343,7 +336,7 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
         }
     }
 
-    private boolean validateAndCheckFile(FileNameValidator pb) {
+    private boolean validateAndCheckFile(ResourceNameValidator pb) {
         if (!pb.isValid()) {
             return false;
         }
@@ -380,9 +373,11 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
 
     private static class SaveAsyncTask {
         private final WeakReference<AddImageActivity> activity;
+        private final String resourceName;
 
         public SaveAsyncTask(AddImageActivity activity) {
             this.activity = new WeakReference<>(activity);
+            resourceName = activity.nameValidator.getText();
         }
 
         public void execute() {
@@ -419,7 +414,7 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
                     var image =
                             new ProjectResourceBean(
                                     ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                    Helper.getText(activity.ed_input_edittext).trim(),
+                                    resourceName,
                                     activity.imageFilePath);
                     image.savedPos = 1;
                     image.isNew = true;
@@ -450,8 +445,7 @@ public class AddImageActivity extends BaseDialogActivity implements View.OnClick
                 int nameIdx = 0;
                 while (nameIdx < activity.pickedImageUris.size()) {
                     var uri = activity.pickedImageUris.get(nameIdx);
-                    var imageName =
-                            Helper.getText(activity.ed_input_edittext).trim() + "_" + ++nameIdx;
+                    var imageName = resourceName + "_" + ++nameIdx;
                     var imageFilePath =
                             UriPathResolver.resolve(activity.getApplicationContext(), uri);
                     if (imageFilePath == null) {

@@ -37,6 +37,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -60,6 +61,30 @@ import pro.sketchware.util.UIHelper;
 /** Uses private SVG fixtures and returns intents; never imports files into a user's project. */
 @RunWith(AndroidJUnit4.class)
 public class IconImportConsistencyTest {
+    @Test
+    public void failedMaterialIconExtractionRetriesWithoutDeletingOtherFiles() throws Exception {
+        Path root = Files.createTempDirectory(context().getCacheDir().toPath(), "icon_pack_");
+        try {
+            Path icon = Files.createDirectories(root.resolve("svg/10k/round.svg"));
+            Path keep = Files.createFile(root.resolve("svg/keep.txt"));
+            assertThrows(
+                    RuntimeException.class,
+                    () -> ImportIconActivity.ensureMaterialIcons(context(), root));
+            Files.delete(icon);
+
+            ImportIconActivity.ensureMaterialIcons(context(), root);
+            assertTrue(Files.size(icon) > 0);
+            assertTrue(Files.exists(keep));
+
+            Files.setLastModifiedTime(icon, FileTime.fromMillis(1_000_000));
+            var modified = Files.getLastModifiedTime(icon);
+            ImportIconActivity.ensureMaterialIcons(context(), root);
+            assertEquals(modified, Files.getLastModifiedTime(icon));
+        } finally {
+            removeTestFiles(root);
+        }
+    }
+
     @Test
     public void failedCatalogReadKeepsSelectionAndLoadedPages() throws Exception {
         try (Fixture fixture = new Fixture()) {
@@ -524,8 +549,8 @@ public class IconImportConsistencyTest {
             Path source = Path.of(fixture.catalog.get(0).second, "round.svg");
             byte[] original = Files.readAllBytes(source);
             Files.delete(source);
-            openSave(fixture, "my_saved_icon");
-            assertSourceRejected(fixture, "my_saved_icon");
+            openSave(fixture, "  my_saved_icon  ");
+            assertSourceRejected(fixture, "  my_saved_icon  ");
             Files.write(source, original);
             fixture.on(activity -> dialog().findViewById(android.R.id.button1).performClick());
             var result = fixture.scenario.getResult();
