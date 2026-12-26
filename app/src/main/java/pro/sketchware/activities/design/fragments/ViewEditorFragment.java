@@ -47,6 +47,7 @@ import pro.sketchware.core.callback.BuildCallback;
 import pro.sketchware.core.callback.ViewEditorCallback;
 import pro.sketchware.core.layout.XmlLayoutParser;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.core.project.RemovedViewLogic;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.util.Helper;
@@ -440,60 +441,95 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         return isPropertyViewVisible;
     }
 
-    private void onRedo() {
-        if (!isDragging) {
-            HistoryViewBean historyViewBean =
-                    ViewHistoryManager.getInstance(sc_id).redo(projectFileBean.getXmlName());
-            if (historyViewBean != null) {
-                propertyViewsDirty = true;
-                int actionType = historyViewBean.getActionType();
-                if (actionType == HistoryViewBean.ACTION_TYPE_ADD) {
-                    for (ViewBean viewBean : historyViewBean.getAddedData()) {
-                        projectData().addView(projectFileBean.getXmlName(), viewBean);
-                    }
-                    viewEditor.setSelectedItem(
-                            viewEditor.addViews(historyViewBean.getAddedData(), false), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_UPDATE) {
-                    ViewBean prevUpdateData = historyViewBean.getPrevUpdateData();
-                    ViewBean currentUpdateData = historyViewBean.getCurrentUpdateData();
-                    if (!prevUpdateData.id.equals(currentUpdateData.id)) {
-                        currentUpdateData.preId = prevUpdateData.id;
-                    }
-
-                    if (currentUpdateData.id.equals("_fab")) {
-                        projectData()
-                                .getFabView(projectFileBean.getXmlName())
-                                .copy(currentUpdateData);
-                    } else {
-                        projectData()
-                                .getViewBean(projectFileBean.getXmlName(), prevUpdateData.id)
-                                .copy(currentUpdateData);
-                    }
-
-                    viewEditor.setSelectedItem(viewEditor.selectView(currentUpdateData), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_REMOVE) {
-                    projectData()
-                            .removeViews(
-                                    projectFileBean,
-                                    historyViewBean.getRemovedData(),
-                                    historyViewBean.getRemovedLogic());
-                    viewEditor.removeViews(historyViewBean.getRemovedData());
-                    viewEditor.clearSelection();
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {
-                    ViewBean movedData = historyViewBean.getMovedData();
-                    ViewBean viewBean =
-                            projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
-                    viewBean.copy(movedData);
-                    viewEditor.setSelectedItem(viewEditor.moveView(viewBean, false), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_OVERRIDE) {
-                    projectData()
-                            .viewMap
-                            .put(projectFileBean.getXmlName(), historyViewBean.getAddedData());
-                    refreshAllViews();
-                }
-            }
-            invalidateOptionsMenu();
+    private void restoreProperties(String currentId, ViewBean saved, RemovedViewLogic rowLogic) {
+        String layout = projectFileBean.getXmlName();
+        var data = projectData();
+        ViewBean view =
+                "_fab".equals(currentId)
+                        ? data.getFabView(layout)
+                        : data.getViewBean(layout, currentId);
+        if (view == null) return;
+        RemovedViewLogic reverse = null;
+        if (rowLogic != null) {
+            // Keep any edits made to the current row's handler since the last undo or redo.
+            reverse = new RemovedViewLogic();
+            String previousRow = view.customView;
+            view.customView = saved.customView;
+            data.clearRowBinding(projectFileBean, view, previousRow, reverse);
         }
+        view.copy(saved);
+        view.preId = currentId;
+        if (!currentId.equals(view.id)) viewProperty.renameViewReferences(view);
+        if (rowLogic != null) {
+            rowLogic.restore(data);
+            rowLogic.replaceWith(reverse);
+        }
+        viewEditor.setSelectedItem(viewEditor.selectView(view), false);
+    }
+
+    private void removeViews(ArrayList<ViewBean> views, RemovedViewLogic logic) {
+        projectData().removeViews(projectFileBean, views, logic);
+        viewEditor.removeViews(views);
+        viewEditor.clearSelection();
+    }
+
+    private void restoreViews(ArrayList<ViewBean> views, RemovedViewLogic logic) {
+        var data = projectData();
+        for (ViewBean view : views) {
+            data.addView(projectFileBean.getXmlName(), view);
+        }
+        logic.restore(data);
+        viewEditor.setSelectedItem(viewEditor.addViews(views, false), false);
+    }
+
+    private void applyHistory(boolean undo) {
+        if (isDragging || projectFileBean == null) return;
+        String xml = projectFileBean.getXmlName();
+        var history = ViewHistoryManager.getInstance(sc_id);
+        var entry = undo ? history.undo(xml) : history.redo(xml);
+        if (entry == null) return;
+        propertyViewsDirty = true;
+        var logic = entry.getRemovedLogic();
+        switch (entry.getActionType()) {
+            case HistoryViewBean.ACTION_TYPE_ADD -> {
+                if (undo) removeViews(entry.getAddedData(), logic);
+                else restoreViews(entry.getAddedData(), logic);
+            }
+            case HistoryViewBean.ACTION_TYPE_REMOVE -> {
+                if (undo) restoreViews(entry.getRemovedData(), logic);
+                else removeViews(entry.getRemovedData(), logic);
+            }
+            case HistoryViewBean.ACTION_TYPE_UPDATE -> {
+                var before = entry.getPrevUpdateData();
+                var after = entry.getCurrentUpdateData();
+                if (undo) restoreProperties(after.id, before, logic);
+                else restoreProperties(before.id, after, logic);
+            }
+            case HistoryViewBean.ACTION_TYPE_MOVE -> restoreMove(entry.getMovedData(), undo);
+            case HistoryViewBean.ACTION_TYPE_OVERRIDE -> {
+                projectData()
+                        .viewMap
+                        .put(xml, undo ? entry.getRemovedData() : entry.getAddedData());
+                refreshAllViews();
+            }
+        }
+        invalidateOptionsMenu();
+    }
+
+    private void restoreMove(ViewBean move, boolean undo) {
+        var view = projectData().getViewBean(projectFileBean.getXmlName(), move.id);
+        if (view == null) return;
+        if (undo) {
+            view.preIndex = move.index;
+            view.index = move.preIndex;
+            view.parent = move.preParent;
+            view.preParent = move.parent;
+            view.parentType = move.preParentType;
+            view.preParentType = move.parentType;
+        } else {
+            view.copy(move);
+        }
+        viewEditor.setSelectedItem(viewEditor.moveView(view, false), false);
     }
 
     public void refreshAllViews() {
@@ -518,62 +554,6 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
     public void clearViewEditor() {
         viewEditor.resetViewPane();
-    }
-
-    private void onUndo() {
-        if (!isDragging) {
-            HistoryViewBean historyViewBean =
-                    ViewHistoryManager.getInstance(sc_id).undo(projectFileBean.getXmlName());
-            if (historyViewBean != null) {
-                propertyViewsDirty = true;
-                int actionType = historyViewBean.getActionType();
-                if (actionType == HistoryViewBean.ACTION_TYPE_ADD) {
-                    for (ViewBean view : historyViewBean.getAddedData()) {
-                        projectData().removeView(projectFileBean, view);
-                    }
-                    viewEditor.removeViews(historyViewBean.getAddedData());
-                    viewEditor.clearSelection();
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_UPDATE) {
-                    ViewBean prevUpdateData = historyViewBean.getPrevUpdateData();
-                    ViewBean currentUpdateData = historyViewBean.getCurrentUpdateData();
-                    if (!prevUpdateData.id.equals(currentUpdateData.id)) {
-                        prevUpdateData.preId = currentUpdateData.id;
-                    }
-                    if (currentUpdateData.id.equals("_fab")) {
-                        projectData().getFabView(projectFileBean.getXmlName()).copy(prevUpdateData);
-                    } else {
-                        projectData()
-                                .getViewBean(projectFileBean.getXmlName(), currentUpdateData.id)
-                                .copy(prevUpdateData);
-                    }
-                    viewEditor.setSelectedItem(viewEditor.selectView(prevUpdateData), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_REMOVE) {
-                    for (ViewBean view : historyViewBean.getRemovedData()) {
-                        projectData().addView(projectFileBean.getXmlName(), view);
-                    }
-                    historyViewBean.getRemovedLogic().restore(projectData());
-                    viewEditor.setSelectedItem(
-                            viewEditor.addViews(historyViewBean.getRemovedData(), false), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_MOVE) {
-                    ViewBean movedData = historyViewBean.getMovedData();
-                    ViewBean viewBean =
-                            projectData().getViewBean(projectFileBean.getXmlName(), movedData.id);
-                    viewBean.preIndex = movedData.index;
-                    viewBean.index = movedData.preIndex;
-                    viewBean.parent = movedData.preParent;
-                    viewBean.preParent = movedData.parent;
-                    viewBean.parentType = movedData.preParentType;
-                    viewBean.preParentType = movedData.parentType;
-                    viewEditor.setSelectedItem(viewEditor.moveView(viewBean, false), false);
-                } else if (actionType == HistoryViewBean.ACTION_TYPE_OVERRIDE) {
-                    projectData()
-                            .viewMap
-                            .put(projectFileBean.getXmlName(), historyViewBean.getRemovedData());
-                    refreshAllViews();
-                }
-            }
-            invalidateOptionsMenu();
-        }
     }
 
     public void updatePropertyViews() {
@@ -610,14 +590,9 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     @Override
     public boolean onMenuItemSelected(@NonNull MenuItem item) {
         int itemId = item.getItemId();
-        if (itemId == R.id.menu_view_redo) {
-            onRedo();
-            return true;
-        } else if (itemId == R.id.menu_view_undo) {
-            onUndo();
-            return true;
-        }
-        return false;
+        if (itemId != R.id.menu_view_undo && itemId != R.id.menu_view_redo) return false;
+        applyHistory(itemId == R.id.menu_view_undo);
+        return true;
     }
 
     public void showImportXmlDialog() {

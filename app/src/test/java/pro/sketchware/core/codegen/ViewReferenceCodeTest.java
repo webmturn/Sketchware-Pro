@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 import pro.sketchware.beans.BlockBean;
+import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.LibraryManager;
@@ -26,6 +27,21 @@ public class ViewReferenceCodeTest {
         set.parameters.set(0, "binding.drawer.itemTitle");
         assertEquals("_drawer_item_title.setText(\"Hello\");", code(false, null, set));
         assertEquals("binding.drawer.itemTitle", set.parameters.get(0));
+    }
+
+    @Test
+    public void renamedPaletteFieldStillWorksInBothModes() {
+        var page = new ProjectFileBean(ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY, "main");
+        var title = new ViewBean("title", ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW);
+        data.addView(page.getXmlName(), title);
+        var field = new BlockBean("2", title.id, "v", "TextView", "getVar");
+        data.putBlocks(
+                page.getJavaName(), "onCreate_initializeLogic", new ArrayList<>(List.of(field)));
+        title.preId = title.id;
+        title.id = "new_title";
+        data.renameViewReferences(page, title);
+        assertEquals("binding.newTitle", code(true, null, field));
+        assertEquals("new_title", code(false, null, field));
     }
 
     @Test

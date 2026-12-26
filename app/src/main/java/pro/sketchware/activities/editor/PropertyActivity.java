@@ -36,7 +36,6 @@ import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
@@ -120,6 +119,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
     }
 
     public void saveAndFinish() {
+        var rowLogic = propertyItems.applyPropertyValues(this.viewBean);
         ViewBean viewBean;
         if (this.viewBean.id.equals("_fab")) {
             viewBean =
@@ -132,7 +132,7 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
         }
 
         ViewHistoryManager.getInstance(sc_id)
-                .recordUpdate(projectFileBean.getXmlName(), viewBean.clone(), this.viewBean);
+                .recordUpdate(projectFileBean.getXmlName(), viewBean, this.viewBean, rowLogic);
         viewBean.copy(this.viewBean);
         Intent resultIntent = new Intent();
         resultIntent.putExtra("view_id", this.viewBean.id);
@@ -151,7 +151,6 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
                         new OnBackPressedCallback(true) {
                             @Override
                             public void handleOnBackPressed() {
-                                propertyItems.applyPropertyValues(viewBean);
                                 saveAndFinish();
                             }
                         });
@@ -237,7 +236,6 @@ public class PropertyActivity extends BaseAppCompatActivity implements PropertyC
     public void onPostCreate(Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
         propertyItems = new ViewPropertyItems(this);
-        propertyItems.setProjectSettings(new ProjectSettings(sc_id));
         propertyItems.setOrientation(LinearLayout.VERTICAL);
         setupPropertyItems();
     }

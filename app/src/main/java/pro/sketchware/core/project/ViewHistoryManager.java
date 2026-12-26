@@ -73,10 +73,13 @@ public class ViewHistoryManager {
     }
 
     public void recordUpdate(
-            String layoutFileName, ViewBean prevViewData, ViewBean currentViewData) {
+            String layoutFileName,
+            ViewBean prevViewData,
+            ViewBean currentViewData,
+            RemovedViewLogic rowLogic) {
         if (prevViewData.isEqual(currentViewData)) return;
         HistoryViewBean historyViewBean = new HistoryViewBean();
-        historyViewBean.actionUpdate(prevViewData, currentViewData);
+        historyViewBean.actionUpdate(prevViewData, currentViewData, rowLogic);
         if (!historyMap.containsKey(layoutFileName)) initHistory(layoutFileName);
         trimFutureHistory(layoutFileName);
         addHistoryEntry(layoutFileName, historyViewBean);

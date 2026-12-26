@@ -28,7 +28,6 @@ import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.callback.ViewBeanCallback;
 import pro.sketchware.core.callback.ViewEditorCallback;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
@@ -362,8 +361,11 @@ public class ViewProperty extends LinearLayout implements PropertyChangedCallbac
             viewEvent.setVisibility(GONE);
         }
         viewPropertyItems.setProjectId(sc_id);
-        viewPropertyItems.setProjectSettings(new ProjectSettings(sc_id));
         viewPropertyItems.setProjectFileBean(projectFile);
+    }
+
+    public void renameViewReferences(ViewBean view) {
+        viewPropertyItems.renameViewReferences(view);
     }
 
     public boolean selectWidgetById(String widgetId) {

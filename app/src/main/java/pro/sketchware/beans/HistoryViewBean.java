@@ -20,78 +20,62 @@ public class HistoryViewBean extends ReflectiveToString {
     public ArrayList<ViewBean> removedData;
     private RemovedViewLogic removedLogic;
 
-    public void actionAdd(ArrayList<ViewBean> arrayList) {
-        actionType = 0;
-        addedData = new ArrayList<>();
-        for (ViewBean bean : arrayList) {
-            ViewBean viewBean = new ViewBean();
-            viewBean.copy(bean);
-            addedData.add(viewBean);
-        }
+    private static ArrayList<ViewBean> copyViews(ArrayList<ViewBean> views) {
+        var copy = new ArrayList<ViewBean>(views.size());
+        for (ViewBean view : views) copy.add(view.clone());
+        return copy;
+    }
+
+    public void actionAdd(ArrayList<ViewBean> views) {
+        actionType = ACTION_TYPE_ADD;
+        addedData = copyViews(views);
+        removedLogic = new RemovedViewLogic();
     }
 
     public void actionMove(ViewBean viewBean) {
-        actionType = 3;
-        moveData = new ViewBean();
-        moveData.copy(viewBean);
+        actionType = ACTION_TYPE_MOVE;
+        moveData = viewBean.clone();
     }
 
-    public void actionRemove(ArrayList<ViewBean> arrayList, RemovedViewLogic removedLogic) {
-        actionType = 2;
+    public void actionRemove(ArrayList<ViewBean> views, RemovedViewLogic removedLogic) {
+        actionType = ACTION_TYPE_REMOVE;
         this.removedLogic = removedLogic;
-        removedData = new ArrayList<>();
-        for (ViewBean bean : arrayList) {
-            ViewBean viewBean = new ViewBean();
-            viewBean.copy(bean);
-            removedData.add(viewBean);
-        }
+        removedData = copyViews(views);
     }
 
-    public void actionUpdate(ViewBean prevViewBean, ViewBean currentViewBean) {
-        actionType = 1;
-        prevUpdateData = new ViewBean();
-        prevUpdateData.copy(prevViewBean);
-        currentUpdateData = new ViewBean();
-        currentUpdateData.copy(currentViewBean);
+    public void actionUpdate(
+            ViewBean prevViewBean, ViewBean currentViewBean, RemovedViewLogic rowLogic) {
+        actionType = ACTION_TYPE_UPDATE;
+        prevUpdateData = prevViewBean.clone();
+        currentUpdateData = currentViewBean.clone();
+        removedLogic = rowLogic;
     }
 
     public void actionOverride(ArrayList<ViewBean> addedBeans, ArrayList<ViewBean> removedBeans) {
-        actionAdd(addedBeans);
-        actionRemove(removedBeans, null);
         actionType = ACTION_TYPE_OVERRIDE;
+        addedData = copyViews(addedBeans);
+        removedData = copyViews(removedBeans);
+        removedLogic = null;
     }
 
     public void copy(HistoryViewBean historyViewBean) {
         actionType = historyViewBean.actionType;
-        // Redo captures the logic removed again so the next undo can restore the latest edits.
+        // Undo and redo use separate clones but share the logic captured at removal time.
         removedLogic = historyViewBean.removedLogic;
         if (historyViewBean.prevUpdateData != null) {
-            prevUpdateData = new ViewBean();
-            prevUpdateData.copy(historyViewBean.prevUpdateData);
+            prevUpdateData = historyViewBean.prevUpdateData.clone();
         }
         if (historyViewBean.currentUpdateData != null) {
-            currentUpdateData = new ViewBean();
-            currentUpdateData.copy(historyViewBean.currentUpdateData);
+            currentUpdateData = historyViewBean.currentUpdateData.clone();
         }
         if (historyViewBean.moveData != null) {
-            moveData = new ViewBean();
-            moveData.copy(historyViewBean.moveData);
+            moveData = historyViewBean.moveData.clone();
         }
         if (historyViewBean.addedData != null) {
-            addedData = new ArrayList<>();
-            for (ViewBean addedDatum : historyViewBean.addedData) {
-                ViewBean viewBean = new ViewBean();
-                viewBean.copy(addedDatum);
-                addedData.add(viewBean);
-            }
+            addedData = copyViews(historyViewBean.addedData);
         }
         if (historyViewBean.removedData != null) {
-            removedData = new ArrayList<>();
-            for (ViewBean removedDatum : historyViewBean.removedData) {
-                ViewBean copiedBean = new ViewBean();
-                copiedBean.copy(removedDatum);
-                removedData.add(copiedBean);
-            }
+            removedData = copyViews(historyViewBean.removedData);
         }
     }
 

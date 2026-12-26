@@ -130,6 +130,30 @@ public class DrawerEventTest {
     }
 
     @Test
+    public void reopeningDrawerCannotUndoEditsToTheDeletedLayout() {
+        var data = new ProjectDataStore("test");
+        var files = new ProjectFileManager("test");
+        var page = files.getActivityByJavaName(FILE);
+        String xml = page.getDrawerXmlName();
+        var history = ViewHistoryManager.getInstance(data.projectId);
+        try {
+            var button = new ViewBean("button1", ViewBean.VIEW_TYPE_WIDGET_BUTTON);
+            data.addView(xml, button);
+            history.recordAdd(page.getXmlName(), button.clone());
+            var old = button.clone();
+            button.id = "changed";
+            history.recordUpdate(xml, old, button, null);
+            assertTrue(history.canUndo(xml));
+            data.removeDrawer(page);
+            assertFalse(history.canUndo(xml));
+            assertFalse(history.canRedo(xml));
+            assertTrue(history.canUndo(page.getXmlName()));
+        } finally {
+            ViewHistoryManager.clearInstance();
+        }
+    }
+
+    @Test
     public void legacyDrawerMissingFromFileListKeepsItsViewsAndEvents() throws IOException {
         var files = new ProjectFileManager("test");
         var page = files.getActivityByJavaName(FILE);

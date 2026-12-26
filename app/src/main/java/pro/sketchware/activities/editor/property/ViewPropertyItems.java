@@ -1,7 +1,6 @@
 package pro.sketchware.activities.editor.property;
 
 import android.content.Context;
-import android.util.Pair;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -10,26 +9,21 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map.Entry;
+import java.util.Objects;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.PropertyActivity;
-import pro.sketchware.beans.BlockBean;
-import pro.sketchware.beans.EventBean;
 import pro.sketchware.beans.LayoutBean;
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.beans.ViewBeans;
-import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.core.callback.ViewBeanCallback;
-import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.project.RecentHistoryManager;
+import pro.sketchware.core.project.RemovedViewLogic;
 import pro.sketchware.core.project.ViewHistoryManager;
+import pro.sketchware.core.project.ViewReferences;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.format.FormatUtil;
@@ -42,7 +36,6 @@ public class ViewPropertyItems extends LinearLayout
     private ViewBean viewBean;
     private ViewBeanCallback viewBeanCallback;
     private ProjectFileBean projectFile;
-    private ProjectSettings settings;
 
     public ViewPropertyItems(Context context) {
         super(context);
@@ -310,10 +303,10 @@ public class ViewPropertyItems extends LinearLayout
                 .addRecentItem(viewBean.getClassInfo().getClassName(), key);
         if (viewBeanCallback != null) {
             ViewBean cloned = viewBean.clone();
-            applyPropertyValues(viewBean);
+            var rowLogic = applyPropertyValues(viewBean);
             if (!isEditMode) {
                 ViewHistoryManager.getInstance(sc_id)
-                        .recordUpdate(projectFile.getXmlName(), cloned, viewBean.clone());
+                        .recordUpdate(projectFile.getXmlName(), cloned, viewBean, rowLogic);
                 viewBeanCallback.onViewBeanChanged(viewBean);
             }
         }
@@ -630,22 +623,8 @@ public class ViewPropertyItems extends LinearLayout
 
             if (classInfo.isExactType("ListView")) {
                 addPropertyForBean(bean, "property_divider_height");
-                addPropertyForBean(bean, "property_custom_view_listview");
             }
-
-            if (classInfo.isExactType("GridView")) {
-                addPropertyForBean(bean, "property_custom_view_listview");
-            }
-
-            if (classInfo.isExactType("RecyclerView")) {
-                addPropertyForBean(bean, "property_custom_view_listview");
-            }
-
-            if (classInfo.isExactType("ViewPager")) {
-                addPropertyForBean(bean, "property_custom_view_listview");
-            }
-
-            if (classInfo.isExactType("Spinner")) {
+            if (ViewReferences.customViewOpcode(bean.type) != null) {
                 addPropertyForBean(bean, "property_custom_view_listview");
             }
 
@@ -762,7 +741,10 @@ public class ViewPropertyItems extends LinearLayout
         addPropertyForBean(bean, "property_scale_y");
     }
 
-    public void applyPropertyValues(ViewBean bean) {
+    public RemovedViewLogic applyPropertyValues(ViewBean bean) {
+        bean.preId = bean.id;
+        String newId = bean.id;
+        String previousRow = bean.customView;
         int childCount = getChildCount();
 
         for (int i = 0; i < childCount; ++i) {
@@ -771,11 +753,10 @@ public class ViewPropertyItems extends LinearLayout
                 switch (inputItem.getKey()) {
                     case "property_id" -> {
                         String currentId = bean.id;
-                        bean.preId = currentId;
                         if (currentId != null
                                 && !currentId.isEmpty()
                                 && currentId.charAt(0) != '_') {
-                            bean.id = inputItem.getValue();
+                            newId = inputItem.getValue();
                         }
                     }
                     case "property_convert" -> bean.convert = inputItem.getValue();
@@ -859,7 +840,11 @@ public class ViewPropertyItems extends LinearLayout
                 }
             } else if (view instanceof PropertyCustomViewItem listview_item) {
                 if (listview_item.getKey().equals("property_custom_view_listview")) {
-                    bean.customView = listview_item.getValue();
+                    // The picker displays "none" for legacy empty names too.
+                    String row = listview_item.getValue();
+                    if (!"none".equals(row) || ViewReferences.hasCustomView(bean)) {
+                        bean.customView = row;
+                    }
                 }
             } else if (view instanceof PropertySwitchSingleLineItem switchSingleLineItem) {
                 switch (switchSingleLineItem.getKey()) {
@@ -924,279 +909,21 @@ public class ViewPropertyItems extends LinearLayout
             }
         }
 
-        if (!bean.id.equals(bean.preId)) {
-            boolean viewBinding =
-                    settings != null
-                            && settings.getValue(
-                                            ProjectSettings.SETTING_ENABLE_VIEWBINDING, "false")
-                                    .equals("true");
-            for (ViewBean viewBean :
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .getViews(projectFile.getXmlName())) {
-                if (viewBean.parent.equals(bean.preId)) {
-                    viewBean.parent = bean.id;
-                }
-            }
-
-            if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                for (EventBean eventBean :
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getEvents(projectFile.getJavaName())) {
-                    if (eventBean.targetId.equals(bean.preId)) {
-                        eventBean.targetId = bean.id;
-                    }
-                }
-
-                HashMap<String, ArrayList<BlockBean>> beanMap =
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getBlockMap(projectFile.getJavaName());
-
-                for (String events : EventRegistry.getEventsForClass(bean.getClassInfo())) {
-                    StringBuilder eventBodyBuilder = new StringBuilder();
-                    eventBodyBuilder.append(bean.preId);
-                    eventBodyBuilder.append("_");
-                    eventBodyBuilder.append(events);
-                    String body = eventBodyBuilder.toString();
-                    if (beanMap.containsKey(body)) {
-                        eventBodyBuilder = new StringBuilder();
-                        eventBodyBuilder.append(bean.id);
-                        eventBodyBuilder.append("_");
-                        eventBodyBuilder.append(events);
-                        beanMap.put(eventBodyBuilder.toString(), beanMap.get(body));
-                        beanMap.remove(body);
-                    }
-                }
-
-                ArrayList<String> events = new ArrayList<>();
-                if (beanMap.containsKey("onCreate_initializeLogic")) {
-                    events.add("onCreate_initializeLogic");
-                }
-
-                for (Pair<String, String> moreblocks :
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getMoreBlocks(projectFile.getJavaName())) {
-                    String key = moreblocks.first + "_" + "moreBlock";
-                    if (beanMap.containsKey(key)) {
-                        events.add(key);
-                    }
-                }
-
-                for (EventBean eventBean :
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getEvents(projectFile.getJavaName())) {
-                    if (!eventBean.eventName.equals("onBindCustomView")) {
-                        String eventKey = eventBean.getEventKey();
-                        if (beanMap.containsKey(eventKey)) {
-                            events.add(eventKey);
-                        }
-                    }
-                }
-
-                for (String event : events) {
-                    ArrayList<BlockBean> blockBeans = beanMap.get(event);
-                    if (blockBeans != null) {
-                        for (BlockBean blockBean : blockBeans) {
-                            ClassInfo classInfo = blockBean.getClassInfo();
-
-                            if (classInfo != null
-                                    && classInfo.isView()
-                                    && blockBean.spec.equals(
-                                            viewBinding
-                                                    ? "binding."
-                                                            + ViewBindingBuilder
-                                                                    .generateParameterFromId(
-                                                                            bean.preId)
-                                                    : bean.preId)) {
-                                blockBean.spec =
-                                        viewBinding
-                                                ? "binding."
-                                                        + ViewBindingBuilder
-                                                                .generateParameterFromId(bean.id)
-                                                : bean.id;
-                            } else {
-                                ArrayList<ClassInfo> classInfoList = blockBean.getParamClassInfo();
-                                if (classInfoList != null && !classInfoList.isEmpty()) {
-                                    for (int i = 0; i < classInfoList.size(); ++i) {
-                                        if (classInfoList.get(i).isView()
-                                                && blockBean
-                                                        .parameters
-                                                        .get(i)
-                                                        .equals(
-                                                                viewBinding
-                                                                        ? "binding."
-                                                                                + ViewBindingBuilder
-                                                                                        .generateParameterFromId(
-                                                                                                bean.preId)
-                                                                        : bean.preId)) {
-                                            blockBean.parameters.set(
-                                                    i,
-                                                    viewBinding
-                                                            ? "binding."
-                                                                    + ViewBindingBuilder
-                                                                            .generateParameterFromId(
-                                                                                    bean.id)
-                                                            : bean.id);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                ArrayList<Pair<String, String>> viewBeanItems = new ArrayList<>();
-
-                for (ProjectFileBean projectFileBean :
-                        ProjectDataManager.getFileManager(sc_id).getActivities()) {
-                    for (ViewBean viewBean :
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .getCustomViewBeans(projectFileBean.getXmlName())) {
-                        if (viewBean.customView.equals(projectFile.fileName)) {
-                            String javaName = projectFileBean.getJavaName();
-                            String key = viewBean.id + "_" + "onBindCustomView";
-                            viewBeanItems.add(new Pair<>(javaName, key));
-                        }
-                    }
-                }
-
-                for (Pair<String, String> viewBean : viewBeanItems) {
-                    ArrayList<BlockBean> blockBeans =
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .getBlockMap(viewBean.first)
-                                    .get(viewBean.second);
-                    if (blockBeans != null) {
-                        for (BlockBean blockBean : blockBeans) {
-                            ClassInfo classInfo = blockBean.getClassInfo();
-
-                            if (classInfo != null
-                                    && classInfo.isView()
-                                    && blockBean.spec.equals(
-                                            viewBinding
-                                                    ? "binding."
-                                                            + ViewBindingBuilder
-                                                                    .generateParameterFromId(
-                                                                            bean.preId)
-                                                    : bean.preId)) {
-                                blockBean.spec =
-                                        viewBinding
-                                                ? "binding."
-                                                        + ViewBindingBuilder
-                                                                .generateParameterFromId(bean.id)
-                                                : bean.id;
-                            } else {
-                                ArrayList<ClassInfo> classInfoList = blockBean.getParamClassInfo();
-                                if (classInfoList != null && !classInfoList.isEmpty()) {
-                                    for (int i = 0; i < classInfoList.size(); ++i) {
-                                        if (classInfoList.get(i).isView()
-                                                && blockBean
-                                                        .parameters
-                                                        .get(i)
-                                                        .equals(
-                                                                viewBinding
-                                                                        ? "binding."
-                                                                                + ViewBindingBuilder
-                                                                                        .generateParameterFromId(
-                                                                                                bean.preId)
-                                                                        : bean.preId)) {
-                                            blockBean.parameters.set(
-                                                    i,
-                                                    viewBinding
-                                                            ? "binding."
-                                                                    + ViewBindingBuilder
-                                                                            .generateParameterFromId(
-                                                                                    bean.id)
-                                                            : bean.id);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // A single edit can change both the row layout and the list ID.
+        RemovedViewLogic rowLogic = null;
+        if (!Objects.equals(previousRow, bean.customView)) {
+            rowLogic = new RemovedViewLogic();
+            ProjectDataManager.getProjectDataManager(sc_id)
+                    .clearRowBinding(projectFile, bean, previousRow, rowLogic);
         }
 
-        if (projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
-                && supportsCustomViewAdapter(bean.type)) {
-            ViewBean viewBean =
-                    ProjectDataManager.getProjectDataManager(sc_id)
-                            .getViewBean(projectFile.getXmlName(), bean.preId);
-            String custom = bean.customView;
-            if (custom != null && viewBean != null) {
-                String customView = viewBean.customView;
-                if (customView != null && !customView.equals(custom)) {
-                    clearOnBindCustomViewEvent(bean.id);
-                    if (bean.customView.isEmpty() || bean.customView.equals("none")) {
-                        clearCustomViewDataBlocks(bean.id, getCustomViewDataOpcode(bean.type));
-                    }
-                }
-            }
-        }
+        bean.id = newId;
+        if (!bean.id.equals(bean.preId)) renameViewReferences(bean);
+        return rowLogic;
     }
 
-    private void clearCustomViewDataBlocks(String viewId, String opcode) {
-        if (opcode.isEmpty()) {
-            return;
-        }
-        Iterator<Entry<String, ArrayList<BlockBean>>> blocks =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getBlockMap(projectFile.getJavaName())
-                        .entrySet()
-                        .iterator();
-
-        while (blocks.hasNext()) {
-            for (BlockBean blockBean : blocks.next().getValue()) {
-                if (opcode.equals(blockBean.opCode)
-                        && !blockBean.parameters.isEmpty()
-                        && viewId.equals(blockBean.parameters.get(0))) {
-                    blockBean.parameters.set(0, "");
-                }
-            }
-        }
-    }
-
-    private void clearOnBindCustomViewEvent(String viewId) {
-        ArrayList<EventBean> eventBeans =
-                ProjectDataManager.getProjectDataManager(sc_id)
-                        .getEvents(projectFile.getJavaName());
-        for (int i = eventBeans.size() - 1; i >= 0; i--) {
-            EventBean eventBean = eventBeans.get(i);
-            if (eventBean.targetId.equals(viewId)
-                    && eventBean.eventName.equals("onBindCustomView")) {
-                eventBeans.remove(i);
-                HashMap<String, ArrayList<BlockBean>> blocks =
-                        ProjectDataManager.getProjectDataManager(sc_id)
-                                .getBlockMap(projectFile.getJavaName());
-                blocks.remove(eventBean.getEventKey());
-            }
-        }
-    }
-
-    private String getCustomViewDataOpcode(int viewType) {
-        return switch (viewType) {
-            case ViewBean.VIEW_TYPE_WIDGET_LISTVIEW -> "listSetCustomViewData";
-            case ViewBean.VIEW_TYPE_WIDGET_SPINNER -> "spnSetCustomViewData";
-            case ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW -> "gridSetCustomViewData";
-            case ViewBeans.VIEW_TYPE_LAYOUT_VIEWPAGER -> "pagerSetCustomViewData";
-            case ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW -> "recyclerSetCustomViewData";
-            default -> "";
-        };
-    }
-
-    private boolean supportsCustomViewAdapter(int viewType) {
-        return switch (viewType) {
-            case ViewBean.VIEW_TYPE_WIDGET_LISTVIEW,
-                    ViewBean.VIEW_TYPE_WIDGET_SPINNER,
-                    ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW,
-                    ViewBeans.VIEW_TYPE_LAYOUT_VIEWPAGER,
-                    ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW ->
-                    true;
-            default -> false;
-        };
-    }
-
-    public void setProjectSettings(ProjectSettings settings) {
-        this.settings = settings;
+    public void renameViewReferences(ViewBean bean) {
+        ProjectDataManager.getProjectDataManager(sc_id).renameViewReferences(projectFile, bean);
     }
 
     public void setOnPropertyValueChangedListener(ViewBeanCallback listener) {
