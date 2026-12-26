@@ -117,14 +117,12 @@ public class ManageViewActivity extends BaseAppCompatActivity
     }
 
     public final void saveAndSyncFiles() {
-        ProjectDataManager.getFileManager(sc_id)
-                .setActivities(activitiesFragment.getActivitiesFiles());
-        ProjectDataManager.getFileManager(sc_id)
-                .setCustomViews(customViewsFragment.getProjectFiles());
-        ProjectDataManager.getFileManager(sc_id).saveToBackup();
-        ProjectDataManager.getFileManager(sc_id).refreshNameLists();
-        ProjectDataManager.getProjectDataManager(sc_id)
-                .syncWithFileManager(ProjectDataManager.getFileManager(sc_id));
+        var files = ProjectDataManager.getFileManager(sc_id);
+        files.setActivities(activitiesFragment.getActivitiesFiles());
+        files.setCustomViews(customViewsFragment.getProjectFiles());
+        files.refreshNameLists();
+        files.saveToBackup();
+        ProjectDataManager.getProjectDataManager(sc_id).syncWithFileManager(files);
     }
 
     @Override

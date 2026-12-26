@@ -309,6 +309,54 @@ public class PresetEntryTest {
     }
 
     @Test(timeout = 30000)
+    public void deletingCustomViewsLeavesTheActivityDrawerAlone() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            var intent =
+                    new Intent(context(), ManageViewActivity.class)
+                            .putExtra("sc_id", fixture.id)
+                            .putExtra("compatUseYn", "Y");
+            try (ActivityScenario<ManageViewActivity> scenario = ActivityScenario.launch(intent)) {
+                scenario.onActivity(
+                        manager ->
+                                ((ViewPager) manager.findViewById(R.id.view_pager))
+                                        .setCurrentItem(1, false));
+                instrumentation().waitForIdleSync();
+                scenario.onActivity(
+                        manager -> {
+                            var layouts = customLayouts(manager);
+                            var list = layouts.recyclerView;
+                            var drawer = list.findViewHolderForAdapterPosition(1);
+                            var item = list.findViewHolderForAdapterPosition(0);
+                            assertNotNull(drawer);
+                            assertNotNull(item);
+                            drawer.itemView.performLongClick();
+                            assertFalse(layouts.getProjectFiles().get(1).isSelected);
+                            item.itemView.performLongClick();
+                        });
+                instrumentation().waitForIdleSync();
+                scenario.onActivity(
+                        manager -> {
+                            var layouts = customLayouts(manager);
+                            var drawer = layouts.recyclerView.findViewHolderForAdapterPosition(1);
+                            assertNotNull(drawer);
+                            drawer.itemView.performClick();
+                            UIHelper.lastClickTime = 0;
+                            manager.findViewById(R.id.btn_delete).performClick();
+                            assertEquals(1, layouts.getProjectFiles().size());
+                            assertEquals(DRAWER, layouts.getProjectFiles().get(0).fileName);
+                        });
+            }
+        }
+    }
+
+    private static CustomViewFilesFragment customLayouts(ManageViewActivity manager) {
+        for (var fragment : manager.getSupportFragmentManager().getFragments()) {
+            if (fragment instanceof CustomViewFilesFragment layouts) return layouts;
+        }
+        throw new AssertionError("Custom view tab not found");
+    }
+
+    @Test(timeout = 30000)
     public void viewSelectorUsesTheDrawerRowEvenWithOnlyOneActivity() throws Exception {
         try (Fixture fixture = new Fixture()) {
             Intent intent =

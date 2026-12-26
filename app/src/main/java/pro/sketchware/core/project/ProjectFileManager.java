@@ -313,6 +313,13 @@ public class ProjectFileManager {
         javaNames.clear();
         for (ProjectFileBean projectFileBean : activities) {
             if (projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+                // Older layout managers allowed deleting the drawer file on its own.
+                if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                        && getFileByXmlName(projectFileBean.getDrawerXmlName()) == null) {
+                    addFile(
+                            ProjectFileBean.PROJECT_FILE_TYPE_DRAWER,
+                            projectFileBean.getDrawerName());
+                }
                 if (projectFileBean.fileName.equals("main")) {
                     xmlNames.add(0, projectFileBean.getXmlName());
                     javaNames.add(0, projectFileBean.getJavaName());

@@ -168,7 +168,9 @@ public class ViewFilesFragment extends BaseFragment {
         activitiesList = root.findViewById(R.id.list_activities);
         activitiesList.setHasFixedSize(true);
         activitiesList.setLayoutManager(new LinearLayoutManager(getContext()));
-        projectFilesAdapter = new ProjectFilesAdapter(activitiesList);
+        activitiesList.addOnScrollListener(
+                new ViewFileScrollListener((ManageViewActivity) requireActivity()));
+        projectFilesAdapter = new ProjectFilesAdapter();
         activitiesList.setAdapter(projectFilesAdapter);
         tvGuide = root.findViewById(R.id.tv_guide);
         tvGuide.setText(R.string.design_manager_view_description_guide_create_activity);
@@ -184,28 +186,6 @@ public class ViewFilesFragment extends BaseFragment {
     }
 
     public class ProjectFilesAdapter extends RecyclerView.Adapter<ProjectFilesAdapter.ViewHolder> {
-
-        public ProjectFilesAdapter(RecyclerView recyclerView) {
-            if (recyclerView.getLayoutManager() instanceof LinearLayoutManager) {
-                recyclerView.addOnScrollListener(
-                        new RecyclerView.OnScrollListener() {
-                            @Override
-                            public void onScrolled(
-                                    @NonNull RecyclerView recyclerView, int dx, int dy) {
-                                super.onScrolled(recyclerView, dx, dy);
-                                if (dy > 2) {
-                                    if (((ManageViewActivity) requireActivity()).fab.isEnabled()) {
-                                        ((ManageViewActivity) requireActivity()).fab.hide();
-                                    }
-                                } else if (dy < -2
-                                        && ((ManageViewActivity) requireActivity())
-                                                .fab.isEnabled()) {
-                                    ((ManageViewActivity) requireActivity()).fab.show();
-                                }
-                            }
-                        });
-            }
-        }
 
         @Override
         public int getItemCount() {
