@@ -14,8 +14,9 @@ import java.io.File;
 import java.util.Locale;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
+import pro.sketchware.activities.editor.manage.MediaImport;
 import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.FontCollectionManager;
 import pro.sketchware.core.validation.FontNameValidator;
@@ -34,7 +35,7 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
     private File selectedFont;
     private int fontPickGeneration;
     private boolean fromCollectionPage;
-    private String sc_id;
+    private String projectId;
     private FontNameValidator fontNameValidator;
 
     private ManageFontAddBinding binding;
@@ -58,13 +59,12 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
         setContentView(binding.getRoot());
 
         Intent intent = getIntent();
-        sc_id = intent.getStringExtra("sc_id");
+        projectId = intent.getStringExtra("sc_id");
         if (intent.getBooleanExtra("add_to_collection", false)) {
             fromCollectionPage = true;
             binding.addToCollectionCheckbox.setChecked(true);
             binding.addToCollectionCheckbox.setEnabled(false);
         }
-        binding.selectFile.setOnClickListener(this);
         binding.clearInput.setOnClickListener(v -> binding.edInput.setText(""));
         dialogOkButton.setOnClickListener(this);
         dialogCancelButton.setOnClickListener(this);
@@ -75,12 +75,10 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
                         binding.tiInput,
                         BlockConstants.RESERVED_KEYWORDS,
                         intent.getStringArrayListExtra("font_names"));
-        if (intent.getIntExtra("request_code", -1) == 272) {
+        ProjectResourceBean editedFont = intent.getParcelableExtra("resource_bean");
+        if (editedFont != null) {
             setDialogTitle(Helper.getResString(R.string.design_manager_font_title_edit_font));
-            ProjectResourceBean resourceBean = intent.getParcelableExtra("resource_bean");
-            if (resourceBean != null) {
-                binding.edInput.setText(resourceBean.resName);
-            }
+            binding.edInput.setText(editedFont.resName);
             binding.addToCollectionCheckbox.setEnabled(false);
         }
         addBasicTextChangedListener(
@@ -167,38 +165,36 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
     }
 
     private void saveFont() {
-        if (isFontValid(fontNameValidator)) {
-            String fontName = Helper.getText(binding.edInput);
-            String pickedFontFilePath = selectedFont.getAbsolutePath();
-            ProjectResourceBean resourceBean =
-                    new ProjectResourceBean(
-                            ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                            fontName,
-                            pickedFontFilePath);
-            resourceBean.savedPos = 1;
-            resourceBean.isNew = true;
-
-            if (binding.addToCollectionCheckbox.isChecked()) {
-                try {
-                    FontCollectionManager.getInstance().addResource(sc_id, resourceBean);
-                } catch (CompileException e) {
-                    SketchToast.warning(this, e.getDisplayMessage(this), Toast.LENGTH_LONG).show();
-                    return;
-                }
-            }
-            if (!fromCollectionPage) {
-                Intent intent = new Intent();
-                intent.putExtra("resource_bean", resourceBean);
-                setResult(RESULT_OK, intent);
-            }
-            finish();
-        } else {
+        if (!fontNameValidator.isValid()) return;
+        if (selectedFont == null) {
             SketchToast.warning(
                             this,
-                            Helper.getResString(R.string.design_manager_message_no_font_selected),
+                            R.string.design_manager_message_no_font_selected,
                             Toast.LENGTH_LONG)
                     .show();
+            return;
         }
+        var font =
+                ProjectResourceBean.fromStorage(
+                        Helper.getText(binding.edInput), selectedFont.getAbsolutePath());
+        if (!binding.addToCollectionCheckbox.isChecked()) {
+            finishWithFont(font);
+            return;
+        }
+        CollectionDialogs.saveResourceChange(
+                this,
+                () -> {
+                    FontCollectionManager.getInstance().addResource(projectId, font);
+                    if (fromCollectionPage) MediaImport.discardPickerCopy(font);
+                },
+                () -> finishWithFont(font));
+    }
+
+    private void finishWithFont(ProjectResourceBean font) {
+        if (!fromCollectionPage) {
+            setResult(RESULT_OK, new Intent().putExtra("resource_bean", font));
+        }
+        finish();
     }
 
     @Override
@@ -209,12 +205,5 @@ public class AddFontActivity extends BaseDialogActivity implements View.OnClickL
         } else if (id == R.id.common_dialog_ok_button) {
             saveFont();
         }
-    }
-
-    private boolean isFontValid(FontNameValidator wb) {
-        if (wb != null && !wb.isValid()) {
-            return false;
-        }
-        return selectedFont != null;
     }
 }

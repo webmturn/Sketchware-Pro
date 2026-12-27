@@ -42,17 +42,18 @@ public enum MediaImport {
             publish(files, resources, saved);
         }
 
-        // Only the document picker hands us a temporary copy. Collection files are shared.
-        File tempDirectory = new File(System.getProperty("java.io.tmpdir"));
-        for (var item : items) {
-            if (!item.isNew || item.savedPos != ProjectResourceBean.SAVED_POS_STORAGE) continue;
-            File source = new File(item.resFullName);
-            if (tempDirectory.equals(source.getParentFile())
-                    && source.getName().startsWith("document")) {
-                source.delete();
-            }
-        }
+        for (var item : items) discardPickerCopy(item);
         return saved;
+    }
+
+    // Only the document picker hands us a temporary copy. Collection files are shared.
+    public static void discardPickerCopy(ProjectResourceBean item) {
+        if (!item.isNew || item.savedPos != ProjectResourceBean.SAVED_POS_STORAGE) return;
+        File source = new File(item.resFullName);
+        if (new File(System.getProperty("java.io.tmpdir")).equals(source.getParentFile())
+                && source.getName().startsWith("document")) {
+            source.delete();
+        }
     }
 
     private void publish(

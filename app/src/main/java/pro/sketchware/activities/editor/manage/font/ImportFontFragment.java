@@ -2,7 +2,6 @@ package pro.sketchware.activities.editor.manage.font;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -21,11 +20,12 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.stream.Collectors;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.FabScrollListener;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.databinding.FrManageFontListBinding;
 import pro.sketchware.databinding.ManageFontBinding;
 import pro.sketchware.databinding.ManageFontListItemBinding;
@@ -80,14 +80,7 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
     public void setSelectingMode(boolean state) {
         isSelecting = state;
         requireActivity().invalidateOptionsMenu();
-        ((ManageFontActivity) requireActivity()).changeFabState(!state);
-
-        actBinding
-                .layoutBtnGroup
-                .animate()
-                .translationY(isSelecting ? 0F : 400F)
-                .setDuration(200L)
-                .start();
+        ((ManageFontActivity) requireActivity()).updateFabVisibility();
         actBinding.layoutBtnGroup.setVisibility(isSelecting ? View.VISIBLE : View.GONE);
 
         if (!isSelecting) {
@@ -99,18 +92,6 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
 
     public boolean isResourceNameExist(String resourceName) {
         return projectResourceBeans.stream().anyMatch(bean -> bean.resName.equals(resourceName));
-    }
-
-    public final ArrayList<String> getResourceNames() {
-        return projectResourceBeans.stream()
-                .map(bean -> bean.resName)
-                .collect(
-                        Collectors.toCollection(
-                                () -> {
-                                    ArrayList<String> list = new ArrayList<>();
-                                    list.add("app_icon");
-                                    return list;
-                                }));
     }
 
     public ArrayList<ProjectResourceBean> getProjectResourceBeans() {
@@ -130,7 +111,8 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
     public void toFontActivity() {
         Intent intent = new Intent(getContext(), AddFontActivity.class);
         intent.putExtra("sc_id", sc_id);
-        intent.putStringArrayListExtra("font_names", getResourceNames());
+        intent.putStringArrayListExtra(
+                "font_names", ResourceNameValidator.namesInUse(projectResourceBeans));
         addFontLauncher.launch(intent);
     }
 
@@ -178,26 +160,6 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
     }
 
     @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent intent) {
-        super.onActivityResult(requestCode, resultCode, intent);
-        if (requestCode == 272 && resultCode == Activity.RESULT_OK) {
-            ProjectResourceBean resourceBean = intent.getParcelableExtra("resource_bean");
-            if (resourceBean == null) return;
-            projectResourceBeans.set(adapter.selectedPosition, resourceBean);
-            adapter.notifyDataSetChanged();
-            toggleEmptyStateVisibility();
-            ((ManageFontActivity) requireActivity()).collectionFontsFragment.loadProjectResources();
-            SketchwareUtil.toast(
-                    Helper.getResString(R.string.design_manager_message_edit_complete));
-        }
-    }
-
-    @Override
-    public void onConfigurationChanged(@NonNull Configuration configuration) {
-        super.onConfigurationChanged(configuration);
-    }
-
-    @Override
     public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
         menuInflater.inflate(R.menu.manage_font_menu, menu);
         menu.findItem(R.id.menu_font_delete).setVisible(!isSelecting);
@@ -218,17 +180,11 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
                 view -> {
                     if (isSelecting) {
 
-                        for (int i = projectResourceBeans.size() - 1; i >= 0; i--) {
-                            if (projectResourceBeans.get(i).isSelected) {
-                                projectResourceBeans.remove(i);
-                            }
-                        }
-
+                        projectResourceBeans.removeIf(resource -> resource.isSelected);
                         setSelectingMode(false);
                         toggleEmptyStateVisibility();
                         SketchwareUtil.toast(
                                 Helper.getResString(R.string.common_message_complete_delete));
-                        ((ManageFontActivity) requireActivity()).changeFabState(true);
                     }
                 });
 
@@ -236,25 +192,12 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
         adapter = new FontAdapter();
         binding.fontList.setAdapter(adapter);
 
+        var fab = actBinding.fab;
         binding.fontList.addOnScrollListener(
-                new RecyclerView.OnScrollListener() {
-                    @Override
-                    public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                        super.onScrolled(recyclerView, dx, dy);
-
-                        if (dy > 2) {
-                            if (actBinding.fab.isEnabled()) {
-                                actBinding.fab.hide();
-                            }
-                        } else if (dy < -2) {
-                            if (actBinding.fab.isEnabled()) {
-                                actBinding.fab.show();
-                            }
-                        }
-                    }
-                });
-
-        actBinding.fab.setVisibility(View.VISIBLE);
+                new FabScrollListener(
+                        () -> !isSelecting && isResumed() && fab.isEnabled(),
+                        fab::show,
+                        fab::hide));
         actBinding.fab.setOnClickListener(
                 view -> {
                     setSelectingMode(false);
@@ -280,12 +223,6 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
     }
 
     public class FontAdapter extends RecyclerView.Adapter<FontAdapter.ViewHolder> {
-        public int selectedPosition;
-
-        public FontAdapter() {
-            selectedPosition = -1;
-        }
-
         @Override
         public int getItemCount() {
             return projectResourceBeans.size();
@@ -311,9 +248,7 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
 
             holder.binding.chkSelect.setChecked(resource.isSelected);
 
-            int extIdx = resource.resFullName.lastIndexOf(".");
-            String fileExtension = extIdx >= 0 ? resource.resFullName.substring(extIdx) : "";
-            holder.binding.tvFontName.setText(resource.resName + fileExtension);
+            holder.binding.tvFontName.setText(resource.displayFileName());
 
             String fontPath;
             if (resource.isNew) {
@@ -346,29 +281,24 @@ public class ImportFontFragment extends BaseFragment implements MenuProvider {
 
                 binding.layoutItem.setOnClickListener(
                         view -> {
-                            selectedPosition = getLayoutPosition();
-                            if (selectedPosition == RecyclerView.NO_POSITION) return;
-
-                            if (isSelecting) {
-                                boolean newState = !binding.chkSelect.isChecked();
-                                binding.chkSelect.setChecked(newState);
-                                projectResourceBeans.get(selectedPosition).isSelected = newState;
-                                notifyItemChanged(selectedPosition);
-                            }
+                            if (isSelecting) toggleSelection();
                         });
-
                 binding.layoutItem.setOnLongClickListener(
                         view -> {
-                            selectedPosition = getLayoutPosition();
-                            if (selectedPosition == RecyclerView.NO_POSITION) return true;
-                            setSelectingMode(true);
-
-                            boolean newState = !binding.chkSelect.isChecked();
-                            binding.chkSelect.setChecked(newState);
-                            projectResourceBeans.get(selectedPosition).isSelected = newState;
-
+                            if (getBindingAdapterPosition() == RecyclerView.NO_POSITION)
+                                return true;
+                            toggleSelection();
+                            if (!isSelecting) setSelectingMode(true);
                             return true;
                         });
+            }
+
+            private void toggleSelection() {
+                int position = getBindingAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return;
+                var resource = projectResourceBeans.get(position);
+                resource.isSelected = !resource.isSelected;
+                notifyItemChanged(position);
             }
         }
     }

@@ -17,7 +17,12 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.exception.CompileException;
+import pro.sketchware.core.project.ResourceCollectionManager;
 import pro.sketchware.core.validation.UniqueNameValidator;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
@@ -73,16 +78,58 @@ public final class CollectionDialogs {
                         });
     }
 
+    public static void saveResourceChange(
+            BaseDialogActivity activity, BackgroundTasks.ThrowingRunnable save, Runnable onSaved) {
+        activity.dialogOkButton.setEnabled(false);
+        activity.showLoadingDialog();
+        BackgroundTasks.runSerial(
+                TaskHost.of(activity),
+                "Save resource collection",
+                save,
+                () -> {
+                    activity.dismissLoadingDialog();
+                    onSaved.run();
+                },
+                error -> {
+                    activity.dismissLoadingDialog();
+                    activity.dialogOkButton.setEnabled(true);
+                    String message =
+                            error instanceof CompileException failure
+                                    ? failure.getDisplayMessage(activity)
+                                    : activity.getString(R.string.common_message_save_failed);
+                    SketchToast.warning(activity, message, Toast.LENGTH_LONG).show();
+                });
+    }
+
+    public static void renameResource(
+            BaseDialogActivity activity,
+            ResourceCollectionManager collection,
+            ProjectResourceBean resource,
+            String name) {
+        saveResourceChange(
+                activity,
+                () -> {
+                    if (!collection.renameResource(resource, name, true)) {
+                        throw new CompileException("save_failed");
+                    }
+                },
+                () -> finishRename(activity));
+    }
+
     static void finishRename(Activity activity, boolean saved) {
         if (!saved) {
             SketchToast.warning(activity, R.string.common_message_save_failed, Toast.LENGTH_LONG)
                     .show();
             return;
         }
+        activity.setResult(Activity.RESULT_OK);
+        finishRename(activity);
+    }
+
+    private static void finishRename(Activity activity) {
         SketchToast.toast(
                         activity, R.string.design_manager_message_edit_complete, Toast.LENGTH_SHORT)
                 .show();
-        activity.setResult(Activity.RESULT_OK);
         activity.finish();
     }
 

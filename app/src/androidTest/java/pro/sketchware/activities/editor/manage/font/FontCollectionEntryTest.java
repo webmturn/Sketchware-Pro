@@ -12,6 +12,8 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import androidx.appcompat.widget.Toolbar;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
@@ -28,6 +30,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.Test;
@@ -129,8 +133,14 @@ public class FontCollectionEntryTest {
     public void collectionEntryAcceptsUniqueNameAndPersistsIt() throws Exception {
         try (Fixture fixture = new Fixture("existing_font");
                 Entry entry = new Entry()) {
+            var closed = new CountDownLatch(1);
+            LifecycleEventObserver observer =
+                    (owner, event) -> {
+                        if (event == Lifecycle.Event.ON_DESTROY) closed.countDown();
+                    };
             onMain(
                     () -> {
+                        entry.activity.getLifecycle().addObserver(observer);
                         assertTrue(
                                 entry.activity
                                         .getIntent()
@@ -145,8 +155,9 @@ public class FontCollectionEntryTest {
                         input(entry.activity).setText("unique_font");
                         assertNull(layout(entry.activity).getError());
                         entry.activity.findViewById(R.id.common_dialog_ok_button).performClick();
-                        assertTrue(entry.activity.isFinishing());
+                        assertFalse(entry.activity.dialogOkButton.isEnabled());
                     });
+            assertTrue(closed.await(10, TimeUnit.SECONDS));
             fixture.manager.loadCollections();
             assertEquals(2, fixture.manager.getResources().size());
             ProjectResourceBean saved = fixture.manager.getResourceByName("unique_font");
