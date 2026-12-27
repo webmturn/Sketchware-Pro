@@ -9,6 +9,8 @@ import pro.sketchware.core.build.ProjectBuilder
 import pro.sketchware.core.build.ProjectFilePaths
 import pro.sketchware.core.project.SketchwarePaths
 import java.io.File
+import java.util.concurrent.TimeUnit.NANOSECONDS
+import java.util.concurrent.TimeUnit.SECONDS
 
 fun areAnyKtFilesPresent(builder: ProjectBuilder): Boolean =
     areAnyKtFilesPresent(builder.projectFilePaths)
@@ -64,7 +66,7 @@ class CompilationSources {
 
     private class DirectoryListing(private val dir: File) {
         private val changedAt = changeTime()
-        private val recent = changedAt == null || changedAt >= System.currentTimeMillis() - 1000
+        private val recent = changedAt == null || changedAt >= System.currentTimeMillis() - SECONDS.toMillis(1)
         val names = dir.list()
 
         fun isCurrent(): Boolean {
@@ -78,7 +80,7 @@ class CompilationSources {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
             return try {
                 val time = Os.stat(dir.path).st_ctim
-                time.tv_sec * 1000 + time.tv_nsec / 1_000_000
+                SECONDS.toMillis(time.tv_sec) + NANOSECONDS.toMillis(time.tv_nsec)
             } catch (_: ErrnoException) {
                 null
             }

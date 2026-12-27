@@ -1,6 +1,7 @@
 package pro.sketchware.core.build.compiler
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -50,5 +51,22 @@ class CompilationSourcesTest {
         Files.delete(source.toPath())
         Files.delete(dir.toPath())
         assertTrue(sources.javaFilesIn(dir.path).isEmpty())
+    }
+
+    @Test
+    fun kotlinCleanupKeepsOtherCompilerOutputs() {
+        val metadata = files.newFolder("META-INF")
+        val module = metadata.resolve("main.kotlin_module").apply { writeText("module") }
+        val service = files.newFolder("META-INF", "services").resolve("example.Plugin")
+        service.writeText("example.Implementation")
+        val manifest = metadata.resolve("MANIFEST.MF").apply { writeText("Manifest-Version: 1.0") }
+        val directory = metadata.resolve("assets.kotlin_module").apply { mkdir() }
+
+        removeKotlinModuleFiles(files.root)
+
+        assertFalse(module.exists())
+        assertEquals("example.Implementation", service.readText())
+        assertEquals("Manifest-Version: 1.0", manifest.readText())
+        assertTrue(directory.isDirectory)
     }
 }

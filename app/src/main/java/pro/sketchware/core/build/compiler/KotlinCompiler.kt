@@ -7,6 +7,8 @@ import pro.sketchware.core.build.BuildSettings
 import pro.sketchware.core.build.ProjectBuilder
 import pro.sketchware.util.LogUtil
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 /**
  * Partly adapted from:
@@ -56,12 +58,8 @@ class KotlinCompiler(
         compiler.parseArguments(arguments.toTypedArray(), args)
         compiler.exec(collector, Services.EMPTY, args)
 
-        // Log all diagnostics
         LogUtil.d(TAG, "kotlinc MessageCollector: $collector")
-
-        // kotlinc generates some .kotlin_module files that make D8 fail,
-        // delete them for now (?) TODO
-        File(mClassOutput, "META-INF").deleteRecursively()
+        removeKotlinModuleFiles(mClassOutput)
 
         if (collector.hasErrors()) {
             LogUtil.e(TAG, "Failed to compile Kotlin files")
@@ -83,5 +81,16 @@ class KotlinCompiler(
 
     companion object {
         const val TAG = "KotlinCompiler"
+    }
+}
+
+// The classes directory is shared. Keep service descriptors and other plugin output.
+internal fun removeKotlinModuleFiles(output: File) {
+    val metadata = output.resolve("META-INF").toPath()
+    if (!Files.isDirectory(metadata, NOFOLLOW_LINKS)) return
+    Files.newDirectoryStream(metadata, "*.kotlin_module").use { modules ->
+        for (file in modules) {
+            if (Files.isRegularFile(file, NOFOLLOW_LINKS)) Files.deleteIfExists(file)
+        }
     }
 }
