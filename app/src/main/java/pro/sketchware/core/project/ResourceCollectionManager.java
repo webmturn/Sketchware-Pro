@@ -31,6 +31,10 @@ public abstract class ResourceCollectionManager extends BaseCollectionManager {
         return null;
     }
 
+    public File getResourceFile(ProjectResourceBean stored) {
+        return new File(dataDirPath, stored.resFullName);
+    }
+
     public boolean hasResource(String name) {
         return getResourceByName(name) != null;
     }
@@ -54,8 +58,7 @@ public abstract class ResourceCollectionManager extends BaseCollectionManager {
             throw new InvalidPathException(
                     String.valueOf(stored.resName), "Invalid resource file name");
         }
-        String extension = stored.isNinePatch() ? ".9.png" : fileExtension(stored.resFullName);
-        return new ProjectResourceBean(stored.resType, stored.resName, stored.resName + extension);
+        return new ProjectResourceBean(stored.resType, stored.resName, stored.displayFileName());
     }
 
     public synchronized boolean renameResource(

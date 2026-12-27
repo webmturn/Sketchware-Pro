@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import pro.sketchware.R;
+import pro.sketchware.beans.ProjectResourceBean;
 
 public class ResourceNameValidator extends BaseValidator {
+    private static final int MIN_LENGTH = 3;
+    private static final int MAX_LENGTH = 70;
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
 
     private final List<String> reservedNames;
@@ -44,6 +47,20 @@ public class ResourceNameValidator extends BaseValidator {
         this.currentName = currentName == null ? null : currentName.trim();
     }
 
+    public static ArrayList<String> namesInUse(Collection<ProjectResourceBean> resources) {
+        return namesInUse(resources, true);
+    }
+
+    public static ArrayList<String> namesInUse(
+            Collection<ProjectResourceBean> resources, boolean reserveAppIcon) {
+        var names = new ArrayList<String>();
+        if (reserveAppIcon) names.add("app_icon");
+        if (resources != null) {
+            for (var resource : resources) names.add(resource.resName);
+        }
+        return names;
+    }
+
     public void setSelectedNames(Collection<String> names) {
         selectedNames = names;
     }
@@ -67,7 +84,7 @@ public class ResourceNameValidator extends BaseValidator {
         validate(s.toString().trim());
     }
 
-    private void validate(String name) {
+    protected final void validate(String name) {
         String error = name.isEmpty() ? null : nameError(name, numberedCount, selectedNames);
         valid = !name.isEmpty() && error == null;
         textInputLayout.setError(error);
@@ -75,16 +92,20 @@ public class ResourceNameValidator extends BaseValidator {
     }
 
     private String nameError(String name, int numberedCount, Collection<String> selectedNames) {
-        if (name.length() < 3) return context.getString(R.string.invalid_value_min_lenth, 3);
-        int limit = numberedCount > 0 ? 70 - ("_" + numberedCount).length() : 70;
-        if (name.length() > limit)
+        String trimmed = name.trim();
+        if (trimmed.length() < MIN_LENGTH) {
+            return context.getString(R.string.invalid_value_min_lenth, MIN_LENGTH);
+        }
+        int limit = MAX_LENGTH;
+        if (numberedCount > 0) limit -= ("_" + numberedCount).length();
+        if (trimmed.length() > limit)
             return context.getString(R.string.invalid_value_max_lenth, limit);
-        if ("default_image".equals(name) || "none".equalsIgnoreCase(name)) {
+        if ("default_image".equals(trimmed) || "none".equalsIgnoreCase(trimmed)) {
             return context.getString(R.string.common_message_name_unavailable);
         }
         if (numberedCount == 0) {
-            if (!name.equals(currentName)
-                    && (existingNames.contains(name) || selectedNames.contains(name))) {
+            if (!trimmed.equals(currentName)
+                    && (existingNames.contains(trimmed) || selectedNames.contains(trimmed))) {
                 return context.getString(R.string.common_message_name_unavailable);
             }
         } else {

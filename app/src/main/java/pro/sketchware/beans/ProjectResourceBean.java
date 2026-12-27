@@ -2,39 +2,36 @@ package pro.sketchware.beans;
 
 import android.os.Parcel;
 import android.os.Parcelable;
-
 import androidx.annotation.NonNull;
-
 import com.google.gson.annotations.Expose;
+import java.io.File;
+import java.util.Locale;
 
 public class ProjectResourceBean extends SelectableBean implements Parcelable {
-    public static final Parcelable.Creator<ProjectResourceBean> CREATOR = new Parcelable.Creator<>() {
-        @Override
-        public ProjectResourceBean createFromParcel(Parcel source) {
-            return new ProjectResourceBean(source);
-        }
+    public static final Parcelable.Creator<ProjectResourceBean> CREATOR =
+            new Parcelable.Creator<>() {
+                @Override
+                public ProjectResourceBean createFromParcel(Parcel source) {
+                    return new ProjectResourceBean(source);
+                }
 
-        @Override
-        public ProjectResourceBean[] newArray(int size) {
-            return new ProjectResourceBean[size];
-        }
-    };
+                @Override
+                public ProjectResourceBean[] newArray(int size) {
+                    return new ProjectResourceBean[size];
+                }
+            };
 
-    public static int PROJECT_RES_TYPE_FILE = 1;
-    public static int PROJECT_RES_TYPE_RESOURCE;
+    public static final int PROJECT_RES_TYPE_RESOURCE = 0;
+    public static final int PROJECT_RES_TYPE_FILE = 1;
     public int curSoundPosition;
     public int flipHorizontal;
     public int flipVertical;
     public boolean isDuplicateCollection;
     public boolean isEdited;
-    @Expose
-    public String resFullName;
-    @Expose
-    public String resName;
+    @Expose public String resFullName;
+    @Expose public String resName;
 
-
-    @Expose
-    public int resType;
+    @Expose public int resType;
     public int rotate;
     public int totalSoundDuration;
 
@@ -42,13 +39,28 @@ public class ProjectResourceBean extends SelectableBean implements Parcelable {
         this.resType = resType;
         this.resName = resName;
         this.resFullName = resFullName;
-        isEdited = false;
-        isDuplicateCollection = false;
-        curSoundPosition = 0;
-        totalSoundDuration = 0;
-        rotate = 0;
         flipVertical = 1;
         flipHorizontal = 1;
+    }
+
+    public static ProjectResourceBean fromStorage(String name, String path) {
+        var resource = new ProjectResourceBean(PROJECT_RES_TYPE_FILE, name, path);
+        resource.savedPos = SAVED_POS_STORAGE;
+        resource.isNew = true;
+        return resource;
+    }
+
+    public String displayFileName() {
+        if (isNinePatch()) return resName + ".9.png";
+        String fileName = new File(resFullName).getName();
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? resName : resName + fileName.substring(dot);
+    }
+
+    public String imageSourcePath(String projectDirectory) {
+        return savedPos == SAVED_POS_SKETCHWARE_DATA
+                ? new File(projectDirectory, resFullName).getPath()
+                : resFullName;
     }
 
     public ProjectResourceBean(Parcel parcel) {
@@ -74,9 +86,12 @@ public class ProjectResourceBean extends SelectableBean implements Parcelable {
         return resFullName.endsWith(".9.png");
     }
 
-
     public static boolean isSvg(String resFullName) {
-        return resFullName.endsWith(".svg");
+        return resFullName.toLowerCase(Locale.ROOT).endsWith(".svg");
+    }
+
+    public static boolean isVectorImage(String path) {
+        return isSvg(path) || path.endsWith(".xml");
     }
 
     public void copy(ProjectResourceBean projectResourceBean) {
@@ -107,9 +122,6 @@ public class ProjectResourceBean extends SelectableBean implements Parcelable {
         return isSvg(resFullName);
     }
 
-    public void print() {
-    }
-
     @Override
     public void writeToParcel(Parcel parcel, int i) {
         parcel.writeInt(resType);
@@ -129,7 +141,8 @@ public class ProjectResourceBean extends SelectableBean implements Parcelable {
     @Override
     @NonNull
     public ProjectResourceBean clone() {
-        ProjectResourceBean projectResourceBean = new ProjectResourceBean(resType, resName, resFullName);
+        ProjectResourceBean projectResourceBean =
+                new ProjectResourceBean(resType, resName, resFullName);
         projectResourceBean.copy(this);
         return projectResourceBean;
     }

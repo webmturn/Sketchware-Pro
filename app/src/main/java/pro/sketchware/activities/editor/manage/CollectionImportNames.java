@@ -26,12 +26,12 @@ public final class CollectionImportNames {
             List<ProjectResourceBean> items) {
         this.items = items;
         this.numbered = numbered;
-        var names = new HashSet<String>();
-        names.add("app_icon");
-        for (var resource : project) names.add(resource.resName);
         validator =
                 new ResourceNameValidator(
-                        input.getContext(), input, BlockConstants.RESERVED_KEYWORDS, names);
+                        input.getContext(),
+                        input,
+                        BlockConstants.RESERVED_KEYWORDS,
+                        ResourceNameValidator.namesInUse(project));
         for (var item : items) {
             item.resName = item.resName == null ? "" : item.resName.trim();
         }
