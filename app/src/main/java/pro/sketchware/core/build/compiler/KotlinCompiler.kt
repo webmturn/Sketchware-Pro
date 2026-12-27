@@ -1,12 +1,11 @@
 package pro.sketchware.core.build.compiler
 
-import pro.sketchware.core.build.ProjectBuilder
-import pro.sketchware.core.build.BuildSettings
-import pro.sketchware.core.build.compiler.KotlinCompilerUtil.*
-import pro.sketchware.util.LogUtil
 import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 import org.jetbrains.kotlin.config.Services
+import pro.sketchware.core.build.BuildSettings
+import pro.sketchware.core.build.ProjectBuilder
+import pro.sketchware.util.LogUtil
 import java.io.File
 
 /**
@@ -20,32 +19,21 @@ class KotlinCompiler(
 ) {
     private val workspace = builder.projectFilePaths
 
-    /**
-     * Invokes `kotlinc`.
-     */
+    @JvmOverloads
     @Throws(Throwable::class)
-    fun compile() {
-        val timeMillis = System.currentTimeMillis()
+    fun compile(sources: CompilationSources = CompilationSources(), onStart: Runnable? = null) {
+        val filesToCompile = sources.forKotlin(workspace)
+        if (filesToCompile.none { it.name.endsWith(".kt") }) return
 
-        val filesToCompile = getFilesToCompile(workspace).apply {
-            if (!areAnyKtFilesPresent(workspace)) {
-                LogUtil.d(TAG, "No kotlin source files found, skipping kotlinc")
-                return
-            }
-        }
+        onStart?.run()
+        val timeMillis = System.currentTimeMillis()
 
         val mKotlinHome = File(KotlinCompilerBridge.getKotlinHome(workspace)).apply { mkdirs() }
         // Output in the same place as ecj, makes everything easier
         val mClassOutput = File(workspace.compiledClassesPath).apply { mkdirs() }
 
-        val arguments = mutableListOf<String>().apply {
-            // Classpath
-            add("-cp")
-            add(builder.getClasspath())
-
-            // Sources (.java & .kt)
-            addAll(filesToCompile.map { it.absolutePath })
-        }
+        val arguments = mutableListOf("-cp", builder.getClasspath())
+        filesToCompile.mapTo(arguments) { it.absolutePath }
 
         val compiler = K2JVMCompiler()
         val collector = DiagnosticCollector()

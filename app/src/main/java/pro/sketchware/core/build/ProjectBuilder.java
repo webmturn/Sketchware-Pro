@@ -30,9 +30,9 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.RandomAccessFile;
+import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -62,6 +62,7 @@ import mod.agus.jcoderz.dx.merge.DexMerger;
 import org.xml.sax.SAXException;
 import pro.sketchware.R;
 import pro.sketchware.SketchApplication;
+import pro.sketchware.core.build.compiler.CompilationSources;
 import pro.sketchware.core.build.compiler.DexCompiler;
 import pro.sketchware.core.build.compiler.JarBuilder;
 import pro.sketchware.core.build.compiler.KotlinCompilerBridge;
@@ -712,6 +713,10 @@ public class ProjectBuilder {
         }
     }
 
+    public void compileJavaCode() throws SimpleException, IOException {
+        compileJavaCode(new CompilationSources());
+    }
+
     /**
      * Compiles the project's Java sources using Eclipse JDT (ECJ).
      *
@@ -724,76 +729,47 @@ public class ProjectBuilder {
      *       Java files changed, or no previous {@code .class} cache exists.
      * </ul>
      */
-    public void compileJavaCode() throws SimpleException, IOException {
+    public void compileJavaCode(CompilationSources sources) throws SimpleException, IOException {
         long savedTimeMillis = System.currentTimeMillis();
 
         var cache = buildCache;
         String currentClasspath = getClasspath();
         classFilesChanged = true;
         if (cache != null) cache.beginCompilation();
-        if (!incremental || cache.isClasspathChanged(currentClasspath)) {
-            Log.d(TAG, "Full Java rebuild");
-            runEclipseCompiler(collectAllSourcePaths(), currentClasspath, savedTimeMillis);
-            if (cache != null) recordCompiledSources(cache, currentClasspath);
+
+        List<File> javaFiles = new ArrayList<>(sources.javaFilesIn(projectFilePaths.javaFilesPath));
+        int generatedCount = javaFiles.size();
+        for (String customDir : getCustomJavaDirectories()) {
+            javaFiles.addAll(sources.javaFilesIn(customDir));
+        }
+
+        if (cache == null || !incremental || cache.isClasspathChanged(currentClasspath)) {
+            compileAllJava(javaFiles, currentClasspath, savedTimeMillis);
             return;
         }
 
-        List<File> allJavaFiles =
-                FileUtil.listFilesRecursively(new File(projectFilePaths.javaFilesPath), ".java");
-        List<File> customJavaFiles = new ArrayList<>();
-        for (String customDir : getCustomJavaDirectories()) {
-            if (FileUtil.isExistFile(customDir)) {
-                customJavaFiles.addAll(FileUtil.listFilesRecursively(new File(customDir), ".java"));
-            }
-        }
-
-        Set<String> currentJavaPaths = new HashSet<>();
-        for (File f : allJavaFiles) currentJavaPaths.add(f.getAbsolutePath());
-        for (File f : customJavaFiles) currentJavaPaths.add(f.getAbsolutePath());
-
-        List<String> stalePaths = new ArrayList<>();
-        for (String cachedPath : cache.getAllCachedFilePaths()) {
-            boolean generatedSourceDeleted =
-                    isPathWithin(cachedPath, projectFilePaths.javaFilesPath)
-                            && !currentJavaPaths.contains(cachedPath);
-            boolean customSourceDeleted =
-                    isCustomJavaSourcePath(cachedPath) && !currentJavaPaths.contains(cachedPath);
-            if (generatedSourceDeleted || customSourceDeleted) {
-                deleteOldClassFiles(cachedPath, cache);
-                stalePaths.add(cachedPath);
-                Log.d(
-                        TAG,
-                        (customSourceDeleted
-                                        ? "Custom Java source deleted: "
-                                        : "Generated Java source deleted: ")
-                                + new File(cachedPath).getName()
-                                + " —doing full ECJ recompile to validate remaining references safely");
-            }
-        }
-        for (String p : stalePaths) cache.removeFromCache(p);
-
-        List<File> dirtyCustomJavaFiles = new ArrayList<>();
-        for (File customJavaFile : customJavaFiles) {
-            if (cache.isDirtyFile(customJavaFile)) {
-                dirtyCustomJavaFiles.add(customJavaFile);
-            }
-        }
-
+        Set<String> stalePaths = cache.getAllCachedFilePaths();
         List<String> dirtyFilePaths = new ArrayList<>();
-        for (File javaFile : allJavaFiles) {
-            if (cache.isDirtyFile(javaFile)) {
-                dirtyFilePaths.add(javaFile.getAbsolutePath());
+        boolean compileAll = false;
+        for (File file : javaFiles) {
+            String path = file.getAbsolutePath();
+            stalePaths.remove(path);
+            if (!cache.isDirtyFile(file)) continue;
+            dirtyFilePaths.add(path);
+            if (!isPathWithin(path, projectFilePaths.javaFilesPath) || !path.endsWith(".java")) {
+                compileAll = true;
             }
         }
+        stalePaths.removeIf(path -> getManagedJavaSourceRoot(path) == null);
+        for (String path : stalePaths) {
+            deleteOldClassFiles(path, cache);
+            cache.removeFromCache(path);
+        }
 
-        boolean rJavaChanged = cache.isRJavaChanged(projectFilePaths.rJavaDirectoryPath);
-        Log.d(
-                TAG,
-                "Incremental compile checkpoint: rJavaChanged="
-                        + rJavaChanged
-                        + ", rJavaDir="
-                        + projectFilePaths.rJavaDirectoryPath);
-        if (rJavaChanged || !dirtyCustomJavaFiles.isEmpty() || !stalePaths.isEmpty()) {
+        for (String path : dirtyFilePaths) deleteOldClassFiles(path, cache);
+
+        if (cache.isRJavaChanged(projectFilePaths.rJavaDirectoryPath)) {
+            compileAll = true;
             String appRJavaRelativePath =
                     projectFilePaths.packageNameAsFolders + File.separator + "R.java";
             boolean appRJavaChanged =
@@ -801,40 +777,10 @@ public class ProjectBuilder {
                             projectFilePaths.rJavaDirectoryPath, appRJavaRelativePath);
             ArrayList<String> rJavaChanges =
                     cache.describeRJavaChanges(projectFilePaths.rJavaDirectoryPath, 20);
-            Log.d(
-                    TAG,
-                    "Incremental compile checkpoint: appRJavaChanged="
-                            + appRJavaChanged
-                            + ", appRJavaPath="
-                            + appRJavaRelativePath);
-            Log.d(TAG, "Incremental compile checkpoint: rJavaChanges=" + rJavaChanges);
-            if (rJavaChanged) {
-                Log.d(
-                        TAG,
-                        "R.java changed —resource IDs may have been reassigned, doing full ECJ recompile");
-            }
-            if (!dirtyCustomJavaFiles.isEmpty()) {
-                Log.d(
-                        TAG,
-                        "User custom Java files changed: "
-                                + dirtyCustomJavaFiles.size()
-                                + " —doing full ECJ recompile");
-            }
-            if (!stalePaths.isEmpty()) {
-                Log.d(
-                        TAG,
-                        "Java source set changed: removed "
-                                + stalePaths.size()
-                                + " source file(s) —doing full ECJ recompile");
-            }
-            for (String dirtyFilePath : dirtyFilePaths) {
-                deleteOldClassFiles(dirtyFilePath, cache);
-            }
-            for (File dirtyCustomJavaFile : dirtyCustomJavaFiles) {
-                deleteOldClassFiles(dirtyCustomJavaFile.getAbsolutePath(), cache);
-            }
-            runEclipseCompiler(collectAllSourcePaths(), currentClasspath, savedTimeMillis);
-            recordCompiledSources(cache, currentClasspath);
+            Log.d(TAG, "R.java changes (app=" + appRJavaChanged + "): " + rJavaChanges);
+        }
+        if (compileAll || !stalePaths.isEmpty()) {
+            compileAllJava(javaFiles, currentClasspath, savedTimeMillis);
             return;
         }
 
@@ -855,65 +801,63 @@ public class ProjectBuilder {
             return;
         }
 
-        for (String dirtyFilePath : dirtyFilePaths) {
-            deleteOldClassFiles(dirtyFilePath, cache);
-        }
         Log.d(
                 TAG,
                 "Incremental build: compiling "
                         + dirtyFilePaths.size()
                         + " changed file(s) out of "
-                        + allJavaFiles.size());
+                        + generatedCount);
         if (progressReceiver != null) {
             progressReceiver.onProgress(
                     Helper.getResString(
                             R.string.build_progress_java_incremental,
                             dirtyFilePaths.size(),
-                            allJavaFiles.size()),
+                            generatedCount),
                     BuildStage.COMPILE_JAVA);
         }
         dirtyFilePaths.add(projectFilePaths.rJavaDirectoryPath);
         String incrementalClasspath = projectFilePaths.compiledClassesPath + ":" + currentClasspath;
         runEclipseCompiler(dirtyFilePaths, incrementalClasspath, savedTimeMillis);
-        recordCompiledSources(cache, currentClasspath);
+        recordCompiledSources(cache, currentClasspath, javaFiles);
+    }
+
+    private void compileAllJava(List<File> javaFiles, String classpath, long startTime)
+            throws SimpleException, IOException {
+        List<String> paths = new ArrayList<>(javaFiles.size() + 1);
+        // ECJ accepts mixed-case extensions such as .JAVA only when given a directory.
+        boolean useDirectories = javaFiles.stream().anyMatch(f -> !f.getName().endsWith(".java"));
+        if (useDirectories) {
+            paths.add(projectFilePaths.javaFilesPath);
+            for (String dir : getCustomJavaDirectories()) {
+                if (new File(dir).isDirectory()) paths.add(dir);
+            }
+        } else {
+            for (File file : javaFiles) paths.add(file.getAbsolutePath());
+        }
+        paths.add(projectFilePaths.rJavaDirectoryPath);
+        String[] compiled = runEclipseCompiler(paths, classpath, startTime);
+        if (buildCache == null) return;
+        if (useDirectories) {
+            javaFiles = new ArrayList<>();
+            for (String path : compiled) {
+                if (!isPathWithin(path, projectFilePaths.rJavaDirectoryPath))
+                    javaFiles.add(new File(path));
+            }
+        }
+        recordCompiledSources(buildCache, classpath, javaFiles);
     }
 
     /**
      * Invokes the Eclipse JDT batch compiler with the given source paths and classpath. Throws
      * {@link SimpleException} on any compilation error.
      */
-    private void runEclipseCompiler(List<String> sourcePaths, String classpath, long startTime)
+    private String[] runEclipseCompiler(List<String> sourcePaths, String classpath, long startTime)
             throws SimpleException, IOException {
 
-        class EclipseOutOutputStream extends OutputStream {
-            private final StringBuilder mBuffer = new StringBuilder();
-
-            @Override
-            public void write(int b) {
-                mBuffer.append((char) b);
-            }
-
-            String getOut() {
-                return mBuffer.toString();
-            }
-        }
-        class EclipseErrOutputStream extends OutputStream {
-            private final StringBuilder mBuffer = new StringBuilder();
-
-            @Override
-            public void write(int b) {
-                mBuffer.append((char) b);
-            }
-
-            String getOut() {
-                return mBuffer.toString();
-            }
-        }
-
-        try (EclipseOutOutputStream outOutputStream = new EclipseOutOutputStream();
-                PrintWriter outWriter = new PrintWriter(outOutputStream);
-                EclipseErrOutputStream errOutputStream = new EclipseErrOutputStream();
-                PrintWriter errWriter = new PrintWriter(errOutputStream)) {
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+        try (PrintWriter outWriter = new PrintWriter(output);
+                PrintWriter errWriter = new PrintWriter(errors)) {
 
             ArrayList<String> args = new ArrayList<>();
             args.add(
@@ -946,69 +890,32 @@ public class ProjectBuilder {
             org.eclipse.jdt.internal.compiler.batch.Main main =
                     new org.eclipse.jdt.internal.compiler.batch.Main(
                             outWriter, errWriter, false, null, null);
-            LogUtil.d(TAG, "Running Eclipse compiler with these arguments: " + args);
-            main.compile(args.toArray(new String[0]));
-
-            LogUtil.d(TAG, "System.out of Eclipse compiler: " + outOutputStream.getOut());
-            if (main.globalErrorsCount <= 0) {
-                LogUtil.d(TAG, "System.err of Eclipse compiler: " + errOutputStream.getOut());
-                LogUtil.d(
-                        TAG,
-                        "Compiling Java files took "
-                                + (System.currentTimeMillis() - startTime)
-                                + " ms");
-            } else {
-                LogUtil.e(TAG, "Failed to compile Java files");
-                throw new SimpleException(errOutputStream.getOut());
+            if (!main.compile(args.toArray(new String[0]))) {
+                throw new SimpleException(errors.toString());
             }
+            if (output.getBuffer().length() > 0) LogUtil.d(TAG, output.toString());
+            if (errors.getBuffer().length() > 0) LogUtil.d(TAG, errors.toString());
+            LogUtil.d(TAG, "ECJ took " + (System.currentTimeMillis() - startTime) + " ms");
+            return main.filenames;
         }
     }
 
-    private List<String> collectAllSourcePaths() {
-        List<String> paths = new ArrayList<>();
-        paths.add(projectFilePaths.javaFilesPath);
-        paths.add(projectFilePaths.rJavaDirectoryPath);
-        String pathJava = SketchwarePaths.getProjectJavaPath(projectFilePaths.sc_id);
-        if (FileUtil.isExistFile(pathJava)) paths.add(pathJava);
-        String pathBroadcast = SketchwarePaths.getProjectBroadcastPath(projectFilePaths.sc_id);
-        if (FileUtil.isExistFile(pathBroadcast)) paths.add(pathBroadcast);
-        String pathService = SketchwarePaths.getProjectServicePath(projectFilePaths.sc_id);
-        if (FileUtil.isExistFile(pathService)) paths.add(pathService);
-        return paths;
-    }
-
-    private void recordCompiledSources(IncrementalBuildCache cache, String classpath) {
+    private void recordCompiledSources(
+            IncrementalBuildCache cache, String classpath, List<File> javaFiles) {
         cache.clearTrackedJavaSources();
-        for (File f :
-                FileUtil.listFilesRecursively(new File(projectFilePaths.javaFilesPath), ".java")) {
-            cache.markFileClean(f, getCurrentCompiledClassBasePath(f));
-        }
-        for (String customDir : getCustomJavaDirectories()) {
-            if (FileUtil.isExistFile(customDir)) {
-                for (File f : FileUtil.listFilesRecursively(new File(customDir), ".java")) {
-                    cache.markFileClean(f, getCurrentCompiledClassBasePath(f));
-                }
-            }
+        for (File file : javaFiles) {
+            cache.markFileClean(file, getCurrentCompiledClassBasePath(file));
         }
         cache.storeClasspath(classpath);
         cache.storeRJavaHash(projectFilePaths.rJavaDirectoryPath);
     }
 
     private List<String> getCustomJavaDirectories() {
-        List<String> dirs = new ArrayList<>();
-        dirs.add(SketchwarePaths.getProjectJavaPath(projectFilePaths.sc_id));
-        dirs.add(SketchwarePaths.getProjectBroadcastPath(projectFilePaths.sc_id));
-        dirs.add(SketchwarePaths.getProjectServicePath(projectFilePaths.sc_id));
-        return dirs;
-    }
-
-    private boolean isCustomJavaSourcePath(String absolutePath) {
-        for (String customDir : getCustomJavaDirectories()) {
-            if (isPathWithin(absolutePath, customDir)) {
-                return true;
-            }
-        }
-        return false;
+        String id = projectFilePaths.sc_id;
+        return List.of(
+                SketchwarePaths.getProjectJavaPath(id),
+                SketchwarePaths.getProjectBroadcastPath(id),
+                SketchwarePaths.getProjectServicePath(id));
     }
 
     private boolean isPathWithin(String absolutePath, String rootPath) {
@@ -1071,12 +978,11 @@ public class ProjectBuilder {
     }
 
     private String getCurrentCompiledClassBasePath(File javaFile) {
-        if (!javaFile.exists() || !javaFile.getName().endsWith(".java")) {
+        if (!javaFile.isFile()) {
             return null;
         }
 
-        String simpleName = javaFile.getName();
-        simpleName = simpleName.substring(0, simpleName.length() - 5);
+        String simpleName = FileUtil.getFileNameNoExtension(javaFile.getName());
         String packageName = extractPackageName(FileUtil.readFile(javaFile.getAbsolutePath()));
         if (packageName.isEmpty()) {
             return simpleName;
@@ -1141,10 +1047,11 @@ public class ProjectBuilder {
 
         String rel = absolutePath.substring(base.length());
         if (rel.startsWith(File.separator)) rel = rel.substring(1);
-        return rel.endsWith(".java") ? rel.substring(0, rel.length() - 5) : rel;
+        return rel.substring(0, rel.lastIndexOf('.'));
     }
 
     private String getManagedJavaSourceRoot(String absolutePath) {
+        if (!"java".equalsIgnoreCase(FileUtil.getFileExtension(absolutePath))) return null;
         if (isPathWithin(absolutePath, projectFilePaths.javaFilesPath)) {
             return projectFilePaths.javaFilesPath;
         }

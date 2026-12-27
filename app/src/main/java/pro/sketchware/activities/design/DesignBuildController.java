@@ -240,7 +240,7 @@ final class DesignBuildController implements BuildProgressReceiver {
                 return;
             }
 
-            KotlinCompilerBridge.compileKotlinCodeIfPossible(this, builder);
+            var sources = KotlinCompilerBridge.compileKotlinCodeIfPossible(this, builder);
             if (canceled) {
                 return;
             }
@@ -248,7 +248,7 @@ final class DesignBuildController implements BuildProgressReceiver {
             onProgress(
                     Helper.getResString(R.string.build_progress_java_is_compiling),
                     BuildStage.COMPILE_JAVA);
-            builder.compileJavaCode();
+            builder.compileJavaCode(sources);
             if (canceled) {
                 return;
             }

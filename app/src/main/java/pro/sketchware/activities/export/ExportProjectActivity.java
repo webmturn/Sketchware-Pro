@@ -552,21 +552,19 @@ public class ExportProjectActivity extends BaseAppCompatActivity {
                     return;
                 }
 
-                builder.buildBuiltInLibraryInformation();
-
                 publishProgress(Helper.getResString(R.string.build_progress_aapt2_running));
                 builder.compileResources();
                 if (canceled) {
                     return;
                 }
 
-                KotlinCompilerBridge.compileKotlinCodeIfPossible(this, builder);
+                var sources = KotlinCompilerBridge.compileKotlinCodeIfPossible(this, builder);
                 if (canceled) {
                     return;
                 }
 
                 publishProgress(Helper.getResString(R.string.build_progress_java_compiling));
-                builder.compileJavaCode();
+                builder.compileJavaCode(sources);
                 if (canceled) {
                     return;
                 }
