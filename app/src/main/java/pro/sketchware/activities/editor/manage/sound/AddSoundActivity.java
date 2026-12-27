@@ -1,437 +1,103 @@
 package pro.sketchware.activities.editor.manage.sound;
 
-import android.app.Activity;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.MediaMetadataRetriever;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
-import android.util.Log;
-import android.view.View;
-import android.view.animation.AnimationUtils;
-import android.widget.CheckBox;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.SeekBar;
-import android.widget.TextView;
-import android.widget.Toast;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-import com.bumptech.glide.Glide;
-import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 import java.io.File;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Optional;
-import java.util.Timer;
-import java.util.TimerTask;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseDialogActivity;
+import pro.sketchware.activities.editor.manage.CollectionDialogs;
+import pro.sketchware.activities.editor.manage.MediaImport;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.core.project.BlockConstants;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SoundCollectionManager;
 import pro.sketchware.core.validation.ResourceNameValidator;
-import pro.sketchware.util.FileUtil;
-import pro.sketchware.util.Helper;
-import pro.sketchware.util.LogUtil;
-import pro.sketchware.util.SketchToast;
-import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.databinding.ManageSoundAddBinding;
 
-public class AddSoundActivity extends BaseDialogActivity implements View.OnClickListener {
-    private ActivityResultLauncher<Intent> soundPickerLauncher;
-
-    private CheckBox addToCollection;
-    private TextInputEditText soundName;
-    private TextView nowPlayingFilename;
-    private TextView nowPlayingProgress;
-    private TextView nowPlayingTotalDuration;
-    private ImageView albumCover;
-    private ImageView playPause;
-    private MediaPlayer nowPlayingPlayer;
-    private TimerTask nowPlayingProgressUpdater;
-    private SeekBar nowPlayingProgressBar;
-    private ResourceNameValidator soundNameValidator;
-    private String sc_id;
-    private String soundsDirectory;
-    private MaterialCardView nowPlayingContainer;
-    private LinearLayout guide;
-    private MaterialCardView selectFile;
-    private Timer timer = new Timer();
-    private Uri soundUri = null;
-    private boolean isSoundPlayable = false;
-    private boolean editingSound = false;
+public class AddSoundActivity extends BaseDialogActivity {
+    private ManageSoundAddBinding binding;
+    private ResourceNameValidator nameValidator;
+    private SoundPreview preview;
+    private String projectId;
 
     @Override
-    public void finish() {
-        if (timer != null) {
-            timer.cancel();
-        }
-        if (nowPlayingPlayer != null) {
-            if (nowPlayingPlayer.isPlaying()) {
-                nowPlayingPlayer.stop();
-            }
-            nowPlayingPlayer.release();
-            nowPlayingPlayer = null;
-        }
-        super.finish();
-    }
-
-    private void pickSound() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("audio/*");
-        soundPickerLauncher.launch(
-                Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
-    }
-
-    private void playOrPause() {
-        if (nowPlayingPlayer.isPlaying()) {
-            pauseNowPlaying();
-        } else {
-            nowPlayingPlayer.start();
-            startNowPlayingProgressUpdater();
-            playPause.setImageResource(R.drawable.ic_mtrl_circle_pause);
-        }
-    }
-
-    @Override
-    public void onClick(View v) {
-        int id = v.getId();
-
-        if (id == R.id.common_dialog_cancel_button) {
-            finish();
-        } else if (id == R.id.common_dialog_ok_button) {
-            saveSound();
-        } else if (id == R.id.play) {
-            playOrPause();
-        } else if (id == R.id.select_file) {
-            selectFile.setEnabled(false);
-            pickSound();
-        }
-    }
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        soundPickerLauncher =
-                registerForActivityResult(
-                        new ActivityResultContracts.StartActivityForResult(),
-                        result -> {
-                            if (selectFile != null) {
-                                selectFile.setEnabled(true);
-                                Uri intentData;
-                                if (result.getResultCode() == Activity.RESULT_OK
-                                        && result.getData() != null
-                                        && (intentData = result.getData().getData()) != null) {
-                                    playSound(intentData);
-                                }
-                            }
-                        });
-        setContentView(R.layout.manage_sound_add);
-        setDialogTitle(Helper.getResString(R.string.design_manager_sound_title_add_sound));
-        setOkButtonText(Helper.getResString(R.string.common_word_save));
-        setCancelButtonText(Helper.getResString(R.string.common_word_cancel));
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        binding = ManageSoundAddBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        setDialogTitle(getString(R.string.design_manager_sound_title_add_sound));
+        setOkButtonText(getString(R.string.common_word_save));
+        setCancelButtonText(getString(R.string.common_word_cancel));
 
         Intent intent = getIntent();
-        ArrayList<String> existingSoundNames = intent.getStringArrayListExtra("sound_names");
-        sc_id = intent.getStringExtra("sc_id");
-        soundsDirectory = intent.getStringExtra("dir_path");
-        if ((soundsDirectory == null || soundsDirectory.isEmpty())
-                && sc_id != null
-                && !sc_id.isEmpty()) {
-            soundsDirectory = ProjectDataManager.getResourceManager(sc_id).getSoundDirPath();
-        }
-        int requestCode = intent.getIntExtra("request_code", -1);
-        ProjectResourceBean editedSound =
-                requestCode == 270 ? intent.getParcelableExtra("project_resource") : null;
-        nowPlayingFilename = findViewById(R.id.file_name);
-        nowPlayingProgress = findViewById(R.id.current_time);
-        nowPlayingTotalDuration = findViewById(R.id.file_length);
-        nowPlayingContainer = findViewById(R.id.layout_control);
-        guide = findViewById(R.id.layout_guide);
-        addToCollection = findViewById(R.id.chk_collection);
-        selectFile = findViewById(R.id.select_file);
-        playPause = findViewById(R.id.play);
-        albumCover = findViewById(R.id.img_album);
-        nowPlayingProgressBar = findViewById(R.id.seek);
-        nowPlayingContainer.setVisibility(View.GONE);
-        TextInputLayout soundInputLayout = findViewById(R.id.ti_input);
-        soundName = findViewById(R.id.ed_input);
-        soundNameValidator =
+        projectId = intent.getStringExtra("sc_id");
+        ProjectResourceBean sound = intent.getParcelableExtra("project_resource");
+        nameValidator =
                 new ResourceNameValidator(
                         this,
-                        soundInputLayout,
+                        binding.tiInput,
                         BlockConstants.RESERVED_KEYWORDS,
-                        existingSoundNames,
-                        editedSound == null ? null : editedSound.resName);
-        playPause.setEnabled(false);
-        playPause.setOnClickListener(this);
-        nowPlayingProgressBar.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    @Override
-                    public void onProgressChanged(
-                            SeekBar seekBar, int progress, boolean fromUser) {}
+                        intent.getStringArrayListExtra("sound_names"),
+                        sound == null ? null : sound.resName);
+        preview =
+                new SoundPreview(
+                        this,
+                        binding,
+                        R.drawable.ic_mtrl_circle_play,
+                        R.drawable.ic_mtrl_circle_pause,
+                        "%d:%02d");
+        dialogCancelButton.setOnClickListener(view -> finish());
+        dialogOkButton.setOnClickListener(view -> saveSound());
 
-                    @Override
-                    public void onStartTrackingTouch(SeekBar seekBar) {
-                        if (nowPlayingPlayer != null
-                                && nowPlayingPlayer.isPlaying()
-                                && timer != null) {
-                            timer.cancel();
-                        }
-                    }
-
-                    @Override
-                    public void onStopTrackingTouch(SeekBar seekBar) {
-                        if (nowPlayingPlayer != null) {
-                            nowPlayingPlayer.seekTo(seekBar.getProgress() * 100);
-                            if (nowPlayingPlayer.isPlaying()) {
-                                startNowPlayingProgressUpdater();
-                            }
-                        } else {
-                            seekBar.setProgress(0);
-                        }
-                    }
-                });
-        selectFile.setOnClickListener(this);
-        dialogOkButton.setOnClickListener(this);
-        dialogCancelButton.setOnClickListener(this);
-        if (editedSound != null) {
-            setDialogTitle(Helper.getResString(R.string.design_manager_sound_title_edit_sound));
-            soundName.setText(editedSound.resName);
-            soundName.setEnabled(false);
-            addToCollection.setEnabled(false);
-            String soundPath;
-            if (editedSound.isNew) {
-                soundPath = editedSound.resFullName;
-            } else {
-                soundPath = getSoundFilePath(editedSound);
+        if (sound != null) {
+            setDialogTitle(getString(R.string.design_manager_sound_title_edit_sound));
+            binding.edInput.setText(sound.resName);
+            binding.edInput.setEnabled(false);
+            binding.chkCollection.setEnabled(false);
+            String directory = intent.getStringExtra("dir_path");
+            if (!sound.isNew
+                    && (directory == null || directory.isEmpty())
+                    && projectId != null
+                    && !projectId.isEmpty()) {
+                directory = ProjectDataManager.getResourceManager(projectId).getSoundDirPath();
             }
-            editingSound = true;
-            playSound(Uri.fromFile(new File(soundPath)));
+            File file =
+                    sound.isNew
+                            ? new File(sound.resFullName)
+                            : new File(directory, sound.resFullName);
+            preview.load(Uri.fromFile(file));
         }
-    }
-
-    @Override
-    public void onPause() {
-        super.onPause();
-        pauseNowPlaying();
     }
 
     private void saveSound() {
-        if (!isSoundValid(soundNameValidator) || !dialogOkButton.isEnabled()) return;
-        String soundName =
-                editingSound ? Helper.getText(this.soundName) : soundNameValidator.getText();
-        boolean saveToCollection = addToCollection.isChecked();
-        dialogOkButton.setEnabled(false);
-
-        SketchwareUtil.copySafDocumentToTempFile(
-                soundUri,
-                this,
-                FileUtil.getFileExtension(getFilenameOfPickedFile(soundUri)),
-                tempFile -> {
-                    var sound =
-                            new ProjectResourceBean(
-                                    ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                    soundName,
-                                    tempFile.getAbsolutePath());
-                    sound.savedPos = 1;
-                    sound.isNew = true;
-                    if (saveToCollection) {
-                        try {
-                            SoundCollectionManager.getInstance().addResource(sc_id, sound);
-                        } catch (CompileException e) {
-                            tempFile.delete();
-                            dialogOkButton.setEnabled(true);
-                            SketchToast.warning(this, e.getDisplayMessage(this), Toast.LENGTH_LONG)
-                                    .show();
-                            return;
-                        }
+        if (!nameValidator.isValid()) return;
+        String name = nameValidator.getText();
+        boolean addToCollection = binding.chkCollection.isChecked();
+        preview.copySelection(
+                name,
+                sound -> {
+                    if (addToCollection) {
+                        CollectionDialogs.saveResourceChange(
+                                this, () -> saveToCollection(sound), () -> finishWithSound(sound));
+                    } else {
+                        finishWithSound(sound);
                     }
-                    setResult(RESULT_OK, new Intent().putExtra("project_resource", sound));
-                    finish();
-                },
-                e -> {
-                    dialogOkButton.setEnabled(true);
-                    SketchwareUtil.toastError(getString(R.string.error_load_sound, e.getMessage()));
-                    LogUtil.e("AddSoundActivity", "Failed to load sound", e);
                 });
     }
 
-    private void pauseNowPlaying() {
-        if (nowPlayingPlayer != null && nowPlayingPlayer.isPlaying()) {
-            timer.cancel();
-            nowPlayingPlayer.pause();
-            playPause.setImageResource(R.drawable.ic_mtrl_circle_play);
-        }
-    }
-
-    private void startNowPlayingProgressUpdater() {
-        timer = new Timer();
-        nowPlayingProgressUpdater =
-                new TimerTask() {
-                    @Override
-                    public void run() {
-                        runOnUiThread(
-                                () -> {
-                                    if (isFinishing() || isDestroyed()) return;
-                                    if (nowPlayingPlayer == null) {
-                                        timer.cancel();
-                                    } else {
-                                        int currentPosition =
-                                                nowPlayingPlayer.getCurrentPosition() / 1000;
-                                        nowPlayingProgress.setText(
-                                                String.format(
-                                                        "%d:%02d",
-                                                        currentPosition / 60,
-                                                        currentPosition % 60));
-                                        nowPlayingProgressBar.setProgress(
-                                                nowPlayingPlayer.getCurrentPosition() / 100);
-                                    }
-                                });
-                    }
-                };
-        timer.schedule(nowPlayingProgressUpdater, 100L, 100L);
-    }
-
-    private String getSoundFilePath(ProjectResourceBean projectResourceBean) {
-        String fullName = projectResourceBean.resFullName;
-        int dotIdx = fullName.lastIndexOf(".");
-        String substring = dotIdx >= 0 ? fullName.substring(dotIdx) : "";
-        return soundsDirectory + File.separator + projectResourceBean.resName + substring;
-    }
-
-    private void playSound(Uri uri) {
-        soundUri = uri;
+    private void saveToCollection(ProjectResourceBean sound) throws CompileException {
         try {
-            if (nowPlayingPlayer != null) {
-                if (nowPlayingProgressUpdater != null) {
-                    nowPlayingProgressUpdater.cancel();
-                }
-                if (nowPlayingPlayer.isPlaying()) {
-                    nowPlayingPlayer.stop();
-                }
-            }
-            nowPlayingPlayer = new MediaPlayer();
-            nowPlayingPlayer.setAudioAttributes(
-                    new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build());
-            nowPlayingPlayer.setOnPreparedListener(
-                    mp -> {
-                        playPause.setImageResource(R.drawable.ic_mtrl_circle_pause);
-                        playPause.setEnabled(true);
-                        nowPlayingProgressBar.setMax(mp.getDuration() / 100);
-                        nowPlayingProgressBar.setProgress(0);
-
-                        int duration = mp.getDuration() / 1000;
-                        nowPlayingTotalDuration.setText(
-                                String.format("%d:%02d", duration / 60, duration % 60));
-
-                        nowPlayingFilename.setText(
-                                editingSound
-                                        ? soundUri.getLastPathSegment()
-                                        : getFilenameOfPickedFile(soundUri));
-
-                        mp.start();
-                        startNowPlayingProgressUpdater();
-                    });
-            nowPlayingPlayer.setOnCompletionListener(
-                    mp -> {
-                        timer.cancel();
-                        playPause.setImageResource(R.drawable.ic_mtrl_circle_play);
-                        nowPlayingProgressBar.setProgress(0);
-                        nowPlayingProgress.setText("0:00");
-                    });
-            nowPlayingPlayer.setDataSource(this, uri);
-            nowPlayingPlayer.prepare();
-            isSoundPlayable = true;
-            setAlbumCover();
-            nowPlayingContainer.setVisibility(View.VISIBLE);
-            guide.setVisibility(View.GONE);
-            if (soundName.getText() == null || soundName.getText().length() <= 0) {
-                soundName.setText(
-                        FileUtil.getFileNameNoExtension(getFilenameOfPickedFile(soundUri)));
-            }
-        } catch (Exception e) {
-            isSoundPlayable = false;
-            nowPlayingContainer.setVisibility(View.GONE);
-            guide.setVisibility(View.VISIBLE);
-            Log.e("AddSoundActivity", e.getMessage(), e);
+            SoundCollectionManager.getInstance().addResource(projectId, sound);
+        } catch (CompileException | RuntimeException error) {
+            MediaImport.discardPickerCopy(sound);
+            throw error;
         }
     }
 
-    private void setAlbumCover() throws IOException {
-        MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
-        try {
-            if (editingSound) {
-                mediaMetadataRetriever.setDataSource(soundUri.getPath());
-            } else {
-                try (var pfd = getContentResolver().openFileDescriptor(soundUri, "r")) {
-                    if (pfd != null) {
-                        mediaMetadataRetriever.setDataSource(pfd.getFileDescriptor());
-                    }
-                }
-            }
-            if (mediaMetadataRetriever.getEmbeddedPicture() != null) {
-                Glide.with(this)
-                        .load(mediaMetadataRetriever.getEmbeddedPicture())
-                        .centerCrop()
-                        .into(albumCover);
-            } else {
-                Glide.with(this)
-                        .load(R.drawable.default_album_art_200dp)
-                        .centerCrop()
-                        .into(albumCover);
-            }
-        } catch (IllegalArgumentException e) {
-            Glide.with(this).load(R.drawable.default_album_art_200dp).centerCrop().into(albumCover);
-        } finally {
-            mediaMetadataRetriever.release();
-        }
-    }
-
-    private boolean isSoundValid(ResourceNameValidator wb) {
-        if (!wb.isValid()) {
-            return false;
-        }
-        if (isSoundPlayable && soundUri != null) {
-            return true;
-        }
-        selectFile.startAnimation(AnimationUtils.loadAnimation(this, R.anim.ani_1));
-        return false;
-    }
-
-    private String getFilenameOfPickedFile(Uri input) {
-        Optional<String> displayName = SketchwareUtil.getSafDocumentDisplayName(input);
-
-        //noinspection SimplifyOptionalCallChains
-        if (!displayName.isPresent()) return Helper.getResString(R.string.sound_unknown_filename);
-        String name = displayName.get();
-
-        if (name.contains(".")) {
-            // Seems like that display name is a filename
-            return name;
-        } else {
-            Optional<String> optionalFilenameExtension =
-                    SketchwareUtil.doSingleStringContentQuery(
-                            input, MediaStore.MediaColumns.MIME_TYPE);
-            String filenameExtension;
-            if (optionalFilenameExtension.isPresent()) {
-                String[] mimeParts = optionalFilenameExtension.get().split("/");
-                filenameExtension = mimeParts.length > 1 ? mimeParts[1] : "";
-            } else {
-                // Failed to find out filename extension :/
-                filenameExtension = "";
-            }
-
-            return name + '.' + filenameExtension;
-        }
+    private void finishWithSound(ProjectResourceBean sound) {
+        setResult(RESULT_OK, new Intent().putExtra("project_resource", sound));
+        finish();
     }
 }

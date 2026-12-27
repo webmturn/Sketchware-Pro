@@ -10,8 +10,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ProgressBar;
-import android.widget.TextView;
+import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -19,23 +18,22 @@ import androidx.annotation.Nullable;
 import androidx.core.view.MenuHost;
 import androidx.core.view.MenuProvider;
 import androidx.lifecycle.Lifecycle;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Locale;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.FabScrollListener;
 import pro.sketchware.activities.editor.manage.sound.AddSoundActivity;
 import pro.sketchware.activities.editor.manage.sound.ManageSoundActivity;
 import pro.sketchware.activities.editor.manage.sound.SoundPlayingAdapter;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.databinding.FrManageSoundListBinding;
 import pro.sketchware.databinding.ManageSoundBinding;
 import pro.sketchware.databinding.ManageSoundListItemBinding;
-import pro.sketchware.util.AudioMetadata;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UIHelper;
@@ -64,25 +62,21 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
         }
     }
 
-    private void addSound() {
+    private Intent soundIntent() {
         stopPlayback();
-        Intent intent = new Intent(getContext(), AddSoundActivity.class);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("dir_path", dirPath);
-        intent.putExtra("sound_names", getSoundsNames());
-        addSoundLauncher.launch(intent);
+        return new Intent(requireContext(), AddSoundActivity.class)
+                .putExtra("sc_id", sc_id)
+                .putExtra("dir_path", dirPath)
+                .putExtra("sound_names", ResourceNameValidator.namesInUse(sounds));
+    }
+
+    private void addSound() {
+        addSoundLauncher.launch(soundIntent());
     }
 
     private void editSound(int position) {
-        stopPlayback();
         editingPosition = position;
-        Intent intent = new Intent(getContext(), AddSoundActivity.class);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("dir_path", dirPath);
-        intent.putExtra("sound_names", getSoundsNames());
-        intent.putExtra("request_code", 270);
-        intent.putExtra("project_resource", sounds.get(position));
-        editSoundLauncher.launch(intent);
+        editSoundLauncher.launch(soundIntent().putExtra("project_resource", sounds.get(position)));
     }
 
     @Override
@@ -95,46 +89,34 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
         addSoundLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> {
-                            if (result.getResultCode() == Activity.RESULT_OK
-                                    && result.getData() != null
-                                    && isAdded()) {
-                                ProjectResourceBean sound =
-                                        result.getData().getParcelableExtra("project_resource");
-                                if (sound == null) return;
-                                sounds.add(sound);
-                                SketchwareUtil.toast(
-                                        Helper.getResString(
-                                                R.string.design_manager_message_add_complete));
-                                adapter.notifyDataSetChanged();
-                                updateNoSoundsTextVisibility();
-                                ((ManageSoundActivity) requireActivity())
-                                        .collectionSounds.loadProjectSounds();
-                            }
-                        });
+                        result -> handleSoundResult(result, RecyclerView.NO_POSITION));
         editSoundLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
                             int position = editingPosition;
                             editingPosition = RecyclerView.NO_POSITION;
-                            if (result.getResultCode() == Activity.RESULT_OK
-                                    && result.getData() != null
-                                    && isAdded()) {
-                                ProjectResourceBean sound =
-                                        result.getData().getParcelableExtra("project_resource");
-                                if (sound == null || position < 0 || position >= sounds.size())
-                                    return;
-                                sounds.set(position, sound);
-                                SketchwareUtil.toast(
-                                        Helper.getResString(
-                                                R.string.design_manager_message_edit_complete));
-                                adapter.notifyDataSetChanged();
-                                updateNoSoundsTextVisibility();
-                                ((ManageSoundActivity) requireActivity())
-                                        .collectionSounds.loadProjectSounds();
-                            }
+                            if (position >= 0 && position < sounds.size())
+                                handleSoundResult(result, position);
                         });
+    }
+
+    private void handleSoundResult(ActivityResult result, int position) {
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || !isAdded())
+            return;
+        ProjectResourceBean sound = result.getData().getParcelableExtra("project_resource");
+        if (sound == null) return;
+        if (position == RecyclerView.NO_POSITION) {
+            sounds.add(sound);
+            adapter.notifyItemInserted(sounds.size() - 1);
+            SketchwareUtil.toast(getString(R.string.design_manager_message_add_complete));
+        } else {
+            sounds.set(position, sound);
+            adapter.notifyItemChanged(position);
+            SketchwareUtil.toast(getString(R.string.design_manager_message_edit_complete));
+        }
+        updateNoSoundsTextVisibility();
+        ((ManageSoundActivity) requireActivity()).collectionSounds.loadProjectSounds();
     }
 
     @Override
@@ -199,7 +181,13 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
                 });
 
         actBinding.btnCancel.setOnClickListener(view -> setSelecting(false));
-        adapter = new Adapter(binding.soundList);
+        var fab = actBinding.fab;
+        binding.soundList.addOnScrollListener(
+                new FabScrollListener(
+                        () -> !isSelecting && isResumed() && fab.isEnabled(),
+                        fab::show,
+                        fab::hide));
+        adapter = new Adapter();
         binding.soundList.setAdapter(adapter);
         actBinding.fab.setOnClickListener(
                 v -> {
@@ -266,15 +254,6 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
         adapter.notifyDataSetChanged();
     }
 
-    private ArrayList<String> getSoundsNames() {
-        ArrayList<String> soundNames = new ArrayList<>();
-        soundNames.add("app_icon");
-        for (ProjectResourceBean projectResourceBean : sounds) {
-            soundNames.add(projectResourceBean.resName);
-        }
-        return soundNames;
-    }
-
     public void handleImportedResources(ArrayList<ProjectResourceBean> resourceList) {
         ArrayList<ProjectResourceBean> newResources = new ArrayList<>();
         ArrayList<String> unavailableResourceNames = new ArrayList<>();
@@ -317,24 +296,9 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
     private class Adapter extends SoundPlayingAdapter<Adapter.ViewHolder> {
         private final LayoutInflater inflater;
 
-        public Adapter(RecyclerView recyclerView) {
+        Adapter() {
             super(requireActivity());
             inflater = LayoutInflater.from(requireActivity());
-            if (recyclerView.getLayoutManager() instanceof LinearLayoutManager) {
-                recyclerView.addOnScrollListener(
-                        new RecyclerView.OnScrollListener() {
-                            @Override
-                            public void onScrolled(
-                                    @NonNull RecyclerView recyclerView, int dx, int dy) {
-                                super.onScrolled(recyclerView, dx, dy);
-                                if (dy > 2 && actBinding.fab.isEnabled()) {
-                                    actBinding.fab.hide();
-                                } else if (dy < -2 && actBinding.fab.isEnabled()) {
-                                    actBinding.fab.show();
-                                }
-                            }
-                        });
-            }
         }
 
         @Override
@@ -352,61 +316,16 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             ProjectResourceBean bean = sounds.get(position);
 
-            if (!isSelecting) {
-                var audioMetadata = holder.audioMetadata;
-                var audio = getAudio(position);
-                if (audioMetadata == null || !audioMetadata.getSource().equals(audio)) {
-                    holder.audioMetadata = null;
-                    holder.binding.imgAlbum.setImageResource(R.drawable.default_album_art_200dp);
-                    AudioMetadata.fromPathAsync(
-                            audio,
-                            metadata -> {
-                                if (holder.getBindingAdapterPosition() == position) {
-                                    holder.audioMetadata = metadata;
-                                    bean.totalSoundDuration = metadata.getDurationInMs();
-                                    metadata.setEmbeddedPictureAsAlbumCover(
-                                            requireActivity(), holder.binding.imgAlbum);
-                                    int durationInS = bean.totalSoundDuration / 1000;
-                                    holder.binding.tvEndtime.setText(
-                                            String.format(
-                                                    Locale.US,
-                                                    "%d:%02d",
-                                                    durationInS / 60,
-                                                    durationInS % 60));
-                                    holder.binding.progPlaytime.setMax(
-                                            bean.totalSoundDuration / 100);
-                                }
-                            });
-                }
-                holder.binding.imgAlbum.setVisibility(View.VISIBLE);
-                holder.binding.deleteImgContainer.setVisibility(View.GONE);
-            } else {
-                holder.binding.imgAlbum.setVisibility(View.GONE);
-                holder.binding.deleteImgContainer.setVisibility(View.VISIBLE);
-            }
-
+            bindSound(holder, holder.binding, position, isSelecting);
+            holder.binding.deleteImgContainer.setVisibility(isSelecting ? View.VISIBLE : View.GONE);
             holder.binding.imgDelete.setImageResource(
                     bean.isSelected
                             ? R.drawable.ic_checkmark_green_48dp
                             : R.drawable.ic_trashcan_white_48dp);
-
-            int positionInS = bean.curSoundPosition / 1000;
-            int totalDurationInS = bean.totalSoundDuration / 1000;
-            holder.binding.tvCurrenttime.setText(
-                    String.format(Locale.US, "%d:%02d", positionInS / 60, positionInS % 60));
-            holder.binding.tvEndtime.setText(
-                    String.format(
-                            Locale.US, "%d:%02d", totalDurationInS / 60, totalDurationInS % 60));
-
-            holder.binding.imgPlay.setEnabled(!isSelecting);
-            holder.binding.tvSoundName.setText(bean.resName);
-
-            boolean playing =
-                    position == soundPlayer.getNowPlayingPosition() && soundPlayer.isPlaying();
             holder.binding.imgPlay.setImageResource(
-                    playing ? R.drawable.ic_mtrl_circle_pause : R.drawable.ic_mtrl_circle_play);
-            holder.binding.progPlaytime.setMax(bean.totalSoundDuration / 100);
-            holder.binding.progPlaytime.setProgress(bean.curSoundPosition / 100);
+                    isPlaying(position)
+                            ? R.drawable.ic_mtrl_circle_pause
+                            : R.drawable.ic_mtrl_circle_play);
         }
 
         @Override
@@ -424,7 +343,6 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
 
         private class ViewHolder extends SoundPlayingAdapter.ViewHolder {
             private final ManageSoundListItemBinding binding;
-            private AudioMetadata audioMetadata;
 
             public ViewHolder(@NonNull ManageSoundListItemBinding binding) {
                 super(binding.getRoot());
@@ -464,16 +382,6 @@ public class SoundListFragment extends BaseFragment implements MenuProvider {
                 var sound = sounds.get(position);
                 sound.isSelected = !sound.isSelected;
                 notifyItemChanged(position);
-            }
-
-            @Override
-            protected TextView getCurrentPosition() {
-                return binding.tvCurrenttime;
-            }
-
-            @Override
-            protected ProgressBar getPlaybackProgress() {
-                return binding.progPlaytime;
             }
         }
     }

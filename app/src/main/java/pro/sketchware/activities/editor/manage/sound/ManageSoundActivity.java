@@ -1,16 +1,11 @@
 package pro.sketchware.activities.editor.manage.sound;
 
 import android.os.Bundle;
-import android.view.ViewGroup;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
-import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 import java.util.List;
-import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.editor.manage.MediaImport;
+import pro.sketchware.activities.editor.manage.MediaPagerAdapter;
 import pro.sketchware.activities.editor.manage.MediaSave;
 import pro.sketchware.activities.editor.manage.sound.fragments.SoundImportFragment;
 import pro.sketchware.activities.editor.manage.sound.fragments.SoundListFragment;
@@ -21,7 +16,6 @@ import pro.sketchware.util.Helper;
 public class ManageSoundActivity extends BaseAppCompatActivity
         implements ViewPager.OnPageChangeListener {
 
-    private final int TAB_COUNT = 2;
     public ManageSoundBinding binding;
     public SoundListFragment projectSounds;
     public SoundImportFragment collectionSounds;
@@ -43,11 +37,20 @@ public class ManageSoundActivity extends BaseAppCompatActivity
 
         binding = ManageSoundBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        setSupportActionBar(binding.toolbar);
         binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         MediaSave.bind(this, this::cancelSelection, save -> saveChanges(save, projectId));
 
-        binding.viewPager.setAdapter(new PagerAdapter(getSupportFragmentManager()));
-        binding.viewPager.setOffscreenPageLimit(TAB_COUNT);
+        binding.viewPager.setAdapter(
+                new MediaPagerAdapter(
+                        getSupportFragmentManager(),
+                        SoundListFragment::new,
+                        SoundImportFragment::new,
+                        page -> {
+                            if (page instanceof SoundListFragment project) projectSounds = project;
+                            else if (page instanceof SoundImportFragment collection)
+                                collectionSounds = collection;
+                        }));
         binding.viewPager.addOnPageChangeListener(this);
         binding.tabLayout.setupWithViewPager(binding.viewPager);
     }
@@ -81,53 +84,18 @@ public class ManageSoundActivity extends BaseAppCompatActivity
 
     @Override
     public void onPageSelected(int position) {
-        projectSounds.setSelecting(false);
-        collectionSounds.resetSelection();
-        if (position == 0) {
+        if (position == MediaPagerAdapter.PROJECT) {
             binding.fab.show();
-            collectionSounds.stopPlayback();
-        } else {
-            binding.fab.hide();
-            projectSounds.stopPlayback();
-        }
-    }
-
-    private class PagerAdapter extends FragmentPagerAdapter {
-        private final String[] titles;
-
-        public PagerAdapter(FragmentManager fragmentManager) {
-            super(fragmentManager);
-            titles = new String[TAB_COUNT];
-            titles[0] = Helper.getResString(R.string.design_manager_tab_title_this_project);
-            titles[1] = Helper.getResString(R.string.design_manager_tab_title_my_collection);
-        }
-
-        @Override
-        public int getCount() {
-            return TAB_COUNT;
-        }
-
-        @Override
-        @NonNull
-        public Object instantiateItem(@NonNull ViewGroup viewGroup, int position) {
-            Fragment fragment = (Fragment) super.instantiateItem(viewGroup, position);
-            if (position != 0) {
-                collectionSounds = (SoundImportFragment) fragment;
-            } else {
-                projectSounds = (SoundListFragment) fragment;
+            if (collectionSounds != null) {
+                collectionSounds.resetSelection();
+                collectionSounds.stopPlayback();
             }
-            return fragment;
-        }
-
-        @Override
-        @NonNull
-        public Fragment getItem(int position) {
-            return position == 0 ? new SoundListFragment() : new SoundImportFragment();
-        }
-
-        @Override
-        public CharSequence getPageTitle(int position) {
-            return titles[position];
+        } else {
+            if (projectSounds != null) {
+                if (projectSounds.isSelecting) projectSounds.setSelecting(false);
+                projectSounds.stopPlayback();
+            }
+            binding.fab.hide();
         }
     }
 }

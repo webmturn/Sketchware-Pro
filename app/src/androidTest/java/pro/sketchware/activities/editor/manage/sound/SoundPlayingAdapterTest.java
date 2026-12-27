@@ -246,8 +246,7 @@ public class SoundPlayingAdapterTest {
         }
     }
 
-    private static class SampleAdapter
-            extends SoundPlayingAdapter<SoundPlayingAdapter.SoundlessViewHolder> {
+    private static class SampleAdapter extends SoundPlayingAdapter<SoundPlayingAdapter.ViewHolder> {
         private final Path audio;
         private final List<ProjectResourceBean> rows;
 
@@ -283,11 +282,11 @@ public class SoundPlayingAdapterTest {
 
         @NonNull
         @Override
-        public SoundlessViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new SoundlessViewHolder(new View(parent.getContext()));
+        public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new ViewHolder(new View(parent.getContext()));
         }
 
         @Override
-        public void onBindViewHolder(@NonNull SoundlessViewHolder holder, int position) {}
+        public void onBindViewHolder(@NonNull ViewHolder holder, int position) {}
     }
 }

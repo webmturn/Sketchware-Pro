@@ -3,36 +3,28 @@ package pro.sketchware.activities.editor.manage.sound.fragments;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import java.io.File;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Locale;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.MediaPagerAdapter;
 import pro.sketchware.activities.editor.manage.sound.ManageSoundActivity;
 import pro.sketchware.activities.editor.manage.sound.ManageSoundImportActivity;
 import pro.sketchware.activities.editor.manage.sound.SoundPlayingAdapter;
 import pro.sketchware.beans.ProjectResourceBean;
-import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.SoundCollectionManager;
 import pro.sketchware.databinding.FrManageSoundListBinding;
 import pro.sketchware.databinding.ManageSoundBinding;
 import pro.sketchware.databinding.ManageSoundListItemBinding;
-import pro.sketchware.util.AudioMetadata;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 
@@ -102,13 +94,9 @@ public class SoundImportFragment extends BaseFragment {
                                         new ProjectResourceBean(
                                                 ProjectResourceBean.PROJECT_RES_TYPE_FILE,
                                                 next.resName,
-                                                SketchwarePaths.getCollectionPath()
-                                                        + File.separator
-                                                        + "sound"
-                                                        + File.separator
-                                                        + "data"
-                                                        + File.separator
-                                                        + next.resFullName));
+                                                SoundCollectionManager.getInstance()
+                                                        .getResourceFile(next)
+                                                        .getPath()));
                             }
                         }
                         if (!selectedSounds.isEmpty()) {
@@ -180,7 +168,8 @@ public class SoundImportFragment extends BaseFragment {
         }
         if (!beans.isEmpty()) {
             ((ManageSoundActivity) requireActivity()).projectSounds.handleImportedResources(beans);
-            ((ManageSoundActivity) requireActivity()).binding.viewPager.setCurrentItem(0);
+            ((ManageSoundActivity) requireActivity())
+                    .binding.viewPager.setCurrentItem(MediaPagerAdapter.PROJECT);
         }
     }
 
@@ -199,57 +188,17 @@ public class SoundImportFragment extends BaseFragment {
 
         @Override
         public Path getAudio(int position) {
-            return Paths.get(
-                    SketchwarePaths.getCollectionPath(),
-                    "sound",
-                    "data",
-                    sounds.get(position).resFullName);
+            return SoundCollectionManager.getInstance().getResourceFile(getData(position)).toPath();
         }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            ProjectResourceBean bean = sounds.get(position);
-            holder.binding.chkSelect.setVisibility(View.VISIBLE);
-
-            var audioMetadata = holder.audioMetadata;
-            var audio = getAudio(position);
-            if (audioMetadata == null || !audioMetadata.getSource().equals(audio)) {
-                holder.audioMetadata = null;
-                holder.binding.imgAlbum.setImageResource(R.drawable.default_album_art_200dp);
-                AudioMetadata.fromPathAsync(
-                        audio,
-                        metadata -> {
-                            if (holder.getBindingAdapterPosition() == position) {
-                                holder.audioMetadata = metadata;
-                                bean.totalSoundDuration = metadata.getDurationInMs();
-                                metadata.setEmbeddedPictureAsAlbumCover(
-                                        requireActivity(), holder.binding.imgAlbum);
-                                int durationInS = bean.totalSoundDuration / 1000;
-                                holder.binding.tvEndtime.setText(
-                                        String.format(
-                                                Locale.US,
-                                                "%d:%02d",
-                                                durationInS / 60,
-                                                durationInS % 60));
-                                holder.binding.progPlaytime.setMax(bean.totalSoundDuration / 100);
-                            }
-                        });
-            }
-
-            int positionInS = bean.curSoundPosition / 1000;
-            holder.binding.tvCurrenttime.setText(
-                    String.format(Locale.US, "%d:%02d", positionInS / 60, positionInS % 60));
-            int durationInS = bean.totalSoundDuration / 1000;
-            holder.binding.tvEndtime.setText(
-                    String.format(Locale.US, "%d:%02d", durationInS / 60, durationInS % 60));
-            holder.binding.chkSelect.setChecked(bean.isSelected);
-            holder.binding.tvSoundName.setText(bean.resName);
-            boolean playing =
-                    position == soundPlayer.getNowPlayingPosition() && soundPlayer.isPlaying();
+            bindSound(holder, holder.binding, position, false);
+            holder.binding.chkSelect.setChecked(getData(position).isSelected);
             holder.binding.imgPlay.setImageResource(
-                    playing ? R.drawable.ic_mtrl_circle_pause : R.drawable.ic_mtrl_circle_play);
-            holder.binding.progPlaytime.setMax(bean.totalSoundDuration / 100);
-            holder.binding.progPlaytime.setProgress(bean.curSoundPosition / 100);
+                    isPlaying(position)
+                            ? R.drawable.ic_mtrl_circle_pause
+                            : R.drawable.ic_mtrl_circle_play);
         }
 
         @Override
@@ -267,7 +216,6 @@ public class SoundImportFragment extends BaseFragment {
 
         private class ViewHolder extends SoundPlayingAdapter.ViewHolder {
             private final ManageSoundListItemBinding binding;
-            private AudioMetadata audioMetadata;
 
             public ViewHolder(@NonNull ManageSoundListItemBinding binding) {
                 super(binding.getRoot());
@@ -276,35 +224,21 @@ public class SoundImportFragment extends BaseFragment {
                 binding.imgPlay.setOnClickListener(
                         v -> {
                             if (!UIHelper.isClickThrottled()) {
-                                int pos = getLayoutPosition();
+                                int pos = getBindingAdapterPosition();
                                 if (pos == RecyclerView.NO_POSITION) return;
                                 soundPlayer.onPlayPressed(pos);
                             }
                         });
 
-                binding.getRoot()
-                        .setOnClickListener(
-                                v -> binding.chkSelect.setChecked(!binding.chkSelect.isChecked()));
-
-                binding.chkSelect.setOnCheckedChangeListener(
-                        (buttonView, isChecked) -> {
-                            int position = getLayoutPosition();
+                binding.chkSelect.setVisibility(View.VISIBLE);
+                binding.getRoot().setOnClickListener(view -> binding.chkSelect.performClick());
+                binding.chkSelect.setOnClickListener(
+                        view -> {
+                            int position = getBindingAdapterPosition();
                             if (position == RecyclerView.NO_POSITION) return;
-                            sounds.get(position).isSelected = isChecked;
+                            getData(position).isSelected = binding.chkSelect.isChecked();
                             updateImportSoundsText();
-                            new Handler(Looper.getMainLooper())
-                                    .post(() -> notifyItemChanged(position));
                         });
-            }
-
-            @Override
-            protected TextView getCurrentPosition() {
-                return binding.tvCurrenttime;
-            }
-
-            @Override
-            protected ProgressBar getPlaybackProgress() {
-                return binding.progPlaytime;
             }
         }
     }

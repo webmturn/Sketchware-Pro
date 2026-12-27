@@ -198,7 +198,7 @@ public class ManageSoundImportActivity extends BaseAppCompatActivity
             return selectedCollections.size();
         }
 
-        private class ViewHolder extends SoundlessViewHolder {
+        private class ViewHolder extends SoundPlayingAdapter.ViewHolder {
             public LinearLayout layout_item;
             public ImageView img_conflict;
             public ImageView img;

@@ -1,20 +1,21 @@
 package pro.sketchware.util;
 
-import android.app.Activity;
+import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.MediaMetadataRetriever;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.ImageView;
-import com.bumptech.glide.Glide;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import pro.sketchware.R;
 
 public class AudioMetadata {
+    public static final int PROGRESS_UPDATE_MS = 100;
     public static final AudioAttributes MEDIA_PLAYER_AUDIO_ATTRIBUTES =
             new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -24,43 +25,48 @@ public class AudioMetadata {
     private static final ExecutorService metadataExecutor = Executors.newSingleThreadExecutor();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private final Path source;
     private final int durationInMs;
     private final byte[] embeddedPicture;
 
-    public AudioMetadata(Path source, int durationInMs, byte[] embeddedPicture) {
-        this.source = source;
+    private AudioMetadata(int durationInMs, byte[] embeddedPicture) {
         this.durationInMs = durationInMs;
         this.embeddedPicture = embeddedPicture;
     }
 
-    public static AudioMetadata fromPath(Path audio) {
-        MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
+    private static AudioMetadata read(Consumer<MediaMetadataRetriever> source) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
-            mediaMetadataRetriever.setDataSource(audio.toString());
-            int durationInMs =
-                    (int)
-                            Long.parseLong(
-                                    mediaMetadataRetriever.extractMetadata(
-                                            MediaMetadataRetriever.METADATA_KEY_DURATION));
-            return new AudioMetadata(
-                    audio, durationInMs, mediaMetadataRetriever.getEmbeddedPicture());
-        } catch (IllegalArgumentException unused) {
-            return new AudioMetadata(audio, -1, null);
+            source.accept(retriever);
+            String duration =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            int durationInMs = duration == null ? 0 : Integer.parseInt(duration);
+            return new AudioMetadata(durationInMs, retriever.getEmbeddedPicture());
+        } catch (RuntimeException e) {
+            // MediaMetadataRetriever also throws plain RuntimeException for corrupt audio.
+            LogUtil.e("AudioMetadata", "Cannot read audio metadata", e);
+            return new AudioMetadata(0, null);
         } finally {
             try {
-                mediaMetadataRetriever.release();
+                retriever.release();
             } catch (IOException e) {
-                SketchwareUtil.toastError(
-                        String.format(Helper.getResString(R.string.error_release_file), audio, e));
+                LogUtil.e("AudioMetadata", "Failed to release media metadata retriever", e);
             }
         }
     }
 
     public static void fromPathAsync(Path audio, Consumer<AudioMetadata> callback) {
+        readAsync(retriever -> retriever.setDataSource(audio.toString()), callback);
+    }
+
+    public static void fromUriAsync(Context context, Uri audio, Consumer<AudioMetadata> callback) {
+        readAsync(retriever -> retriever.setDataSource(context, audio), callback);
+    }
+
+    private static void readAsync(
+            Consumer<MediaMetadataRetriever> source, Consumer<AudioMetadata> callback) {
         metadataExecutor.execute(
                 () -> {
-                    AudioMetadata metadata = fromPath(audio);
+                    AudioMetadata metadata = read(source);
                     mainHandler.post(() -> callback.accept(metadata));
                 });
     }
@@ -77,16 +83,12 @@ public class AudioMetadata {
         return embeddedPicture;
     }
 
-    public Path getSource() {
-        return source;
+    public static String formatTime(int milliseconds) {
+        return formatTime(milliseconds, "%d:%02d");
     }
 
-    public void setEmbeddedPictureAsAlbumCover(Activity activity, ImageView imageView) {
-        if (hasEmbeddedPicture()) {
-            Glide.with(activity).load(getEmbeddedPicture()).into(imageView);
-        } else {
-            imageView.setImageResource(R.drawable.default_album_art_200dp);
-            imageView.setBackgroundResource(R.drawable.bg_outline_album);
-        }
+    public static String formatTime(int milliseconds, String pattern) {
+        long seconds = TimeUnit.MILLISECONDS.toSeconds(milliseconds);
+        return String.format(Locale.US, pattern, seconds / 60, seconds % 60);
     }
 }

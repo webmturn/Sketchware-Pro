@@ -2,9 +2,7 @@ package pro.sketchware.activities.editor.manage;
 
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Typeface;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -12,7 +10,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
@@ -23,14 +20,10 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.request.target.BitmapImageViewTarget;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.navigationrail.NavigationRailView;
-import java.io.File;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -43,6 +36,8 @@ import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.editor.manage.font.AddFontActivity;
 import pro.sketchware.activities.editor.manage.font.AddFontCollectionActivity;
 import pro.sketchware.activities.editor.manage.image.AddImageCollectionActivity;
+import pro.sketchware.activities.editor.manage.image.ImageThumbnails;
+import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
 import pro.sketchware.activities.editor.manage.sound.AddSoundCollectionActivity;
 import pro.sketchware.activities.editor.manage.sound.SoundPlayingAdapter;
 import pro.sketchware.beans.BlockBean;
@@ -58,16 +53,37 @@ import pro.sketchware.core.project.FontCollectionManager;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ResourceCollectionManager;
-import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.core.project.SoundCollectionManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
-import pro.sketchware.util.AudioMetadata;
+import pro.sketchware.databinding.ManageSoundListItemBinding;
+import pro.sketchware.util.FontPreview;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
 
 public class ManageCollectionActivity extends BaseAppCompatActivity
         implements View.OnClickListener {
+    private enum Category {
+        IMAGE(R.id.image, R.layout.manage_image_list_item),
+        SOUND(R.id.audio, R.layout.manage_sound_list_item),
+        FONT(R.id.font, R.layout.manage_font_list_item),
+        WIDGET(R.id.widget, R.layout.manage_collection_widget_list_item),
+        BLOCK(R.id.block, R.layout.manage_collection_block_list_item),
+        MORE_BLOCK(R.id.moreblock, R.layout.manage_collection_more_block_list_item);
+
+        final int menuId;
+        final int layout;
+
+        Category(int menuId, int layout) {
+            this.menuId = menuId;
+            this.layout = layout;
+        }
+
+        boolean canAdd() {
+            return this == IMAGE || this == SOUND || this == FONT;
+        }
+    }
+
     private ActivityResultLauncher<Intent> imageLauncher;
     private ActivityResultLauncher<Intent> soundLauncher;
     private ActivityResultLauncher<Intent> fontLauncher;
@@ -87,23 +103,25 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
     private ArrayList<WidgetCollectionBean> widgets;
     private ArrayList<BlockCollectionBean> blocks;
     private ArrayList<MoreBlockCollectionBean> moreBlocks;
-    private int currentItemId = -1;
+    private Category category;
     private TextView noItemsNote;
     private FloatingActionButton fab;
     private String sc_id;
 
-    private void showAddImageDialog() {
-        Intent intent = new Intent(getApplicationContext(), AddImageCollectionActivity.class);
+    private void showImageDialog(ProjectResourceBean editTarget) {
+        Intent intent = new Intent(this, AddImageCollectionActivity.class);
         intent.putParcelableArrayListExtra("images", images);
         intent.putExtra("sc_id", sc_id);
+        if (editTarget != null) intent.putExtra("edit_target", editTarget);
         imageLauncher.launch(intent);
     }
 
-    private void showAddSoundDialog() {
+    private void showSoundDialog(ProjectResourceBean editTarget) {
         collectionAdapter.stopPlayback();
-        Intent intent = new Intent(getApplicationContext(), AddSoundCollectionActivity.class);
+        Intent intent = new Intent(this, AddSoundCollectionActivity.class);
         intent.putParcelableArrayListExtra("sounds", sounds);
         intent.putExtra("sc_id", sc_id);
+        if (editTarget != null) intent.putExtra("edit_target", editTarget);
         soundLauncher.launch(intent);
     }
 
@@ -146,35 +164,6 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
         collectionAdapter.notifyDataSetChanged();
     }
 
-    private void handleFabOnClick(int categoryId) {
-        if (categoryId == 0) {
-            showAddImageDialog();
-        } else if (categoryId == 1) {
-            showAddSoundDialog();
-        } else {
-            showAddFontDialog();
-        }
-    }
-
-    private void openImageDetails(int position) {
-        ProjectResourceBean editTarget = images.get(position);
-        Intent intent = new Intent(getApplicationContext(), AddImageCollectionActivity.class);
-        intent.putParcelableArrayListExtra("images", images);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("edit_target", editTarget);
-        imageLauncher.launch(intent);
-    }
-
-    private void openSoundDetails(int position) {
-        ProjectResourceBean editTarget = sounds.get(position);
-        collectionAdapter.stopPlayback();
-        Intent intent = new Intent(getApplicationContext(), AddSoundCollectionActivity.class);
-        intent.putParcelableArrayListExtra("sounds", sounds);
-        intent.putExtra("sc_id", sc_id);
-        intent.putExtra("edit_target", editTarget);
-        soundLauncher.launch(intent);
-    }
-
     private void openFontDetails(int position) {
         ProjectResourceBean editTarget = fonts.get(position);
         Intent intent = new Intent(getApplicationContext(), AddFontCollectionActivity.class);
@@ -207,35 +196,22 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
         moreBlockLauncher.launch(intent);
     }
 
-    private int getSelectedIndex(int id) {
-        if (id == R.id.image) {
-            return 0;
-        } else if (id == R.id.audio) {
-            return 1;
-        } else if (id == R.id.font) {
-            return 2;
-        } else if (id == R.id.widget) {
-            return 3;
-        } else if (id == R.id.block) {
-            return 4;
-        } else if (id == R.id.moreblock) {
-            return 5;
+    private boolean showCategory(int id) {
+        for (Category next : Category.values()) {
+            if (next.menuId != id) continue;
+            if (next == category) return true;
+            if (category == Category.SOUND) collectionAdapter.stopPlayback();
+            category = next;
+            collection.setLayoutManager(
+                    next == Category.IMAGE
+                            ? new GridLayoutManager(this, getGridLayoutColumnCount())
+                            : new LinearLayoutManager(this));
+            if (next.canAdd()) fab.show();
+            else fab.hide();
+            collectionAdapter.setData(currentItems());
+            return true;
         }
-        return -1;
-    }
-
-    private void showCategory(int id) {
-        int item = getSelectedIndex(id);
-        if (item == -1 || item == currentItemId) return;
-        if (currentItemId == 1) collectionAdapter.stopPlayback();
-        currentItemId = item;
-        collection.setLayoutManager(
-                item == 0
-                        ? new GridLayoutManager(this, getGridLayoutColumnCount())
-                        : new LinearLayoutManager(this));
-        if (item < 3) fab.show();
-        else fab.hide();
-        collectionAdapter.setData(currentItems());
+        return false;
     }
 
     private void deleteSelectedItems() {
@@ -258,9 +234,8 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
                         .removeEntries(selectedNames(moreBlocks, block -> block.name), true);
 
         loadAllCollectionItems();
-        collectionAdapter.setData(currentItems());
         setDeleteMode(false);
-        if (currentItemId < 3) fab.show();
+        if (category.canAdd()) fab.show();
         if (saved) {
             SketchToast.toast(this, getString(R.string.common_message_complete_delete), 1).show();
         } else {
@@ -286,28 +261,20 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
     }
 
     private ArrayList<? extends SelectableBean> currentItems() {
-        return switch (currentItemId) {
-            case 0 -> images;
-            case 1 -> sounds;
-            case 2 -> fonts;
-            case 3 -> widgets;
-            case 4 -> blocks;
-            default -> moreBlocks;
+        return switch (category) {
+            case IMAGE -> images;
+            case SOUND -> sounds;
+            case FONT -> fonts;
+            case WIDGET -> widgets;
+            case BLOCK -> blocks;
+            case MORE_BLOCK -> moreBlocks;
         };
     }
 
     private int getGridLayoutColumnCount() {
-        int columnCount =
-                (int)
-                                ((float) getResources().getDisplayMetrics().widthPixels
-                                        / getResources().getDisplayMetrics().density)
-                        / 100;
-        int result = columnCount;
-        if (columnCount > 2) {
-            result = columnCount - 1;
-        }
-
-        return result;
+        int columns = ManageImageActivity.getImageGridColumnCount(this);
+        // Reserve a column for the navigation rail on wider screens.
+        return columns > 2 ? columns - 1 : columns;
     }
 
     private void initialize() {
@@ -326,13 +293,18 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
                 });
 
         noItemsNote = findViewById(R.id.tv_no_collections);
-        noItemsNote.setText(Helper.getResString(R.string.event_message_no_events));
+        noItemsNote.setText(R.string.shared_collection_message_no_data);
         categories = findViewById(R.id.category_list);
         collection = findViewById(R.id.collection_list);
-        collectionAdapter = new CollectionAdapter(collection);
+        collectionAdapter = new CollectionAdapter();
         collection.setAdapter(collectionAdapter);
         fab = findViewById(R.id.fab);
         fab.setOnClickListener(this);
+        collection.addOnScrollListener(
+                new FabScrollListener(
+                        () -> category != null && category.canAdd() && fab.isEnabled(),
+                        fab::show,
+                        fab::hide));
         actionButtonGroup = findViewById(R.id.layout_btn_group);
 
         MaterialButton delete = findViewById(R.id.btn_delete);
@@ -353,14 +325,18 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
             deleteSelectedItems();
         } else if (id == R.id.fab) {
             setDeleteMode(false);
-            handleFabOnClick(currentItemId);
+            switch (category) {
+                case IMAGE -> showImageDialog(null);
+                case SOUND -> showSoundDialog(null);
+                case FONT -> showAddFontDialog();
+            }
         }
     }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (currentItemId == 0) {
+        if (category == Category.IMAGE) {
             ((GridLayoutManager) Objects.requireNonNull(collection.getLayoutManager()))
                     .setSpanCount(getGridLayoutColumnCount());
             collection.requestLayout();
@@ -389,32 +365,33 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
         imageLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> loadImages());
+                        result -> reload(Category.IMAGE));
         soundLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> loadSounds());
+                        result -> reload(Category.SOUND));
         fontLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> loadFonts());
+                        result -> reload(Category.FONT));
         widgetLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
                             widgetsChanged |= result.getResultCode() == RESULT_OK;
-                            loadWidgets();
+                            reload(Category.WIDGET);
                         });
         blockLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> loadBlocks());
+                        result -> reload(Category.BLOCK));
         moreBlockLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
-                        result -> loadMoreBlocks());
+                        result -> reload(Category.MORE_BLOCK));
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         setContentView(R.layout.manage_collection);
@@ -433,6 +410,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
     public boolean onOptionsItemSelected(@NonNull MenuItem menuItem) {
         if (menuItem.getItemId() == R.id.menu_collection_delete) {
             setDeleteMode(!deleteMode);
+            return true;
         }
 
         return super.onOptionsItemSelected(menuItem);
@@ -441,6 +419,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
     @Override
     public void onPostCreate(Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
+        if (isFinishing()) return;
         if (savedInstanceState == null) {
             sc_id = getIntent().getStringExtra("sc_id");
         } else {
@@ -449,11 +428,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
 
         loadAllCollectionItems();
         showCategory(categories.getSelectedItemId());
-        categories.setOnItemSelectedListener(
-                item -> {
-                    showCategory(item.getItemId());
-                    return true;
-                });
+        categories.setOnItemSelectedListener(item -> showCategory(item.getItemId()));
     }
 
     @Override
@@ -461,6 +436,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         if (collectionAdapter != null) {
@@ -475,66 +451,30 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
     }
 
     private void loadAllCollectionItems() {
-        images = ImageCollectionManager.getInstance().getResources();
-        sounds = SoundCollectionManager.getInstance().getResources();
-        fonts = FontCollectionManager.getInstance().getResources();
-        widgets = WidgetCollectionManager.getInstance().getWidgets();
-        blocks = BlockCollectionManager.getInstance().getBlocks();
-        moreBlocks = MoreBlockCollectionManager.getInstance().getMoreBlocks();
+        for (Category type : Category.values()) reload(type);
     }
 
-    private void loadImages() {
-        images = ImageCollectionManager.getInstance().getResources();
-        if (currentItemId == 0) collectionAdapter.setData(images);
-    }
-
-    private void loadSounds() {
-        sounds = SoundCollectionManager.getInstance().getResources();
-        if (currentItemId == 1) collectionAdapter.setData(sounds);
-    }
-
-    private void loadFonts() {
-        fonts = FontCollectionManager.getInstance().getResources();
-        if (currentItemId == 2) collectionAdapter.setData(fonts);
-    }
-
-    private void loadWidgets() {
-        widgets = WidgetCollectionManager.getInstance().getWidgets();
-        if (currentItemId == 3) collectionAdapter.setData(widgets);
-    }
-
-    private void loadBlocks() {
-        blocks = BlockCollectionManager.getInstance().getBlocks();
-        if (currentItemId == 4) collectionAdapter.setData(blocks);
-    }
-
-    private void loadMoreBlocks() {
-        moreBlocks = MoreBlockCollectionManager.getInstance().getMoreBlocks();
-        if (currentItemId == 5) collectionAdapter.setData(moreBlocks);
+    private void reload(Category type) {
+        switch (type) {
+            case IMAGE -> images = ImageCollectionManager.getInstance().getResources();
+            case SOUND -> sounds = SoundCollectionManager.getInstance().getResources();
+            case FONT -> fonts = FontCollectionManager.getInstance().getResources();
+            case WIDGET -> widgets = WidgetCollectionManager.getInstance().getWidgets();
+            case BLOCK -> blocks = BlockCollectionManager.getInstance().getBlocks();
+            case MORE_BLOCK ->
+                    moreBlocks = MoreBlockCollectionManager.getInstance().getMoreBlocks();
+        }
+        if (type == category) collectionAdapter.setData(currentItems());
     }
 
     private class CollectionAdapter
             extends SoundPlayingAdapter<CollectionAdapter.CollectionViewHolder> {
+        private final ImageThumbnails thumbnails =
+                new ImageThumbnails(ManageCollectionActivity.this);
         private List<? extends SelectableBean> items = List.of();
 
-        public CollectionAdapter(RecyclerView target) {
+        CollectionAdapter() {
             super(ManageCollectionActivity.this);
-            target.addOnScrollListener(
-                    new RecyclerView.OnScrollListener() {
-                        @Override
-                        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                            super.onScrolled(recyclerView, dx, dy);
-                            if (currentItemId >= 3) return;
-                            if (dy > 2) {
-                                if (!fab.isEnabled()) {
-                                    return;
-                                }
-                                fab.hide();
-                            } else if (dy < -2 && fab.isEnabled()) {
-                                fab.show();
-                            }
-                        }
-                    });
         }
 
         @Override
@@ -544,98 +484,28 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
 
         private void onBindViewHolder(ImageCollectionViewHolder holder, int position) {
             ProjectResourceBean bean = (ProjectResourceBean) items.get(position);
-            if (bean.isNinePatch()) {
-                holder.ninePatchIcon.setVisibility(View.VISIBLE);
-            } else {
-                holder.ninePatchIcon.setVisibility(View.GONE);
-            }
-
-            Glide.with(getApplicationContext())
-                    .asBitmap()
-                    .load(
-                            SketchwarePaths.getCollectionPath()
-                                    + File.separator
-                                    + "image"
-                                    + File.separator
-                                    + "data"
-                                    + File.separator
-                                    + bean.resFullName)
-                    .centerCrop()
-                    .error(R.drawable.ic_remove_grey600_24dp)
-                    .into(new BitmapImageViewTarget(holder.image).getView());
-
+            holder.ninePatchIcon.setVisibility(bean.isNinePatch() ? View.VISIBLE : View.GONE);
+            thumbnails.load(
+                    holder.image,
+                    ImageCollectionManager.getInstance().getResourceFile(bean).getPath());
             holder.name.setText(bean.resName);
         }
 
         private void onBindViewHolder(SoundCollectionViewHolder holder, int position) {
-            ProjectResourceBean bean = (ProjectResourceBean) items.get(position);
-            holder.play.setEnabled(!deleteMode);
-            if (deleteMode) {
-                holder.album.setVisibility(View.GONE);
-            } else {
-                var audioMetadata = holder.audioMetadata;
-                var audio = getAudio(position);
-                if (audioMetadata == null || !audioMetadata.getSource().equals(audio)) {
-                    holder.audioMetadata = null;
-                    holder.album.setImageResource(R.drawable.default_album_art_200dp);
-                    AudioMetadata.fromPathAsync(
-                            audio,
-                            metadata -> {
-                                if (holder.getBindingAdapterPosition() == position) {
-                                    holder.audioMetadata = metadata;
-                                    bean.totalSoundDuration = metadata.getDurationInMs();
-                                    metadata.setEmbeddedPictureAsAlbumCover(
-                                            ManageCollectionActivity.this, holder.album);
-                                    int durationInS = bean.totalSoundDuration / 1000;
-                                    holder.totalDuration.setText(
-                                            String.format(
-                                                    "%d:%02d", durationInS / 60, durationInS % 60));
-                                    holder.playbackProgress.setMax(bean.totalSoundDuration / 100);
-                                }
-                            });
-                }
-                holder.album.setVisibility(View.VISIBLE);
-            }
-
-            int soundPositionInS = bean.curSoundPosition / 1000;
-
-            int totalSoundDurationInS = bean.totalSoundDuration / 1000;
-            holder.currentPosition.setText(
-                    String.format("%d:%02d", soundPositionInS / 60, soundPositionInS % 60));
-            holder.totalDuration.setText(
-                    String.format(
-                            "%d:%02d", totalSoundDurationInS / 60, totalSoundDurationInS % 60));
-            holder.name.setText(bean.resName);
-            boolean playing =
-                    position == soundPlayer.getNowPlayingPosition() && soundPlayer.isPlaying();
-            holder.play.setImageResource(
-                    playing
+            bindSound(holder, holder.binding, position, deleteMode);
+            holder.binding.imgPlay.setImageResource(
+                    isPlaying(position)
                             ? R.drawable.ic_pause_blue_circle_48dp
                             : R.drawable.circled_play_96_blue);
-            holder.playbackProgress.setMax(bean.totalSoundDuration / 100);
-            holder.playbackProgress.setProgress(bean.curSoundPosition / 100);
         }
 
         private void onBindViewHolder(FontCollectionViewHolder holder, int position) {
             ProjectResourceBean bean = (ProjectResourceBean) items.get(position);
-            holder.name.setText(bean.resName + ".ttf");
-
-            try {
-                holder.preview.setTypeface(
-                        Typeface.createFromFile(
-                                SketchwarePaths.getCollectionPath()
-                                        + File.separator
-                                        + "font"
-                                        + File.separator
-                                        + "data"
-                                        + File.separator
-                                        + bean.resFullName));
-                holder.preview.setText(
-                        Helper.getResString(
-                                R.string.design_manager_font_description_example_sentence));
-            } catch (Exception e) {
-                Log.e("ManageCollectionActivity", "Failed to load font typeface", e);
-            }
+            holder.name.setText(bean.displayFileName());
+            FontPreview.bind(
+                    holder.preview,
+                    FontCollectionManager.getInstance().getResourceFile(bean).getPath(),
+                    R.string.design_manager_font_description_example_sentence);
         }
 
         private void onBindViewHolder(WidgetCollectionViewHolder holder, int position) {
@@ -669,46 +539,20 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
 
         @Override
         public int getItemViewType(int position) {
-            return currentItemId;
+            return category.layout;
         }
 
         @Override
         @NonNull
         public CollectionViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return switch (viewType) {
-                case 0 ->
-                        new ImageCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(R.layout.manage_image_list_item, parent, false));
-                case 1 ->
-                        new SoundCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(R.layout.manage_sound_list_item, parent, false));
-                case 2 ->
-                        new FontCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(R.layout.manage_font_list_item, parent, false));
-                case 3 ->
-                        new WidgetCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(
-                                                R.layout.manage_collection_widget_list_item,
-                                                parent,
-                                                false));
-                case 4 ->
-                        new BlockCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(
-                                                R.layout.manage_collection_block_list_item,
-                                                parent,
-                                                false));
-                default ->
-                        new MoreBlockCollectionViewHolder(
-                                LayoutInflater.from(parent.getContext())
-                                        .inflate(
-                                                R.layout.manage_collection_more_block_list_item,
-                                                parent,
-                                                false));
+            View row = LayoutInflater.from(parent.getContext()).inflate(viewType, parent, false);
+            return switch (category) {
+                case IMAGE -> new ImageCollectionViewHolder(row);
+                case SOUND -> new SoundCollectionViewHolder(row);
+                case FONT -> new FontCollectionViewHolder(row);
+                case WIDGET -> new WidgetCollectionViewHolder(row);
+                case BLOCK -> new BlockCollectionViewHolder(row);
+                case MORE_BLOCK -> new MoreBlockCollectionViewHolder(row);
             };
         }
 
@@ -719,13 +563,14 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
                     items.get(position).isSelected
                             ? R.drawable.ic_checkmark_green_48dp
                             : R.drawable.ic_trashcan_white_48dp);
-            switch (holder.getItemViewType()) {
-                case 0 -> onBindViewHolder((ImageCollectionViewHolder) holder, position);
-                case 1 -> onBindViewHolder((SoundCollectionViewHolder) holder, position);
-                case 2 -> onBindViewHolder((FontCollectionViewHolder) holder, position);
-                case 3 -> onBindViewHolder((WidgetCollectionViewHolder) holder, position);
-                case 4 -> onBindViewHolder((BlockCollectionViewHolder) holder, position);
-                case 5 -> onBindViewHolder((MoreBlockCollectionViewHolder) holder, position);
+            switch (category) {
+                case IMAGE -> onBindViewHolder((ImageCollectionViewHolder) holder, position);
+                case SOUND -> onBindViewHolder((SoundCollectionViewHolder) holder, position);
+                case FONT -> onBindViewHolder((FontCollectionViewHolder) holder, position);
+                case WIDGET -> onBindViewHolder((WidgetCollectionViewHolder) holder, position);
+                case BLOCK -> onBindViewHolder((BlockCollectionViewHolder) holder, position);
+                case MORE_BLOCK ->
+                        onBindViewHolder((MoreBlockCollectionViewHolder) holder, position);
             }
         }
 
@@ -736,14 +581,10 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
 
         @Override
         public Path getAudio(int position) {
-            return Paths.get(
-                    SketchwarePaths.getCollectionPath(),
-                    "sound",
-                    "data",
-                    getData(position).resFullName);
+            return SoundCollectionManager.getInstance().getResourceFile(getData(position)).toPath();
         }
 
-        abstract class CollectionViewHolder extends SoundlessViewHolder {
+        abstract class CollectionViewHolder extends SoundPlayingAdapter.ViewHolder {
             final ImageView delete;
             final View deleteContainer;
 
@@ -809,7 +650,7 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
             public final ImageView ninePatchIcon;
 
             public ImageCollectionViewHolder(View itemView) {
-                super(itemView, R.id.img, ManageCollectionActivity.this::openImageDetails);
+                super(itemView, R.id.img, position -> showImageDialog(images.get(position)));
                 name = itemView.findViewById(R.id.tv_image_name);
                 image = itemView.findViewById(R.id.img);
                 ninePatchIcon = itemView.findViewById(R.id.img_nine_patch);
@@ -831,37 +672,18 @@ public class ManageCollectionActivity extends BaseAppCompatActivity
         }
 
         private class SoundCollectionViewHolder extends CollectionViewHolder {
-            public final ProgressBar playbackProgress;
-            public final TextView totalDuration;
-            public final ImageView album;
-            public final TextView name;
-            public final ImageView play;
-            public final TextView currentPosition;
+            private final ManageSoundListItemBinding binding;
 
-            private AudioMetadata audioMetadata;
-
-            public SoundCollectionViewHolder(View itemView) {
-                super(itemView, R.id.layout_item, ManageCollectionActivity.this::openSoundDetails);
-                album = itemView.findViewById(R.id.img_album);
-                name = itemView.findViewById(R.id.tv_sound_name);
-                play = itemView.findViewById(R.id.img_play);
-                currentPosition = itemView.findViewById(R.id.tv_currenttime);
-                playbackProgress = itemView.findViewById(R.id.prog_playtime);
-                totalDuration = itemView.findViewById(R.id.tv_endtime);
-                play.setOnClickListener(
+            SoundCollectionViewHolder(View itemView) {
+                super(
+                        itemView,
+                        R.id.layout_item,
+                        position -> showSoundDialog(sounds.get(position)));
+                binding = ManageSoundListItemBinding.bind(itemView);
+                binding.imgPlay.setOnClickListener(
                         v -> {
                             if (!deleteMode) soundPlayer.onPlayPressed(getBindingAdapterPosition());
                         });
-            }
-
-            @Override
-            protected TextView getCurrentPosition() {
-                return currentPosition;
-            }
-
-            @Override
-            protected ProgressBar getPlaybackProgress() {
-                return playbackProgress;
             }
         }
 
