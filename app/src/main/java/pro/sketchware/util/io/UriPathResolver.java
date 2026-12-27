@@ -1,114 +1,116 @@
 package pro.sketchware.util.io;
 
+import android.content.ContentUris;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.util.Log;
-
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 
 public final class UriPathResolver {
-  public static String resolve(Context context, Uri uri) {
-    String result = null;
-    if (android.provider.DocumentsContract.isDocumentUri(context, uri)) {
-      if (isExternalStorageDocument(uri)) {
-        String[] split = android.provider.DocumentsContract.getDocumentId(uri).split(":");
-        if (split.length > 1 && "primary".equalsIgnoreCase(split[0])) {
-          result = android.os.Environment.getExternalStorageDirectory() + "/" + split[1];
-        }
-      } else if (isDownloadsDocument(uri)) {
-        String docId = android.provider.DocumentsContract.getDocumentId(uri);
-        if (!android.text.TextUtils.isEmpty(docId) && docId.startsWith("raw:")) {
-          return docId.replaceFirst("raw:", "");
-        }
-        try {
-          result = queryDataColumn(context, android.content.ContentUris.withAppendedId(
-              Uri.parse("content://downloads/public_downloads"), Long.parseLong(docId)), null, null);
-        } catch (NumberFormatException e) {
-          Log.w("UriPathResolver", "Non-numeric download document id: " + docId, e);
-        }
-      } else if (isMediaDocument(uri)) {
-        String[] split = android.provider.DocumentsContract.getDocumentId(uri).split(":");
-        if (split.length < 2) {
-          return copyUriToCache(context, uri);
-        }
-        String type = split[0];
-        Uri contentUri = null;
-        if ("image".equals(type)) {
-          contentUri = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        } else if ("video".equals(type)) {
-          contentUri = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-        } else if ("audio".equals(type)) {
-          contentUri = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-        }
-        result = queryDataColumn(context, contentUri, "_id=?", new String[]{split[1]});
-      }
-    } else if ("content".equalsIgnoreCase(uri.getScheme())) {
-      result = queryDataColumn(context, uri, null, null);
-    } else if ("file".equalsIgnoreCase(uri.getScheme())) {
-      result = uri.getPath();
+    private static final int MAX_CACHE_NAME_LENGTH = 80;
+
+    private UriPathResolver() {}
+
+    public static String resolve(Context context, Uri uri) {
+        if ("file".equalsIgnoreCase(uri.getScheme())) return uri.getPath();
+        String path =
+                DocumentsContract.isDocumentUri(context, uri)
+                        ? documentPath(context, uri)
+                        : queryColumn(context, uri, MediaStore.MediaColumns.DATA);
+        if (path != null && new File(path).canRead()) return path;
+        return copyUriToCache(context, uri);
     }
-    if (result != null) {
-      try {
-        result = java.net.URLDecoder.decode(result, "UTF-8");
-      } catch (Exception e) {
+
+    private static String documentPath(Context context, Uri uri) {
+        String id = DocumentsContract.getDocumentId(uri);
+        String[] parts = id.split(":", 2);
+        switch (uri.getAuthority()) {
+            case "com.android.externalstorage.documents":
+                if (parts.length == 2 && "primary".equalsIgnoreCase(parts[0])) {
+                    return new File(Environment.getExternalStorageDirectory(), parts[1]).getPath();
+                }
+                break;
+            case "com.android.providers.downloads.documents":
+                if (id.startsWith("raw:")) return parts[1];
+                try {
+                    Uri download =
+                            ContentUris.withAppendedId(
+                                    Uri.parse("content://downloads/public_downloads"),
+                                    Long.parseLong(id));
+                    return queryColumn(context, download, MediaStore.MediaColumns.DATA);
+                } catch (NumberFormatException ignored) {
+                    // Some providers use opaque document IDs.
+                    return null;
+                }
+            case "com.android.providers.media.documents":
+                if (parts.length != 2) return null;
+                Uri content =
+                        switch (parts[0]) {
+                            case "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                            case "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+                            case "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                            default -> null;
+                        };
+                if (content != null) {
+                    return queryColumn(
+                            context,
+                            content,
+                            MediaStore.MediaColumns.DATA,
+                            "_id=?",
+                            new String[] {parts[1]});
+                }
+        }
         return null;
-      }
-      if (new File(result).canRead()) {
-        return result;
-      }
     }
-    return copyUriToCache(context, uri);
-  }
-  
-  public static String copyUriToCache(Context context, Uri uri) {
-    try (InputStream is = context.getContentResolver().openInputStream(uri)) {
-      if (is == null) return null;
-      String fileName = "uri_" + uri.getLastPathSegment();
-      if (fileName.length() > 80) fileName = fileName.substring(fileName.length() - 80);
-      fileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
-      File cacheFile = new File(context.getCacheDir(), fileName);
-      try (OutputStream os = new FileOutputStream(cacheFile)) {
-        byte[] buffer = new byte[4096];
-        int len;
-        while ((len = is.read(buffer)) > 0) {
-          os.write(buffer, 0, len);
+
+    private static String copyUriToCache(Context context, Uri uri) {
+        File target = null;
+        try (var input = context.getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            String name = queryColumn(context, uri, OpenableColumns.DISPLAY_NAME);
+            if (name == null || name.isBlank()) name = uri.getLastPathSegment();
+            if (name == null || name.isBlank() || name.equals(".") || name.equals(".."))
+                name = "image";
+            if (name.length() > MAX_CACHE_NAME_LENGTH) {
+                name = name.substring(name.length() - MAX_CACHE_NAME_LENGTH);
+            }
+            // Keep the original suffix (including .9.png) even when two documents share a name.
+            var folder = Files.createTempDirectory(context.getCacheDir().toPath(), "picked-");
+            target = folder.resolve(name.replaceAll("[^a-zA-Z0-9._-]", "_")).toFile();
+            Files.copy(input, target.toPath());
+            return target.getPath();
+        } catch (IOException | RuntimeException e) {
+            if (target != null) {
+                target.delete();
+                target.getParentFile().delete();
+            }
+            Log.e("UriPathResolver", "Cannot copy " + uri, e);
+            return null;
         }
-      }
-      return cacheFile.getAbsolutePath();
-    } catch (Exception e) {
-      Log.e("UriPathResolver", "copyUriToCache failed: " + uri, e);
-      return null;
     }
-  }
-  
-  public static String queryDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) {
-    android.database.Cursor cursor = null;
-    try {
-      cursor = context.getContentResolver().query(uri, new String[]{"_data"}, selection, selectionArgs, null);
-      if (cursor != null && cursor.moveToFirst()) {
-        String result = cursor.getString(cursor.getColumnIndexOrThrow("_data"));
-        return result;
-      }
-    } catch (Exception e) {
-      Log.e("ERROR", e.getMessage(), e);
-    } finally {
-      if (cursor != null) cursor.close();
+
+    private static String queryColumn(Context context, Uri uri, String name) {
+        return queryColumn(context, uri, name, null, null);
     }
-    return null;
-  }
-  
-  public static boolean isDownloadsDocument(Uri uri) {
-    return "com.android.providers.downloads.documents".equals(uri.getAuthority());
-  }
-  
-  public static boolean isExternalStorageDocument(Uri uri) {
-    return "com.android.externalstorage.documents".equals(uri.getAuthority());
-  }
-  
-  public static boolean isMediaDocument(Uri uri) {
-    return "com.android.providers.media.documents".equals(uri.getAuthority());
-  }
+
+    private static String queryColumn(
+            Context context, Uri uri, String name, String selection, String[] args) {
+        try (var cursor =
+                context.getContentResolver()
+                        .query(uri, new String[] {name}, selection, args, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(name);
+                if (column >= 0) return cursor.getString(column);
+            }
+        } catch (RuntimeException e) {
+            Log.w("UriPathResolver", "Could not read " + name, e);
+        }
+        return null;
+    }
 }

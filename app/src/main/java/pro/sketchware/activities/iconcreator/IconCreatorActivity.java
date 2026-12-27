@@ -11,55 +11,82 @@ import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.GradientDrawable.Orientation;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.util.Log;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
-import androidx.exifinterface.media.ExifInterface;
 import androidx.lifecycle.ViewModelProvider;
-
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.widgets.ColorPickerDialog;
-import pro.sketchware.activities.projects.MyProjectSettingActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.io.UriPathResolver;
-import pro.sketchware.graphics.BitmapUtil;
-import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.util.Helper;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.projects.MyProjectSettingActivity;
+import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.ActivityIconCreatorBinding;
+import pro.sketchware.graphics.BitmapUtil;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.UI;
+import pro.sketchware.util.io.UriPathResolver;
+import pro.sketchware.widgets.ColorPickerDialog;
 
 public class IconCreatorActivity extends BaseAppCompatActivity {
+    private static final int PREVIEW_SIZE_PX = 96;
+    private static final Map<Integer, Orientation> GRADIENT_DIRECTIONS =
+            Map.of(
+                    R.id.chip_trbl, Orientation.TR_BL,
+                    R.id.chip_lt, Orientation.LEFT_RIGHT,
+                    R.id.chip_top, Orientation.BOTTOM_TOP,
+                    R.id.chip_bltr, Orientation.BL_TR,
+                    R.id.chip_rt, Orientation.RIGHT_LEFT,
+                    R.id.chip_tlrb, Orientation.TL_BR,
+                    R.id.chip_bt, Orientation.TOP_BOTTOM);
+
+    private enum Texture {
+        TECH(0, R.id.texture1, R.drawable.pattern_tech),
+        SEQUENCE(1, R.id.texture2, R.drawable.pattern_seq),
+        WAVES(2, R.id.texture3, R.drawable.pattern_waves),
+        CUSTOM(3, R.id.texture4, 0);
+
+        final int savedId;
+        final int buttonId;
+        final int pattern;
+
+        Texture(int savedId, int buttonId, int pattern) {
+            this.savedId = savedId;
+            this.buttonId = buttonId;
+            this.pattern = pattern;
+        }
+    }
 
     private ActivityResultLauncher<Intent> iconPickerLauncher;
     private ActivityResultLauncher<Intent> croppedIconPickerLauncher;
     private ActivityResultLauncher<Intent> texturePickerLauncher;
     private float cardRadius = 20;
     private ActivityIconCreatorBinding binding;
-    private GradientDrawable.Orientation gradDirection = GradientDrawable.Orientation.BOTTOM_TOP;
+    private Orientation gradDirection = Orientation.BOTTOM_TOP;
     private int bgClr = 0xffffff;
     private int badgeClr = 0x000000;
     private int txtClr = 0x000000;
@@ -68,9 +95,7 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     private int gradClr1 = 0x000000;
     private int imgColor = 0xffffff;
     private int patternColor = 0xffffff;
-    private int selectedTextureType;
-    private boolean eff_score;
-    private boolean eff_texture;
+    private Texture texture = Texture.SEQUENCE;
     private String sc_id;
     private String iconFilePath;
     private String texturesFilePath;
@@ -78,14 +103,10 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     private IconExportViewModel exportModel;
 
     private Bitmap captureAppIco(View view) {
-        Bitmap bitmap = Bitmap.createBitmap(
-                view.getWidth(),
-                view.getHeight(),
-                Bitmap.Config.ARGB_8888
-        );
+        Bitmap bitmap =
+                Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
 
         Canvas canvas = new Canvas(bitmap);
-
 
         Path path = new Path();
         RectF rect = new RectF(0, 0, view.getWidth(), view.getHeight());
@@ -96,7 +117,8 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         return bitmap;
     }
 
-    private Bitmap captureForeground(View view, boolean score, boolean pattern, View pattView, View scoreView, View bg) {
+    private Bitmap captureForeground(
+            View view, boolean score, boolean pattern, View pattView, View scoreView, View bg) {
         int backgroundVisibility = bg.getVisibility();
         int scoreVisibility = scoreView.getVisibility();
         int patternVisibility = pattView.getVisibility();
@@ -107,7 +129,8 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
             if (!pattern) pattView.setVisibility(View.INVISIBLE);
 
             int padding = 75;
-            bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            bitmap =
+                    Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             Drawable bgDrawable = view.getBackground();
             if (bgDrawable != null) {
@@ -116,8 +139,11 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
                 view.draw(canvas);
             }
 
-            Bitmap paddedBitmap = Bitmap.createBitmap(bitmap.getWidth() + padding * 2,
-                    bitmap.getHeight() + padding * 2, Bitmap.Config.ARGB_8888);
+            Bitmap paddedBitmap =
+                    Bitmap.createBitmap(
+                            bitmap.getWidth() + padding * 2,
+                            bitmap.getHeight() + padding * 2,
+                            Bitmap.Config.ARGB_8888);
             new Canvas(paddedBitmap).drawBitmap(bitmap, padding, padding, null);
             return paddedBitmap;
         } finally {
@@ -131,79 +157,76 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        iconPickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getData() == null) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_received_invalid_data));
-                        return;
-                    }
-                    Uri uri = result.getData().getData();
-                    if (result.getResultCode() == RESULT_OK && uri != null) {
-                        iconFilePath = UriPathResolver.resolve(getApplicationContext(), uri);
-                        appIconBitmap = null;
-                        Bitmap bitmap = BitmapUtil.decodeSampledBitmap(iconFilePath, 96, 96);
-                        try {
-                            int attributeInt = new ExifInterface(iconFilePath).getAttributeInt("Orientation", -1);
-                            Bitmap newBitmap = BitmapUtil.rotateBitmap(bitmap, attributeInt != 3 ? attributeInt != 6 ? attributeInt != 8 ? 0 : 270 : 90 : 180);
-                            BitmapDrawable bd = new BitmapDrawable(getResources(), newBitmap);
-                            binding.appIcoImg.setBackground(bd);
-                        } catch (Exception e) {
-                            Log.e("IconCreatorActivity", "Failed to load picked icon", e);
-                        }
-                    }
-                });
-        croppedIconPickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getData() == null) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_received_invalid_data));
-                        return;
-                    }
-                    Bundle extras = result.getData().getExtras();
-                    if (result.getResultCode() == RESULT_OK && extras != null) {
-                        try {
-                            appIconBitmap = extras.getParcelable("data");
-                            iconFilePath = null;
-                            BitmapDrawable bd = new BitmapDrawable(getResources(), appIconBitmap);
-                            binding.appIcoImg.setBackground(bd);
-                        } catch (Exception e) {
-                            Log.e("IconCreatorActivity", "Failed to load cropped icon", e);
-                        }
-                    }
-                });
-        texturePickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    if (result.getData() == null) {
-                        SketchwareUtil.toastError(Helper.getResString(R.string.error_received_invalid_data));
-                        return;
-                    }
-                    Uri uri = result.getData().getData();
-                    if (result.getResultCode() == RESULT_OK && uri != null) {
-                        setAppIcoTexture(UriPathResolver.resolve(getApplicationContext(), uri));
-                    }
-                });
+        iconPickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() != RESULT_OK) return;
+                            Uri uri = result.getData() == null ? null : result.getData().getData();
+                            if (uri != null) loadIcon(uri);
+                            else SketchwareUtil.toastError(getString(R.string.error_invalid_file));
+                        });
+        croppedIconPickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() != RESULT_OK) return;
+                            Intent data = result.getData();
+                            Bitmap cropped = data == null ? null : data.getParcelableExtra("data");
+                            if (cropped == null) {
+                                SketchwareUtil.toastError(
+                                        getString(R.string.error_received_invalid_data));
+                                return;
+                            }
+                            setIcon(cropped, null);
+                        });
+        texturePickerLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK) {
+                                Uri uri =
+                                        result.getData() == null
+                                                ? null
+                                                : result.getData().getData();
+                                if (uri != null
+                                        && loadCustomTexture(UriPathResolver.resolve(this, uri)))
+                                    return;
+                                SketchwareUtil.toastError(getString(R.string.error_invalid_file));
+                            }
+                            binding.textureSelect.check(texture.buttonId);
+                        });
         binding = ActivityIconCreatorBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         exportModel = new ViewModelProvider(this).get(IconExportViewModel.class);
         initialize();
-        exportModel.state().observe(this, state -> {
-            if (state == null || isFinishing()) return;
-            binding.save.setEnabled(!state.running());
-            if (state.running()) {
-                showLoadingDialog();
-                return;
-            }
-            dismissLoadingDialog();
-            if (state.failed()) {
-                SketchwareUtil.toastError(Helper.getResString(R.string.common_message_save_failed));
-                exportModel.clearFailure();
-            } else {
-                Intent result = new Intent(getApplicationContext(), MyProjectSettingActivity.class);
-                result.putExtra("appIco", state.launcher());
-                result.putExtra("isIconAdaptive", state.adaptive());
-                setResult(RESULT_OK, result);
-                finish();
-            }
-        });
+        exportModel
+                .state()
+                .observe(
+                        this,
+                        state -> {
+                            if (state == null || isFinishing()) return;
+                            binding.save.setEnabled(!state.running());
+                            if (state.running()) {
+                                showLoadingDialog();
+                                return;
+                            }
+                            dismissLoadingDialog();
+                            if (state.failed()) {
+                                SketchwareUtil.toastError(
+                                        Helper.getResString(R.string.common_message_save_failed));
+                                exportModel.clearFailure();
+                            } else {
+                                Intent result =
+                                        new Intent(
+                                                getApplicationContext(),
+                                                MyProjectSettingActivity.class);
+                                result.putExtra("appIco", state.launcher());
+                                result.putExtra("isIconAdaptive", state.adaptive());
+                                setResult(RESULT_OK, result);
+                                finish();
+                            }
+                        });
     }
 
     @Override
@@ -223,251 +246,290 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         binding.textureCont.setVisibility(View.GONE);
         binding.appIcoTexture.setVisibility(View.GONE);
 
-
-        binding.toolbar.setNavigationOnClickListener(_v -> getOnBackPressedDispatcher().onBackPressed());
-
-        binding.colorPreviewCard.setOnClickListener(v -> showColorPicker(v, 0, bgClr));
-        binding.gradColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 1, gradClr0));
-        binding.gradColorPreviewCard2.setOnClickListener(v -> showColorPicker(v, 2, gradClr1));
-        binding.txtColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 3, txtClr));
-        binding.badgeTxtColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 4, badgeTxtClr));
-        binding.badgeBgColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 5, badgeClr));
-        binding.imgColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 6, imgColor));
-        binding.patternColorPreviewCard.setOnClickListener(v -> showColorPicker(v, 7, patternColor));
+        binding.toolbar.setNavigationOnClickListener(
+                _v -> getOnBackPressedDispatcher().onBackPressed());
 
         binding.cancel.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-
-        binding.scoreCheck.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                binding.appIcoScore.setVisibility(View.VISIBLE);
-                eff_score = true;
-            } else {
-                binding.appIcoScore.setVisibility(View.GONE);
-                eff_score = false;
-            }
-        });
-
-        binding.textureCheck.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked) {
-                binding.appIcoTexture.setVisibility(View.VISIBLE);
-                binding.textureCont.setVisibility(View.VISIBLE);
-                eff_texture = true;
-            } else {
-                binding.appIcoTexture.setVisibility(View.GONE);
-                binding.textureCont.setVisibility(View.GONE);
-                eff_texture = false;
-            }
-            UI.animateLayoutChanges(binding.getRoot());
-        });
+        binding.scoreCheck.setOnCheckedChangeListener(
+                (button, checked) ->
+                        binding.appIcoScore.setVisibility(checked ? View.VISIBLE : View.GONE));
+        binding.textureCheck.setOnCheckedChangeListener(
+                (button, checked) -> {
+                    int visibility = checked ? View.VISIBLE : View.GONE;
+                    binding.appIcoTexture.setVisibility(visibility);
+                    binding.textureCont.setVisibility(visibility);
+                    UI.animateLayoutChanges(binding.getRoot());
+                });
 
         binding.appIcoItems.setOnClickListener(v -> showCustomIconOptions());
 
         binding.save.setOnClickListener(v -> exportIcon());
 
-        binding.bgType.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-            if (isChecked) {
-                if (checkedId == R.id.bg_color) {
-                    binding.appIcoBg.setBackgroundColor(bgClr);
-                    binding.linearClr.setVisibility(View.VISIBLE);
-                    binding.linearGrad.setVisibility(View.GONE);
-                } else {
-                    binding.appIcoBg.setBackground(new GradientDrawable(gradDirection, new int[]{gradClr0, gradClr1}));
-                    binding.linearGrad.setVisibility(View.VISIBLE);
-                    binding.linearClr.setVisibility(View.GONE);
-                }
-                UI.animateLayoutChanges(binding.getRoot());
-            }
-        });
+        binding.bgType.addOnButtonCheckedListener(
+                (group, checkedId, isChecked) -> {
+                    if (!isChecked) return;
+                    boolean gradient = checkedId == R.id.bg_gradient;
+                    binding.linearClr.setVisibility(gradient ? View.GONE : View.VISIBLE);
+                    binding.linearGrad.setVisibility(gradient ? View.VISIBLE : View.GONE);
+                    updateBackground();
+                    UI.animateLayoutChanges(binding.getRoot());
+                });
 
-        binding.textureSelect.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-            if (isChecked) {
-                if (checkedId == R.id.texture1) {
-                    loadSelectedTexture(0);
-                }
-
-                if (checkedId == R.id.texture2) {
-                    loadSelectedTexture(1);
-                }
-
-                if (checkedId == R.id.texture3) {
-                    loadSelectedTexture(2);
-                }
-                if (checkedId != R.id.texture4) {
-                    texturesFilePath = null;
-                }
-            }
-        });
+        binding.textureSelect.addOnButtonCheckedListener(
+                (group, checkedId, isChecked) -> {
+                    if (!isChecked || checkedId == Texture.CUSTOM.buttonId) return;
+                    for (Texture option : Texture.values()) {
+                        if (option.buttonId == checkedId) {
+                            texture = option;
+                            texturesFilePath = null;
+                            binding.appIcoTexture.setPatternFromRes(option.pattern);
+                            break;
+                        }
+                    }
+                });
 
         binding.texture4.setOnClickListener(view -> pickCustomIcon(texturePickerLauncher));
 
-        binding.cornersSlider.addOnChangeListener((slider, value, fromUser) -> {
-            binding.appIcoCard.setRadius(value);
-            cardRadius = value;
-        });
+        binding.cornersSlider.addOnChangeListener(
+                (slider, value, fromUser) -> {
+                    binding.appIcoCard.setRadius(value);
+                    cardRadius = value;
+                });
 
-        binding.imgSizeSlider.addOnChangeListener((slider, value, fromUser) -> scaleView(binding.appIcoImg, (int) value));
+        binding.imgSizeSlider.addOnChangeListener(
+                (slider, value, fromUser) -> scaleView(binding.appIcoImg, (int) value));
 
-        binding.imgVerticalSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoImg.setTranslationY(value));
+        binding.imgVerticalSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoImg.setTranslationY(value));
 
-        binding.imgHorizontalSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoImg.setTranslationX(value));
+        binding.imgHorizontalSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoImg.setTranslationX(value));
 
-        binding.txtSizeSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoText.setTextSize(value));
+        binding.txtSizeSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoText.setTextSize(value));
 
-        binding.txtVerticalSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoText.setTranslationY(value));
+        binding.txtVerticalSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoText.setTranslationY(value));
 
-        binding.txtHorizontalSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoText.setTranslationX(value));
+        binding.txtHorizontalSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoText.setTranslationX(value));
 
-        binding.textureAlphaSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoTexture.setOpacity((int) value));
+        binding.textureAlphaSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoTexture.setOpacity((int) value));
 
-        binding.textureScaleSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoTexture.setScale(value, value));
+        binding.textureScaleSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoTexture.setScale(value, value));
 
-        binding.textureRotationSlider.addOnChangeListener((slider, value, fromUser) -> binding.appIcoTexture.setRotation(value));
+        binding.textureRotationSlider.addOnChangeListener(
+                (slider, value, fromUser) -> binding.appIcoTexture.setRotation(value));
 
+        binding.chipGroup.setOnCheckedStateChangeListener(
+                (group, checkedIds) -> {
+                    if (checkedIds.isEmpty()) return;
+                    gradDirection =
+                            GRADIENT_DIRECTIONS.getOrDefault(checkedIds.get(0), gradDirection);
+                    updateBackground();
+                });
 
-        binding.chipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
-            if (!checkedIds.isEmpty()) {
-                int checked = checkedIds.get(0);
-                if (checked == R.id.chip_trbl) {
-                    gradDirection = GradientDrawable.Orientation.TR_BL;
-                } else if (checked == R.id.chip_lt) {
-                    gradDirection = GradientDrawable.Orientation.LEFT_RIGHT;
-                } else if (checked == R.id.chip_top) {
-                    gradDirection = GradientDrawable.Orientation.BOTTOM_TOP;
-                } else if (checked == R.id.chip_bltr) {
-                    gradDirection = GradientDrawable.Orientation.BL_TR;
-                } else if (checked == R.id.chip_rt) {
-                    gradDirection = GradientDrawable.Orientation.RIGHT_LEFT;
-                } else if (checked == R.id.chip_tlrb) {
-                    gradDirection = GradientDrawable.Orientation.TL_BR;
-                } else if (checked == R.id.chip_bt) {
-                    gradDirection = GradientDrawable.Orientation.TOP_BOTTOM;
-                } else {
-                    gradDirection = GradientDrawable.Orientation.TR_BL;
-                }
-            }
+        binding.textValueInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            binding.appIcoBg.setBackground(new GradientDrawable(gradDirection, new int[]{gradClr0, gradClr1}));
-        });
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        if (s.length() == 0) {
+                            binding.appIcoText.setVisibility(View.GONE);
+                        } else {
+                            binding.appIcoText.setVisibility(View.VISIBLE);
+                            binding.appIcoText.setText(s);
+                        }
+                        UI.animateLayoutChanges(binding.getRoot());
+                    }
 
-        binding.textValueInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
 
-            }
+        binding.badgeValueInput.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (s.length() == 0) {
-                    binding.appIcoText.setVisibility(View.GONE);
-                } else {
-                    binding.appIcoText.setVisibility(View.VISIBLE);
-                    binding.appIcoText.setText(s);
-                }
-                UI.animateLayoutChanges(binding.getRoot());
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        if (s.length() == 0) {
+                            binding.appIcoBadge.setVisibility(View.GONE);
+                        } else {
+                            binding.appIcoBadge.setVisibility(View.VISIBLE);
+                            binding.badgeText.setText(s);
+                        }
+                    }
 
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-
-            }
-        });
-
-        binding.badgeValueInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (s.length() == 0) {
-                    binding.appIcoBadge.setVisibility(View.GONE);
-                } else {
-                    binding.appIcoBadge.setVisibility(View.VISIBLE);
-                    binding.badgeText.setText(s);
-                }
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-
-            }
-        });
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
         loadSavedData();
     }
 
+    private record IconSource(String path, Bitmap bitmap) {}
 
-    private void setAppIcoTexture(String texturesFilePath) {
-        this.texturesFilePath = texturesFilePath;
-        Bitmap bitmap = BitmapUtil.decodeSampledBitmap(texturesFilePath, 96, 96);
-        try {
-            int attributeInt = new ExifInterface(texturesFilePath).getAttributeInt("Orientation", -1);
-            Bitmap newBitmap = BitmapUtil.rotateBitmap(bitmap, attributeInt != 3 ? attributeInt != 6 ? attributeInt != 8 ? 0 : 270 : 90 : 180);
-            binding.appIcoTexture.setPattern(newBitmap);
-            selectedTextureType = 3;
-        } catch (Exception e) {
-            Log.e("IconCreatorActivity", "Failed to set texture", e);
+    private void loadIcon(Uri uri) {
+        setIconLoading(true);
+        BackgroundTasks.callIoIfAlive(
+                TaskHost.of(this),
+                "Load icon",
+                () -> {
+                    String path = UriPathResolver.resolve(this, uri);
+                    Bitmap bitmap =
+                            path == null
+                                    ? null
+                                    : BitmapUtil.decodeUprightBitmap(path, PREVIEW_SIZE_PX);
+                    if (bitmap == null) throw new IOException("Cannot decode icon");
+                    return new IconSource(path, bitmap);
+                },
+                icon -> {
+                    setIcon(icon.bitmap(), icon.path());
+                    setIconLoading(false);
+                },
+                error -> {
+                    setIconLoading(false);
+                    SketchwareUtil.toastError(getString(R.string.error_invalid_file));
+                });
+    }
+
+    private void setIconLoading(boolean loading) {
+        binding.appIcoItems.setEnabled(!loading);
+        binding.save.setEnabled(!loading && !exportModel.isRunning());
+    }
+
+    private void setIcon(Bitmap icon, String path) {
+        iconFilePath = path;
+        appIconBitmap = path == null ? icon : null;
+        if (icon == null) binding.appIcoImg.setBackgroundResource(R.drawable.default_image);
+        else binding.appIcoImg.setBackground(new BitmapDrawable(getResources(), icon));
+        applyIconColor(imgColor);
+    }
+
+    private void applyIconColor(int color) {
+        imgColor = color;
+        binding.appIcoImg
+                .getBackground()
+                .mutate()
+                .setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
+        binding.imgColorPreview.setBackgroundColor(color);
+    }
+
+    private boolean loadCustomTexture(String path) {
+        if (path == null) return false;
+        Bitmap texture = BitmapUtil.decodeUprightBitmap(path, PREVIEW_SIZE_PX);
+        if (texture == null) return false;
+        texturesFilePath = path;
+        binding.appIcoTexture.setPattern(texture);
+        this.texture = Texture.CUSTOM;
+        return true;
+    }
+
+    private void updateBackground() {
+        if (binding.bgGradient.isChecked()) {
+            binding.appIcoBg.setBackground(
+                    new GradientDrawable(gradDirection, new int[] {gradClr0, gradClr1}));
+        } else {
+            binding.appIcoBg.setBackgroundColor(bgClr);
         }
     }
 
-    private void showColorPicker(View v, int r, int oldClr) {
-        ColorPickerDialog colorPicker = new ColorPickerDialog(this, oldClr, true, false);
+    private void bindColors(Map<String, Object> settings) {
+        bindColorPicker(
+                binding.colorPreviewCard,
+                settings.get("background_color"),
+                () -> bgClr,
+                color -> {
+                    bgClr = color;
+                    binding.colorPreview.setBackgroundColor(color);
+                    updateBackground();
+                });
+        bindColorPicker(
+                binding.gradColorPreviewCard,
+                settings.get("gradient_color1"),
+                () -> gradClr0,
+                color -> {
+                    gradClr0 = color;
+                    binding.gradColorPreview.setBackgroundColor(color);
+                    updateBackground();
+                });
+        bindColorPicker(
+                binding.gradColorPreviewCard2,
+                settings.get("gradient_color2"),
+                () -> gradClr1,
+                color -> {
+                    gradClr1 = color;
+                    binding.gradColorPreview2.setBackgroundColor(color);
+                    updateBackground();
+                });
+        bindColorPicker(
+                binding.txtColorPreviewCard,
+                settings.get("text_color"),
+                () -> txtClr,
+                color -> {
+                    txtClr = color;
+                    binding.appIcoText.setTextColor(color);
+                    binding.txtColorPreview.setBackgroundColor(color);
+                });
+        bindColorPicker(
+                binding.badgeTxtColorPreviewCard,
+                settings.get("badge_text_color"),
+                () -> badgeTxtClr,
+                color -> {
+                    badgeTxtClr = color;
+                    binding.badgeText.setTextColor(color);
+                    binding.badgeTxtColorPreview.setBackgroundColor(color);
+                });
+        bindColorPicker(
+                binding.badgeBgColorPreviewCard,
+                settings.get("badge_bg_color"),
+                () -> badgeClr,
+                color -> {
+                    badgeClr = color;
+                    binding.appIcoBadge.setBackgroundColor(color);
+                    binding.badgeBgColorPreview.setBackgroundColor(color);
+                });
+        bindColorPicker(
+                binding.imgColorPreviewCard,
+                settings.get("icon_color_filter"),
+                () -> imgColor,
+                this::applyIconColor);
+        bindColorPicker(
+                binding.patternColorPreviewCard,
+                settings.get("texture_color"),
+                () -> patternColor,
+                color -> {
+                    patternColor = color;
+                    binding.appIcoTexture.setColor(color);
+                    binding.patternColorPreview.setBackgroundColor(color);
+                });
+    }
 
-        colorPicker.setColorPickerCallback(new ColorPickerDialog.OnColorPickedListener() {
-            @Override
-            public void onColorPicked(int colorInt) {
-                switch (r) {
-                    case 0:
-                        bgClr = colorInt;
-                        binding.appIcoBg.setBackgroundColor(bgClr);
-                        binding.colorPreview.setBackgroundColor(bgClr);
-                        break;
-                    case 1:
-                        gradClr0 = colorInt;
-                        binding.appIcoBg.setBackground(new GradientDrawable(gradDirection, new int[]{gradClr0, gradClr1}));
-                        binding.gradColorPreview.setBackgroundColor(gradClr0);
-                        break;
-                    case 2:
-                        gradClr1 = colorInt;
-                        binding.appIcoBg.setBackground(new GradientDrawable(gradDirection, new int[]{gradClr0, gradClr1}));
-                        binding.gradColorPreview2.setBackgroundColor(gradClr1);
-                        break;
-                    case 3:
-                        txtClr = colorInt;
-                        binding.appIcoText.setTextColor(txtClr);
-                        binding.txtColorPreview.setBackgroundColor(txtClr);
-                        break;
-                    case 4:
-                        badgeTxtClr = colorInt;
-                        binding.badgeText.setTextColor(badgeTxtClr);
-                        binding.badgeTxtColorPreview.setBackgroundColor(badgeTxtClr);
-                        break;
-                    case 5:
-                        badgeClr = colorInt;
-                        binding.appIcoBadge.setBackgroundColor(badgeClr);
-                        binding.badgeBgColorPreview.setBackgroundColor(badgeClr);
-                        break;
-                    case 6:
-                        imgColor = colorInt;
-                        binding.appIcoImg.getBackground().setColorFilter(new PorterDuffColorFilter(imgColor, PorterDuff.Mode.SRC_ATOP));
-                        binding.imgColorPreview.setBackgroundColor(imgColor);
-                        break;
+    private void bindColorPicker(
+            View anchor, Object saved, IntSupplier currentColor, IntConsumer setColor) {
+        if (saved instanceof Number color) setColor.accept(color.intValue());
+        anchor.setOnClickListener(
+                view -> {
+                    var picker = new ColorPickerDialog(this, currentColor.getAsInt(), true, false);
+                    picker.setColorPickerCallback(
+                            new ColorPickerDialog.OnColorPickedListener() {
+                                @Override
+                                public void onColorPicked(int color) {
+                                    setColor.accept(color);
+                                }
 
-                    case 7:
-                        patternColor = colorInt;
-                        binding.appIcoTexture.setColor(patternColor);
-                        binding.patternColorPreview.setBackgroundColor(patternColor);
-                        break;
-                }
-
-            }
-
-            @Override
-            public void onResourceColorPicked(String resourceName, int color) {
-            }
-        });
-        colorPicker.showAtLocation(v, Gravity.CENTER, 0, 0);
+                                @Override
+                                public void onResourceColorPicked(String resourceName, int color) {}
+                            });
+                    picker.showAtLocation(view, Gravity.CENTER, 0, 0);
+                });
     }
 
     private void scaleView(View v, int sizePx) {
@@ -477,28 +539,33 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     }
 
     private File getCustomIcon() {
-        return new File(getCustomIconPath());
-    }
-
-    private String getCustomIconPath() {
-        return SketchwarePaths.getIconsPath() + File.separator + sc_id + File.separator + "icon.png";
+        return new File(SketchwarePaths.getIconsPath(), sc_id + "/icon.png");
     }
 
     private void pickCustomIcon(ActivityResultLauncher<Intent> launcher) {
-        Uri uri = FileProvider.getUriForFile(getApplicationContext(), getApplicationContext().getPackageName() + ".provider", getCustomIcon());
+        Uri uri =
+                FileProvider.getUriForFile(
+                        getApplicationContext(),
+                        getApplicationContext().getPackageName() + ".provider",
+                        getCustomIcon());
 
         Intent intent = new Intent(Intent.ACTION_PICK);
         intent.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
         intent.putExtra("output", uri);
         intent.putExtra("outputFormat", Bitmap.CompressFormat.PNG.toString());
         intent.putExtra("return-data", true);
-        launcher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
+        launcher.launch(
+                Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
     }
 
     private void pickAndCropCustomIcon() {
         Intent intent = new Intent(Intent.ACTION_PICK);
         Context applicationContext = getApplicationContext();
-        Uri uri = FileProvider.getUriForFile(applicationContext, getApplicationContext().getPackageName() + ".provider", getCustomIcon());
+        Uri uri =
+                FileProvider.getUriForFile(
+                        applicationContext,
+                        getApplicationContext().getPackageName() + ".provider",
+                        getCustomIcon());
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -507,29 +574,37 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         intent.putExtra("crop", "true");
         intent.putExtra("aspectX", 1);
         intent.putExtra("aspectY", 1);
-        intent.putExtra("outputX", 96);
-        intent.putExtra("outputY", 96);
+        intent.putExtra("outputX", PREVIEW_SIZE_PX);
+        intent.putExtra("outputY", PREVIEW_SIZE_PX);
         intent.putExtra("scale", true);
         intent.putExtra("output", uri);
         intent.putExtra("outputFormat", Bitmap.CompressFormat.PNG.toString());
         intent.putExtra("return-data", true);
-        croppedIconPickerLauncher.launch(Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
+        croppedIconPickerLauncher.launch(
+                Intent.createChooser(intent, Helper.getResString(R.string.common_word_choose)));
     }
 
     private void showCustomIconOptions() {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
-        builder.setTitle(Helper.getResString(R.string.myprojects_settings_context_menu_title_choose));
-        builder.setItems(new String[]{
-                Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery),
-                Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery_with_crop),
-                Helper.getResString(R.string.myprojects_settings_context_menu_title_choose_gallery_default)
-        }, (dialog, which) -> {
-            switch (which) {
-                case 0 -> pickCustomIcon(iconPickerLauncher);
-                case 1 -> pickAndCropCustomIcon();
-                case 2 -> binding.appIcoImg.setBackgroundResource(R.drawable.default_image);
-            }
-        });
+        builder.setTitle(
+                Helper.getResString(R.string.myprojects_settings_context_menu_title_choose));
+        builder.setItems(
+                new String[] {
+                    Helper.getResString(
+                            R.string.myprojects_settings_context_menu_title_choose_gallery),
+                    Helper.getResString(
+                            R.string
+                                    .myprojects_settings_context_menu_title_choose_gallery_with_crop),
+                    Helper.getResString(
+                            R.string.myprojects_settings_context_menu_title_choose_gallery_default)
+                },
+                (dialog, which) -> {
+                    switch (which) {
+                        case 0 -> pickCustomIcon(iconPickerLauncher);
+                        case 1 -> pickAndCropCustomIcon();
+                        case 2 -> setIcon(null, null);
+                    }
+                });
         AlertDialog create = builder.create();
         create.setCanceledOnTouchOutside(true);
         create.show();
@@ -546,19 +621,42 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
             Map<String, Object> settings = captureSettings();
             layers.put("ic_launcher.png", captureAppIco(binding.appIcoCard));
             if (adaptive) {
-                layers.put("ic_launcher_foreground.png", captureForeground(binding.appIcoItems, eff_score,
-                        eff_texture, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg));
-                layers.put("ic_launcher_monochrome.png", captureForeground(binding.appIcoItems, false,
-                        false, binding.appIcoTexture, binding.appIcoScore, binding.appIcoBg));
+                layers.put(
+                        "ic_launcher_foreground.png",
+                        captureForeground(
+                                binding.appIcoItems,
+                                binding.scoreCheck.isChecked(),
+                                binding.textureCheck.isChecked(),
+                                binding.appIcoTexture,
+                                binding.appIcoScore,
+                                binding.appIcoBg));
+                layers.put(
+                        "ic_launcher_monochrome.png",
+                        captureForeground(
+                                binding.appIcoItems,
+                                false,
+                                false,
+                                binding.appIcoTexture,
+                                binding.appIcoScore,
+                                binding.appIcoBg));
                 layers.put("ic_launcher_background.png", captureAppIco(binding.appIcoBg));
             }
             if (appIconBitmap != null) {
                 croppedIcon = appIconBitmap.copy(Bitmap.Config.ARGB_8888, false);
-                if (croppedIcon == null) throw new IllegalStateException("Could not capture cropped icon");
+                if (croppedIcon == null)
+                    throw new IllegalStateException("Could not capture cropped icon");
             }
-            snapshot = new IconExport.Snapshot(new File(baseDir()),
-                    new File(SketchwarePaths.getIconsPath(), sc_id + "/temp_icons"), getCacheDir(),
-                    settings, layers, texturesFilePath, iconFilePath, croppedIcon, adaptive);
+            snapshot =
+                    new IconExport.Snapshot(
+                            new File(baseDir()),
+                            new File(SketchwarePaths.getIconsPath(), sc_id + "/temp_icons"),
+                            getCacheDir(),
+                            settings,
+                            layers,
+                            texturesFilePath,
+                            iconFilePath,
+                            croppedIcon,
+                            adaptive);
         } catch (RuntimeException e) {
             for (Bitmap bitmap : layers.values()) bitmap.recycle();
             if (croppedIcon != null) croppedIcon.recycle();
@@ -569,13 +667,18 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         exportModel.start(TaskHost.of(this), snapshot);
     }
 
-    private void loadSelectedTexture(int selectedTextureType) {
-        this.selectedTextureType = selectedTextureType;
-
-        switch (selectedTextureType) {
-            case 0 -> binding.appIcoTexture.setPatternFromRes(R.drawable.pattern_tech);
-            case 1 -> binding.appIcoTexture.setPatternFromRes(R.drawable.pattern_seq);
-            case 2 -> binding.appIcoTexture.setPatternFromRes(R.drawable.pattern_waves);
+    private void restoreTexture(Object savedId) {
+        String path = baseDir() + "texture.png";
+        if (savedId instanceof Number number) {
+            for (Texture option : Texture.values()) {
+                if (option.savedId != number.intValue()) continue;
+                if (option == Texture.CUSTOM && !loadCustomTexture(path)) return;
+                binding.textureSelect.check(option.buttonId);
+                return;
+            }
+        } else if (FileUtil.isExistFile(path) && loadCustomTexture(path)) {
+            // Older projects could save a texture without recording the selection.
+            binding.textureSelect.check(Texture.CUSTOM.buttonId);
         }
     }
 
@@ -588,12 +691,13 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
         data.put("gradient_direction", gradDirection);
         data.put("score_effect", binding.scoreCheck.isChecked());
         data.put("textures", binding.textureCheck.isChecked());
-        data.put("selected_texture", selectedTextureType);
+        data.put("selected_texture", texture.savedId);
         data.put("texture_color", patternColor);
         data.put("opacity", binding.textureAlphaSlider.getValue());
         data.put("scale", binding.textureScaleSlider.getValue());
         data.put("rotation", binding.textureRotationSlider.getValue());
         data.put("corners", binding.cornersSlider.getValue());
+        data.put("custom_icon", iconFilePath != null || appIconBitmap != null);
         data.put("icon_color_filter", imgColor);
         data.put("icon_size", binding.imgSizeSlider.getValue());
         data.put("icon_vp", binding.imgVerticalSlider.getValue());
@@ -611,138 +715,83 @@ public class IconCreatorActivity extends BaseAppCompatActivity {
     }
 
     private void loadSavedData() {
-        Type type = new TypeToken<HashMap<String, Object>>() {
-        }.getType();
-        HashMap<String, Object> data = new Gson().fromJson(FileUtil.readFileIfExist(baseDir() + "data.json"), type);
+        Type type = new TypeToken<HashMap<String, Object>>() {}.getType();
+        HashMap<String, Object> data =
+                new Gson().fromJson(FileUtil.readFileIfExist(baseDir() + "data.json"), type);
 
+        bindColors(data == null ? Map.of() : data);
         if (data == null) return;
+        // Older projects only recorded the custom icon by saving its file.
+        File icon = new File(baseDir(), "app_icon.png");
+        if (!Boolean.FALSE.equals(data.get("custom_icon")) && icon.isFile()) {
+            loadIcon(Uri.fromFile(icon));
+        }
 
-        if (data.containsKey("gradient_background_type") && data.get("gradient_background_type") instanceof Boolean state) {
+        if (data.get("gradient_background_type") instanceof Boolean state) {
             binding.bgGradient.setChecked(state);
         }
-        if (data.containsKey("background_color") && data.get("background_color") instanceof Double value) {
-            bgClr = value.intValue();
+        if (data.get("gradient_direction") instanceof String direction) {
+            GRADIENT_DIRECTIONS.forEach(
+                    (chip, orientation) -> {
+                        if (orientation.name().equals(direction)) binding.chipGroup.check(chip);
+                    });
         }
-        if (data.containsKey("gradient_color1") && data.get("gradient_color1") instanceof Double value) {
-            gradClr0 = value.intValue();
-        }
-        if (data.containsKey("gradient_color2") && data.get("gradient_color2") instanceof Double value) {
-            gradClr1 = value.intValue();
-        }
-        if (data.containsKey("gradient_direction") && data.get("gradient_direction") instanceof String value) {
-            switch (value) {
-                case "TR_BL" -> binding.chipTrbl.setChecked(true);
-                case "LEFT_RIGHT" -> binding.chipLt.setChecked(true);
-                case "BOTTOM_TOP" -> binding.chipTop.setChecked(true);
-                case "BL_TR" -> binding.chipBltr.setChecked(true);
-                case "RIGHT_LEFT" -> binding.chipRt.setChecked(true);
-                case "TL_BR" -> binding.chipTlrb.setChecked(true);
-                case "TOP_BOTTOM" -> binding.chipBt.setChecked(true);
-            }
-        }
-        if (data.containsKey("score_effect") && data.get("score_effect") instanceof Boolean value) {
+        if (data.get("score_effect") instanceof Boolean value) {
             binding.scoreCheck.setChecked(value);
         }
-        if (data.containsKey("textures") && data.get("textures") instanceof Boolean value) {
+        if (data.get("textures") instanceof Boolean value) {
             binding.textureCheck.setChecked(value);
         }
-        if (data.containsKey("selected_texture") && data.get("selected_texture") instanceof Double value) {
-            switch (value.intValue()) {
-                case 0 -> binding.texture1.setChecked(true);
-                case 1 -> binding.texture2.setChecked(true);
-                case 2 -> binding.texture3.setChecked(true);
-                case 3 -> {
-                    String textureImgFilePath = baseDir() + "texture.png";
-                    if (FileUtil.isExistFile(textureImgFilePath)) {
-                        binding.texture4.setChecked(true);
-                        setAppIcoTexture(textureImgFilePath);
-                    }
-                }
-            }
-        }
-        if (data.containsKey("texture_color") && data.get("texture_color") instanceof Double value) {
-            patternColor = value.intValue();
-        }
-        if (data.containsKey("opacity") && data.get("opacity") instanceof Double value) {
+        restoreTexture(data.get("selected_texture"));
+        if (data.get("opacity") instanceof Double value) {
             binding.textureAlphaSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("scale") && data.get("scale") instanceof Double value) {
+        if (data.get("scale") instanceof Double value) {
             binding.textureScaleSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("rotation") && data.get("rotation") instanceof Double value) {
+        if (data.get("rotation") instanceof Double value) {
             binding.textureRotationSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("corners") && data.get("corners") instanceof Double value) {
+        if (data.get("corners") instanceof Double value) {
             binding.cornersSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("icon_color_filter") && data.get("icon_color_filter") instanceof Double value) {
-            imgColor = value.intValue();
-        }
-        if (data.containsKey("icon_size") && data.get("icon_size") instanceof Double value) {
+        if (data.get("icon_size") instanceof Double value) {
             binding.imgSizeSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("icon_vp") && data.get("icon_vp") instanceof Double value) {
+        if (data.get("icon_vp") instanceof Double value) {
             binding.imgVerticalSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("icon_hp") && data.get("icon_hp") instanceof Double value) {
+        if (data.get("icon_hp") instanceof Double value) {
             binding.imgHorizontalSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("text") && data.get("text") instanceof String value) {
+        if (data.get("text") instanceof String value) {
             binding.textValueInput.setText(value);
         }
-        if (data.containsKey("text_color") && data.get("text_color") instanceof Double value) {
-            txtClr = value.intValue();
-        }
-        if (data.containsKey("text_size") && data.get("text_size") instanceof Double value) {
+        if (data.get("text_size") instanceof Double value) {
             binding.txtSizeSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("text_vp") && data.get("text_vp") instanceof Double value) {
+        if (data.get("text_vp") instanceof Double value) {
             binding.txtVerticalSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("text_hp") && data.get("text_hp") instanceof Double value) {
+        if (data.get("text_hp") instanceof Double value) {
             binding.txtHorizontalSlider.setValue(value.floatValue());
         }
-        if (data.containsKey("badge") && data.get("badge") instanceof String value) {
+        if (data.get("badge") instanceof String value) {
             binding.badgeValueInput.setText(value);
         }
-        if (data.containsKey("badge_text_color") && data.get("badge_text_color") instanceof Double value) {
-            badgeTxtClr = value.intValue();
-        }
-        if (data.containsKey("badge_bg_color") && data.get("badge_bg_color") instanceof Double value) {
-            badgeClr = value.intValue();
-        }
-        if (data.containsKey("adaptive_icon") && data.get("adaptive_icon") instanceof Boolean value) {
+        if (data.get("adaptive_icon") instanceof Boolean value) {
             binding.adaptiveCheck.setChecked(value);
         }
 
-        if (binding.bgGradient.isChecked()) {
-            binding.appIcoBg.setBackground(new GradientDrawable(gradDirection, new int[]{gradClr0, gradClr1}));
-        } else {
-            binding.appIcoBg.setBackgroundColor(bgClr);
-        }
-        binding.colorPreview.setBackgroundColor(bgClr);
-        binding.gradColorPreview.setBackgroundColor(gradClr0);
-        binding.gradColorPreview2.setBackgroundColor(gradClr1);
-        binding.appIcoTexture.setColor(patternColor);
-        binding.patternColorPreview.setBackgroundColor(patternColor);
-        binding.appIcoImg.getBackground().setColorFilter(new PorterDuffColorFilter(imgColor, PorterDuff.Mode.SRC_ATOP));
-        binding.imgColorPreview.setBackgroundColor(imgColor);
-        binding.appIcoText.setTextColor(txtClr);
-        binding.txtColorPreview.setBackgroundColor(txtClr);
-        binding.badgeText.setTextColor(badgeTxtClr);
-        binding.badgeTxtColorPreview.setBackgroundColor(badgeTxtClr);
-        binding.appIcoBadge.setBackgroundColor(badgeClr);
-        binding.badgeBgColorPreview.setBackgroundColor(badgeClr);
-
-        String textureImgFilePath = baseDir() + "texture.png";
-        if (FileUtil.isExistFile(textureImgFilePath)) {
-            setAppIcoTexture(textureImgFilePath);
-        }
-
+        updateBackground();
     }
 
     private String baseDir() {
-        return SketchwarePaths.getDataPath(sc_id) + File.separator + "files" + File.separator + "app-icon" + File.separator;
+        return SketchwarePaths.getDataPath(sc_id)
+                + File.separator
+                + "files"
+                + File.separator
+                + "app-icon"
+                + File.separator;
     }
-
 }
