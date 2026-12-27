@@ -41,7 +41,6 @@ import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.graphics.SvgUtils;
 
 /** Owns UUID-named resources; restores manager references without saving a user's project. */
 @RunWith(AndroidJUnit4.class)
@@ -170,7 +169,7 @@ public class ImageSaveConsistencyTest {
             var edited =
                     new ProjectResourceBean(
                             ProjectResourceBean.PROJECT_RES_TYPE_FILE, "existing", "existing.png");
-            edited.savedPos = 0;
+            edited.savedPos = ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA;
             edited.isEdited = true;
             edited.rotate = 90;
             fixture.fragment.getImages().add(edited);
@@ -218,7 +217,7 @@ public class ImageSaveConsistencyTest {
             ProjectResourceBean existing =
                     new ProjectResourceBean(
                             ProjectResourceBean.PROJECT_RES_TYPE_FILE, "keep", "keep.xml");
-            existing.savedPos = 0;
+            existing.savedPos = ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA;
             fixture.resources.images.add(existing);
             fixture.fragment.getImages().add(existing);
             fixture.add("added", fixture.svg("added"));
@@ -277,7 +276,7 @@ public class ImageSaveConsistencyTest {
                                         "missing",
                                         fixture.root.resolve("missing.svg").toString());
                         missing.isNew = true;
-                        missing.savedPos = 2;
+                        missing.savedPos = ProjectResourceBean.SAVED_POS_ICON;
                         fragment.getImages().add(missing);
                         activity.getOnBackPressedDispatcher().onBackPressed();
                         BackgroundTasks.runSerial(
@@ -412,7 +411,6 @@ public class ImageSaveConsistencyTest {
                         .set(fragment, resources.imageDirPath);
                 field(ImageListFragment.class, "images")
                         .set(fragment, new ArrayList<ProjectResourceBean>());
-                fragment.svgUtils = new SvgUtils(context());
             } catch (Exception | AssertionError failure) {
                 try {
                     close();
@@ -440,7 +438,7 @@ public class ImageSaveConsistencyTest {
                     new ProjectResourceBean(
                             ProjectResourceBean.PROJECT_RES_TYPE_FILE, name, source.toString());
             image.isNew = true;
-            image.savedPos = 2;
+            image.savedPos = ProjectResourceBean.SAVED_POS_ICON;
             destination.getImages().add(image);
             return image;
         }

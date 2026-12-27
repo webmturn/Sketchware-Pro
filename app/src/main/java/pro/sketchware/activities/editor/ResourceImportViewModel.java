@@ -11,12 +11,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.project.AssetImporter;
-import pro.sketchware.graphics.SvgUtils;
+import pro.sketchware.graphics.SvgConverter;
 import pro.sketchware.util.LogUtil;
 
 /** Retains a resource import without retaining an Activity or its views. */
@@ -29,7 +29,8 @@ public final class ResourceImportViewModel extends ViewModel {
         return state;
     }
 
-    void start(TaskHost host, List<? extends File> files, File destination, SvgUtils svg) {
+    void start(
+            TaskHost host, List<? extends File> files, File destination, boolean supportsVectors) {
         ImportState current = state.getValue();
         if (files.isEmpty() || (current != null && current.running())) return;
         List<File> sources = List.copyOf(files);
@@ -40,7 +41,7 @@ public final class ResourceImportViewModel extends ViewModel {
                 () -> {
                     ArrayList<String> failures = new ArrayList<>();
                     AssetImporter.FileCopier copier =
-                            svg == null ? AssetImporter::copyFile : new DrawableImporter(svg);
+                            supportsVectors ? new DrawableImporter() : AssetImporter::copyFile;
                     for (File source : sources) {
                         try {
                             AssetImporter.importEntry(source, destination, copier);
@@ -56,17 +57,8 @@ public final class ResourceImportViewModel extends ViewModel {
                 null);
     }
 
-    static boolean isSvg(String name) {
-        return name.toLowerCase(Locale.ROOT).endsWith(".svg");
-    }
-
     private static final class DrawableImporter implements AssetImporter.FileCopier {
-        private final SvgUtils svg;
         private final Map<Path, Map<String, String>> folders = new HashMap<>();
-
-        DrawableImporter(SvgUtils svg) {
-            this.svg = svg;
-        }
 
         private static String stem(String name) {
             int dot = name.indexOf('.');
@@ -92,7 +84,7 @@ public final class ResourceImportViewModel extends ViewModel {
         public void copy(Path source, Path target) throws IOException {
             String name = target.getFileName().toString();
             String stem = stem(name);
-            boolean convert = isSvg(name);
+            boolean convert = ProjectResourceBean.isSvg(name);
             Map<String, String> names = drawables(target.getParent());
             String existing = names.get(stem);
             if (existing != null && (convert || !name.equals(existing))) {
@@ -104,7 +96,7 @@ public final class ResourceImportViewModel extends ViewModel {
                 }
                 Path pending = Files.createTempFile(target.getParent(), ".svg-import-", ".tmp");
                 try {
-                    svg.convertToVector(source, pending);
+                    SvgConverter.convertToVector(source, pending);
                     Files.move(pending, target.resolveSibling(stem + ".xml"));
                 } finally {
                     Files.deleteIfExists(pending);

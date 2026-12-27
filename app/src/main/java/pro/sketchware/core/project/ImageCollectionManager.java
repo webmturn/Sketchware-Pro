@@ -14,6 +14,7 @@ import java.util.Set;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.exception.CompileException;
 import pro.sketchware.graphics.BitmapUtil;
+import pro.sketchware.graphics.SvgConverter;
 import pro.sketchware.graphics.VectorDrawableLoader;
 
 public class ImageCollectionManager extends ResourceCollectionManager {
@@ -87,14 +88,16 @@ public class ImageCollectionManager extends ResourceCollectionManager {
 
     @Override
     protected String extension(ProjectResourceBean resource) {
-        if (resource.resFullName.endsWith(".xml")) return ".xml";
+        if (ProjectResourceBean.isVectorImage(resource.resFullName)) return ".xml";
         return resource.isNinePatch() ? ".9.png" : ".png";
     }
 
     @Override
     protected void copyResource(ProjectResourceBean resource, File source, File target)
             throws IOException {
-        if (resource.savedPos == ProjectResourceBean.SAVED_POS_STORAGE
+        if (resource.isSvg()) {
+            SvgConverter.convertToVector(source.toPath(), target.toPath());
+        } else if (resource.savedPos == ProjectResourceBean.SAVED_POS_STORAGE
                 && !resource.resFullName.endsWith(".xml")) {
             BitmapUtil.processAndSaveBitmap(
                     source.getPath(),

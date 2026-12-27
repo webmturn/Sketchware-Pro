@@ -55,7 +55,7 @@ import pro.sketchware.activities.importicon.adapters.IconAdapter;
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.graphics.SvgUtils;
+import pro.sketchware.graphics.SvgConverter;
 import pro.sketchware.util.UIHelper;
 
 /** Uses private SVG fixtures and returns intents; never imports files into a user's project. */
@@ -436,7 +436,6 @@ public class IconImportConsistencyTest {
     public void newSymbolsConvertToVisibleVectorsInAllThreeStyles() throws Exception {
         Path root = Files.createTempDirectory(context().getCacheDir().toPath(), "symbol_vectors_");
         try {
-            SvgUtils svg = new SvgUtils(context());
             for (String style : new String[] {"outline", "round", "sharp"}) {
                 MaterialSymbolsPack pack = MaterialSymbolsPack.load(context(), style);
                 for (String name :
@@ -455,7 +454,7 @@ public class IconImportConsistencyTest {
                     Path vector = root.resolve(baseName + ".xml");
                     Path tintedCopy = root.resolve(baseName + "_tinted.svg");
                     Files.write(source, pack.getSvg(name));
-                    svg.convert(source, vector, tintedCopy, "#123456");
+                    SvgConverter.convert(source, vector, tintedCopy, "#123456");
                     var parser = Xml.newPullParser();
                     parser.setInput(
                             new StringReader(

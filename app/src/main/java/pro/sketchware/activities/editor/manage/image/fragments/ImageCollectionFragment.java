@@ -1,7 +1,5 @@
 package pro.sketchware.activities.editor.manage.image.fragments;
 
-
-import pro.sketchware.util.Helper;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -11,54 +9,61 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import pro.sketchware.beans.ProjectResourceBean;
+import com.google.android.material.card.MaterialCardView;
+import java.util.ArrayList;
+import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.image.ImageThumbnails;
 import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
 import pro.sketchware.activities.editor.manage.image.ManageImageImportActivity;
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.request.target.BitmapImageViewTarget;
-import com.google.android.material.card.MaterialCardView;
-
-import java.io.File;
-import java.util.ArrayList;
-
-import pro.sketchware.R;
+import pro.sketchware.beans.ProjectResourceBean;
+import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.databinding.FrManageImageListBinding;
 import pro.sketchware.databinding.ManageImageListItemBinding;
-import pro.sketchware.core.project.ImageCollectionManager;
-import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 
 public class ImageCollectionFragment extends BaseFragment implements View.OnClickListener {
 
-    private final ActivityResultLauncher<Intent> openImageImportDetails = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        var data = result.getData();
-        if (result.getResultCode() == Activity.RESULT_OK && data != null && isAdded()) {
-            ArrayList<ProjectResourceBean> importedImages;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                importedImages = data.getParcelableArrayListExtra("results", ProjectResourceBean.class);
-            } else {
-                importedImages = data.getParcelableArrayListExtra("results");
-            }
-            if (importedImages == null) return;
-            ArrayList<ProjectResourceBean> newImportedImages = new ArrayList<>();
-            for (ProjectResourceBean image : importedImages) {
-                newImportedImages.add(new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, image.resName, image.resFullName));
-            }
-            if (!newImportedImages.isEmpty()) {
-                ((ManageImageActivity) requireActivity()).getProjectImagesFragment().importImages(newImportedImages);
-                ((ManageImageActivity) requireActivity()).setCurrentPage(0);
-            }
-        }
-    });
+    private final ActivityResultLauncher<Intent> openImageImportDetails =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        var data = result.getData();
+                        if (result.getResultCode() == Activity.RESULT_OK
+                                && data != null
+                                && isAdded()) {
+                            ArrayList<ProjectResourceBean> importedImages;
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                importedImages =
+                                        data.getParcelableArrayListExtra(
+                                                "results", ProjectResourceBean.class);
+                            } else {
+                                importedImages = data.getParcelableArrayListExtra("results");
+                            }
+                            if (importedImages == null) return;
+                            ArrayList<ProjectResourceBean> newImportedImages = new ArrayList<>();
+                            for (ProjectResourceBean image : importedImages) {
+                                newImportedImages.add(
+                                        new ProjectResourceBean(
+                                                ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                                image.resName,
+                                                image.resFullName));
+                            }
+                            if (!newImportedImages.isEmpty()) {
+                                ((ManageImageActivity) requireActivity())
+                                        .getProjectImagesFragment()
+                                        .importImages(newImportedImages);
+                                ((ManageImageActivity) requireActivity()).showProjectImages();
+                            }
+                        }
+                    });
 
     private FrManageImageListBinding binding;
     private ArrayList<ProjectResourceBean> collectionImages;
@@ -98,12 +103,22 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
         ArrayList<ProjectResourceBean> selectedCollections = new ArrayList<>();
         for (ProjectResourceBean image : collectionImages) {
             if (image.isSelected) {
-                selectedCollections.add(new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, image.resName, SketchwarePaths.getCollectionPath() + File.separator + "image" + File.separator + "data" + File.separator + image.resFullName));
+                selectedCollections.add(
+                        new ProjectResourceBean(
+                                ProjectResourceBean.PROJECT_RES_TYPE_FILE,
+                                image.resName,
+                                ImageCollectionManager.getInstance()
+                                        .getResourceFile(image)
+                                        .getPath()));
             }
         }
         if (!selectedCollections.isEmpty()) {
             Intent intent = new Intent(requireActivity(), ManageImageImportActivity.class);
-            intent.putParcelableArrayListExtra("project_images", ((ManageImageActivity) requireActivity()).getProjectImagesFragment().getImages());
+            intent.putParcelableArrayListExtra(
+                    "project_images",
+                    ((ManageImageActivity) requireActivity())
+                            .getProjectImagesFragment()
+                            .getImages());
             intent.putParcelableArrayListExtra("selected_collections", selectedCollections);
             openImageImportDetails.launch(intent);
         }
@@ -119,7 +134,8 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
             }
         }
         if (count > 0) {
-            btnImport.setText(Helper.getResString(R.string.common_word_import_count, count).toUpperCase());
+            btnImport.setText(
+                    Helper.getResString(R.string.common_word_import_count, count).toUpperCase());
             layoutBtnImport.setVisibility(View.VISIBLE);
         } else {
             layoutBtnImport.setVisibility(View.GONE);
@@ -129,8 +145,10 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        sc_id = savedInstanceState != null ? savedInstanceState.getString("sc_id")
-                : requireActivity().getIntent().getStringExtra("sc_id");
+        sc_id =
+                savedInstanceState != null
+                        ? savedInstanceState.getString("sc_id")
+                        : requireActivity().getIntent().getStringExtra("sc_id");
         refreshData();
     }
 
@@ -152,10 +170,14 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
     }
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+    public View onCreateView(
+            @NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         binding = FrManageImageListBinding.inflate(inflater, container, false);
         binding.imageList.setHasFixedSize(true);
-        binding.imageList.setLayoutManager(new GridLayoutManager(requireActivity(), ManageImageActivity.getImageGridColumnCount(requireContext())));
+        binding.imageList.setLayoutManager(
+                new GridLayoutManager(
+                        requireActivity(),
+                        ManageImageActivity.getImageGridColumnCount(requireContext())));
         adapter = new Adapter();
         binding.imageList.setAdapter(adapter);
         binding.tvGuide.setText(R.string.design_manager_image_description_guide_add_image);
@@ -173,18 +195,17 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
     }
 
     private class Adapter extends RecyclerView.Adapter<Adapter.ViewHolder> {
+        private final ImageThumbnails thumbnails = new ImageThumbnails(requireContext());
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             ProjectResourceBean image = collectionImages.get(position);
             holder.binding.chkSelect.setVisibility(View.VISIBLE);
-            holder.binding.imgNinePatch.setVisibility(image.isNinePatch() ? View.VISIBLE : View.GONE);
-            Glide.with(requireActivity())
-                    .asBitmap()
-                    .load(SketchwarePaths.getCollectionPath() + File.separator + "image" + File.separator + "data" + File.separator + image.resFullName)
-                    .centerCrop()
-                    .error(R.drawable.ic_remove_grey600_24dp)
-                    .into(new BitmapImageViewTarget(holder.binding.img).getView());
+            holder.binding.imgNinePatch.setVisibility(
+                    image.isNinePatch() ? View.VISIBLE : View.GONE);
+            thumbnails.load(
+                    holder.binding.img,
+                    ImageCollectionManager.getInstance().getResourceFile(image).getPath());
             holder.binding.tvImageName.setText(image.resName);
             holder.binding.chkSelect.setChecked(image.isSelected);
         }
@@ -192,7 +213,9 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new ViewHolder(ManageImageListItemBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
+            return new ViewHolder(
+                    ManageImageListItemBinding.inflate(
+                            LayoutInflater.from(parent.getContext()), parent, false));
         }
 
         @Override
@@ -207,14 +230,15 @@ public class ImageCollectionFragment extends BaseFragment implements View.OnClic
                 super(binding.getRoot());
                 this.binding = binding;
                 binding.chkSelect.setVisibility(View.VISIBLE);
-                binding.img.setOnClickListener(v -> {
-                    int pos = getLayoutPosition();
-                    if (pos == RecyclerView.NO_POSITION) return;
-                    binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
-                    collectionImages.get(pos).isSelected = binding.chkSelect.isChecked();
-                    onItemSelected();
-                    notifyItemChanged(pos);
-                });
+                binding.img.setOnClickListener(
+                        v -> {
+                            int pos = getLayoutPosition();
+                            if (pos == RecyclerView.NO_POSITION) return;
+                            binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
+                            collectionImages.get(pos).isSelected = binding.chkSelect.isChecked();
+                            onItemSelected();
+                            notifyItemChanged(pos);
+                        });
             }
         }
     }

@@ -15,8 +15,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.request.target.BitmapImageViewTarget;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
@@ -28,6 +26,7 @@ import pro.sketchware.widgets.EasyDeleteEditText;
 
 public class ManageImageImportActivity extends BaseAppCompatActivity
         implements View.OnClickListener {
+    private final ImageThumbnails thumbnails = new ImageThumbnails(this);
     private ImageView img;
     private TextView tv_currentnum;
     private ItemAdapter adapter;
@@ -121,12 +120,7 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
     }
 
     private void showPreview(int index) {
-        Glide.with(getApplicationContext())
-                .asBitmap()
-                .load(selectedCollections.get(index).resFullName)
-                .centerCrop()
-                .error(R.drawable.ic_remove_grey600_24dp)
-                .into(new BitmapImageViewTarget(img).getView());
+        thumbnails.load(img, selectedCollections.get(index).resFullName);
     }
 
     private class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
@@ -145,12 +139,7 @@ public class ManageImageImportActivity extends BaseAppCompatActivity
             } else {
                 viewHolder.img.setBackgroundColor(Color.parseColor("#ffffff"));
             }
-            Glide.with(getApplicationContext())
-                    .load(projectResourceBean.resFullName)
-                    // .asBitmap()
-                    .centerCrop()
-                    .error(R.drawable.ic_remove_grey600_24dp)
-                    .into(new BitmapImageViewTarget(viewHolder.img).getView());
+            thumbnails.load(viewHolder.img, projectResourceBean.resFullName);
             viewHolder.tv_name.setText(selectedCollections.get(position).resName);
         }
 

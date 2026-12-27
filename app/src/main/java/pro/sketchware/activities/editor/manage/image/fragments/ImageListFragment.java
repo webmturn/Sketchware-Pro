@@ -3,11 +3,9 @@ package pro.sketchware.activities.editor.manage.image.fragments;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
 import android.graphics.PorterDuff;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -22,40 +20,37 @@ import androidx.core.view.MenuHost;
 import androidx.core.view.MenuProvider;
 import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;
-import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.FabScrollListener;
 import pro.sketchware.activities.editor.manage.ResourceSaveFiles;
 import pro.sketchware.activities.editor.manage.image.AddImageActivity;
+import pro.sketchware.activities.editor.manage.image.ImageThumbnails;
 import pro.sketchware.activities.editor.manage.image.ManageImageActivity;
 import pro.sketchware.activities.importicon.ImportIconActivity;
 import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.core.validation.ResourceNameValidator;
 import pro.sketchware.databinding.FrManageImageListBinding;
 import pro.sketchware.databinding.ManageImageListItemBinding;
 import pro.sketchware.graphics.BitmapUtil;
-import pro.sketchware.graphics.SvgUtils;
+import pro.sketchware.graphics.SvgConverter;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.io.EncryptedFileUtil;
@@ -63,7 +58,6 @@ import pro.sketchware.util.io.EncryptedFileUtil;
 public class ImageListFragment extends BaseFragment implements MenuProvider {
 
     public boolean isSelecting = false;
-    public SvgUtils svgUtils;
 
     private record IconColor(String fill, int preview) implements Serializable {}
 
@@ -87,7 +81,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                                             ProjectResourceBean.PROJECT_RES_TYPE_FILE,
                                             data.getStringExtra("iconName"),
                                             data.getStringExtra("iconPath"));
-                            icon.savedPos = 2;
+                            icon.savedPos = ProjectResourceBean.SAVED_POS_ICON;
                             icon.isNew = true;
 
                             int selectedColor = data.getIntExtra("iconColor", -1);
@@ -186,7 +180,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
             var draft = image.clone();
             if (draft.flipVertical == 0) draft.flipVertical = 1;
             if (draft.flipHorizontal == 0) draft.flipHorizontal = 1;
-            draft.savedPos = 0;
+            draft.savedPos = ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA;
             images.add(draft);
         }
     }
@@ -211,7 +205,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
     public void saveImages() throws IOException {
         ArrayList<Path> sources = new ArrayList<>(images.size());
         for (ProjectResourceBean image : images) {
-            File source = new File(image.savedPos == 0 ? getImagePath(image) : image.resFullName);
+            File source = new File(image.imageSourcePath(projectImagesDirectory));
             if (!source.isFile() || !source.canRead()) {
                 throw new IOException(
                         "Image source is unavailable: " + image.resName + " (" + source + ")");
@@ -224,7 +218,9 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         try (var files = new ResourceSaveFiles(imageDirectory.getParent())) {
             for (int i = 0; i < images.size(); i++) {
                 ProjectResourceBean image = images.get(i);
-                if (image.isNew || image.isEdited || image.savedPos != 0) {
+                if (image.isNew
+                        || image.isEdited
+                        || image.savedPos != ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA) {
                     savedImages.add(stageImage(files, imageDirectory, image, sources.get(i)));
                 } else {
                     savedImages.add(image);
@@ -260,7 +256,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
             IconColor color = iconColors.get(name);
             String fill =
                     color == null ? null : Objects.requireNonNullElse(color.fill(), "#FFFFFF");
-            svgUtils.convert(source, vectorOutput, svgCopy, fill);
+            SvgConverter.convert(source, vectorOutput, svgCopy, fill);
         } else if (image.resFullName.endsWith(".xml")) {
             fileName = name + ".xml";
             Path target = directory.resolve(fileName);
@@ -279,7 +275,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         }
         var saved =
                 new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, name, fileName);
-        saved.savedPos = 0;
+        saved.savedPos = ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA;
         return saved;
     }
 
@@ -305,7 +301,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         Intent intent = new Intent(requireActivity(), ImportIconActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra("sc_id", sc_id);
-        intent.putStringArrayListExtra("imageNames", getAllImageNames());
+        intent.putStringArrayListExtra("imageNames", ResourceNameValidator.namesInUse(images));
         openImportIconActivity.launch(intent);
     }
 
@@ -313,7 +309,6 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
     @SuppressWarnings("unchecked")
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        svgUtils = new SvgUtils(requireContext());
         if (savedInstanceState == null) {
             initialize();
         } else {
@@ -365,7 +360,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                 new GridLayoutManager(
                         requireActivity(),
                         ManageImageActivity.getImageGridColumnCount(requireContext())));
-        adapter = new Adapter(binding.imageList);
+        adapter = new Adapter();
         binding.imageList.setAdapter(adapter);
         binding.tvGuide.setText(R.string.design_manager_image_description_guide_add_image);
         actionButtonContainer = requireActivity().findViewById(R.id.layout_btn_group);
@@ -393,7 +388,8 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                     }
                 });
         fab = requireActivity().findViewById(R.id.fab);
-        fab.setVisibility(View.VISIBLE);
+        binding.imageList.addOnScrollListener(
+                new FabScrollListener(() -> isResumed() && fab.isEnabled(), fab::show, fab::hide));
         fab.setOnClickListener(
                 view -> {
                     setSelectionMode(false);
@@ -434,15 +430,6 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         showImageDetailsDialog.launch(intent);
     }
 
-    private ArrayList<String> getAllImageNames() {
-        ArrayList<String> names = new ArrayList<>();
-        names.add("app_icon");
-        for (ProjectResourceBean projectResourceBean : images) {
-            names.add(projectResourceBean.resName);
-        }
-        return names;
-    }
-
     public void importImages(ArrayList<ProjectResourceBean> arrayList) {
         ArrayList<ProjectResourceBean> imagesToAdd = new ArrayList<>();
         ArrayList<String> duplicateNames = new ArrayList<>();
@@ -451,17 +438,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
             if (isImageNameDuplicate(imageName)) {
                 duplicateNames.add(imageName);
             } else {
-                ProjectResourceBean image =
-                        new ProjectResourceBean(
-                                ProjectResourceBean.PROJECT_RES_TYPE_FILE,
-                                imageName,
-                                next.resFullName);
-                image.savedPos = 1;
-                image.isNew = true;
-                image.rotate = 0;
-                image.flipVertical = 1;
-                image.flipHorizontal = 1;
-                imagesToAdd.add(image);
+                imagesToAdd.add(ProjectResourceBean.fromStorage(imageName, next.resFullName));
             }
         }
         addImages(imagesToAdd);
@@ -495,10 +472,6 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
         return false;
     }
 
-    private String getImagePath(ProjectResourceBean projectResourceBean) {
-        return projectImagesDirectory + File.separator + projectResourceBean.resFullName;
-    }
-
     public void setSelectionMode(boolean isSelecting) {
         this.isSelecting = isSelecting;
         requireActivity().invalidateOptionsMenu();
@@ -522,27 +495,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
     }
 
     private class Adapter extends RecyclerView.Adapter<Adapter.ViewHolder> {
-        public Adapter(RecyclerView recyclerView) {
-            if (recyclerView.getLayoutManager() instanceof LinearLayoutManager) {
-                recyclerView.addOnScrollListener(
-                        new RecyclerView.OnScrollListener() {
-                            @Override
-                            public void onScrolled(
-                                    @NonNull RecyclerView recyclerView, int dx, int dy) {
-                                super.onScrolled(recyclerView, dx, dy);
-                                if (dy > 2) {
-                                    if (fab.isEnabled()) {
-                                        fab.hide();
-                                    }
-                                } else if (dy < -2) {
-                                    if (fab.isEnabled()) {
-                                        fab.show();
-                                    }
-                                }
-                            }
-                        });
-            }
-        }
+        private final ImageThumbnails thumbnails = new ImageThumbnails(requireContext());
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
@@ -565,72 +518,12 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                 holder.binding.img.clearColorFilter();
             }
 
-            if (svgUtils == null) {
-                svgUtils = new SvgUtils(requireContext());
-                svgUtils.initImageLoader();
+            String source = image.imageSourcePath(projectImagesDirectory);
+            if (image.savedPos == ProjectResourceBean.SAVED_POS_SKETCHWARE_DATA
+                    && source.endsWith(".xml")) {
+                source = SketchwarePaths.getProjectConvertedVectorFilePath(sc_id, image.resName);
             }
-
-            // Clear previous load to prevent stale images when views are recycled
-            Glide.with(requireActivity()).clear(holder.binding.img);
-            SvgUtils.cancelLoad(holder.binding.img);
-            holder.binding.img.setImageDrawable(null);
-
-            if (image.resFullName.endsWith(".svg")) {
-                svgUtils.loadImage(
-                        holder.binding.img,
-                        image.isNew
-                                ? image.resFullName
-                                : String.join(
-                                        File.separator, projectImagesDirectory, image.resFullName));
-            } else if (image.resFullName.endsWith(".xml")) {
-                Log.d(
-                        "loading converted vector: ",
-                        SketchwarePaths.getProjectConvertedVectorFilePath(sc_id, image.resName));
-                svgUtils.loadImage(
-                        holder.binding.img,
-                        image.isNew
-                                ? image.resFullName
-                                : SketchwarePaths.getProjectConvertedVectorFilePath(
-                                        sc_id, image.resName));
-            } else {
-                Glide.with(requireActivity())
-                        .asBitmap()
-                        .load(
-                                image.savedPos == 0
-                                        ? projectImagesDirectory
-                                                + File.separator
-                                                + image.resFullName
-                                        : images.get(position).resFullName)
-                        .transform(
-                                new BitmapTransformation() {
-
-                                    final String ID = "my-transformation";
-                                    final byte[] ID_BYTES = ID.getBytes(StandardCharsets.UTF_8);
-
-                                    @Override
-                                    protected Bitmap transform(
-                                            @NonNull BitmapPool pool,
-                                            @NonNull Bitmap toTransform,
-                                            int outWidth,
-                                            int outHeight) {
-                                        return BitmapUtil.scaleAndRotateBitmap(
-                                                toTransform,
-                                                image.rotate,
-                                                image.flipHorizontal,
-                                                image.flipVertical);
-                                    }
-
-                                    @Override
-                                    public void updateDiskCacheKey(
-                                            @NonNull MessageDigest messageDigest) {
-                                        messageDigest.update(ID_BYTES);
-                                    }
-                                })
-                        .centerCrop()
-                        .signature(ResourceManager.getCacheSignature())
-                        .error(R.drawable.ic_remove_grey600_24dp)
-                        .into(holder.binding.img);
-            }
+            thumbnails.load(holder.binding.img, source, image);
         }
 
         @Override
@@ -661,8 +554,7 @@ public class ImageListFragment extends BaseFragment implements MenuProvider {
                                 return;
                             ProjectResourceBean image = images.get(pos);
                             if (!isSelecting) {
-                                if (!(image.resFullName.endsWith(".svg")
-                                        || image.resFullName.endsWith(".xml"))) {
+                                if (!ProjectResourceBean.isVectorImage(image.resFullName)) {
                                     showImageDetailsDialog(image);
                                 }
                             } else {

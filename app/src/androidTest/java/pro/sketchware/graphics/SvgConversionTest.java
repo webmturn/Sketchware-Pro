@@ -35,7 +35,7 @@ public class SvgConversionTest {
         Files.write(input, svg.getBytes(UTF_8));
         Path vectorOutput = input.resolveSibling("vector.xml");
         Path copy = input.resolveSibling("copy.svg");
-        newConverter().convert(input, vectorOutput, copy, null);
+        SvgConverter.convert(input, vectorOutput, copy, null);
         String vector = read(vectorOutput);
         assertTrue(vector, vector.contains("android:pathData=\"M 1,2 L 3,4 L 5,6 Z\""));
         assertTrue(vector, vector.contains("android:pathData=\"M 1,2 L 3,4\""));
@@ -55,15 +55,11 @@ public class SvgConversionTest {
         Files.write(input, svg.getBytes(UTF_8));
 
         Path vectorOutput = input.resolveSibling("vector.xml");
-        newConverter().convert(input, vectorOutput, tinted, "#80123456");
+        SvgConverter.convert(input, vectorOutput, tinted, "#80123456");
 
         assertEquals(svg, read(input));
         assertTrue(read(tinted).contains("\"#12345680\""));
         assertTrue(read(vectorOutput).contains("android:fillColor=\"#80123456\""));
-    }
-
-    private static SvgUtils newConverter() {
-        return new SvgUtils(InstrumentationRegistry.getInstrumentation().getTargetContext());
     }
 
     private static String read(Path path) throws Exception {

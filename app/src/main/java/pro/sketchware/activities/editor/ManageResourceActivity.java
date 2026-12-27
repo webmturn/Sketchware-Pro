@@ -30,6 +30,7 @@ import org.jetbrains.annotations.NotNull;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.editor.code.SrcCodeEditor;
+import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.core.async.TaskHost;
 import pro.sketchware.core.project.FileResConfig;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -323,7 +324,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                                 TaskHost.of(ManageResourceActivity.this),
                                 files,
                                 new File(temp),
-                                supportsVectors() ? svgUtils : null);
+                                supportsVectors());
                     }
                 };
 
@@ -473,7 +474,7 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
                 binding.icon.setImageResource(R.drawable.ic_mtrl_folder);
             } else {
                 try {
-                    if (ResourceImportViewModel.isSvg(path)) {
+                    if (ProjectResourceBean.isSvg(path)) {
                         svgUtils.loadPreview(binding.icon, path, R.drawable.ic_mtrl_file);
                     } else if (FileUtil.isImageFile(path)) {
                         Glide.with(ManageResourceActivity.this)

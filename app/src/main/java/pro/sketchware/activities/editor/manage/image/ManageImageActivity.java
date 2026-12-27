@@ -3,25 +3,21 @@ package pro.sketchware.activities.editor.manage.image;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
-import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.manage.MediaPagerAdapter;
 import pro.sketchware.activities.editor.manage.MediaSave;
 import pro.sketchware.activities.editor.manage.image.fragments.ImageCollectionFragment;
 import pro.sketchware.activities.editor.manage.image.fragments.ImageListFragment;
 import pro.sketchware.core.project.ImageCollectionManager;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.databinding.ManageImageBinding;
-import pro.sketchware.util.Helper;
 import pro.sketchware.util.UIHelper;
 
 public class ManageImageActivity extends BaseAppCompatActivity
         implements ViewPager.OnPageChangeListener {
+    private static final int IMAGE_COLUMN_WIDTH_DP = 100;
     private String sc_id;
     private ImageListFragment projectImagesFragment;
     private ImageCollectionFragment collectionImagesFragment;
@@ -29,7 +25,8 @@ public class ManageImageActivity extends BaseAppCompatActivity
 
     public static int getImageGridColumnCount(Context context) {
         var displayMetrics = context.getResources().getDisplayMetrics();
-        return (int) (displayMetrics.widthPixels / displayMetrics.density) / 100;
+        int widthDp = (int) (displayMetrics.widthPixels / displayMetrics.density);
+        return Math.max(1, widthDp / IMAGE_COLUMN_WIDTH_DP);
     }
 
     @Override
@@ -38,8 +35,8 @@ public class ManageImageActivity extends BaseAppCompatActivity
     @Override
     public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {}
 
-    public void setCurrentPage(int i) {
-        binding.viewPager.setCurrentItem(i);
+    public void showProjectImages() {
+        binding.viewPager.setCurrentItem(MediaPagerAdapter.PROJECT);
     }
 
     public ImageCollectionFragment getCollectionFragment() {
@@ -81,8 +78,17 @@ public class ManageImageActivity extends BaseAppCompatActivity
         }
 
         MediaSave.bind(this, this::cancelSelection, this::saveChanges);
-        binding.viewPager.setAdapter(new PagerAdapter(getSupportFragmentManager()));
-        binding.viewPager.setOffscreenPageLimit(2);
+        binding.viewPager.setAdapter(
+                new MediaPagerAdapter(
+                        getSupportFragmentManager(),
+                        ImageListFragment::new,
+                        ImageCollectionFragment::new,
+                        page -> {
+                            if (page instanceof ImageListFragment project)
+                                projectImagesFragment = project;
+                            else if (page instanceof ImageCollectionFragment collection)
+                                collectionImagesFragment = collection;
+                        }));
         binding.viewPager.addOnPageChangeListener(this);
         binding.tabLayout.setupWithViewPager(binding.viewPager);
     }
@@ -106,14 +112,12 @@ public class ManageImageActivity extends BaseAppCompatActivity
         binding.layoutBtnGroup.setVisibility(View.GONE);
         binding.layoutBtnImport.setVisibility(View.GONE);
 
-        if (position == 0) {
-            binding.fab.animate().translationY(0F).setDuration(200L).start();
+        if (position == MediaPagerAdapter.PROJECT) {
             binding.fab.show();
-            collectionImagesFragment.unselectAll();
+            if (collectionImagesFragment != null) collectionImagesFragment.unselectAll();
         } else {
-            binding.fab.animate().translationY(400F).setDuration(200L).start();
             binding.fab.hide();
-            projectImagesFragment.setSelectionMode(false);
+            if (projectImagesFragment != null) projectImagesFragment.setSelectionMode(false);
         }
     }
 
@@ -142,47 +146,5 @@ public class ManageImageActivity extends BaseAppCompatActivity
     public void onDestroy() {
         if (isFinishing()) ImageCollectionManager.getInstance().clearCollections();
         super.onDestroy();
-    }
-
-    private class PagerAdapter extends FragmentPagerAdapter {
-        private final String[] labels;
-
-        public PagerAdapter(FragmentManager manager) {
-            super(manager);
-            labels = new String[2];
-            labels[0] = Helper.getResString(R.string.design_manager_tab_title_this_project);
-            labels[1] = Helper.getResString(R.string.design_manager_tab_title_my_collection);
-        }
-
-        @Override
-        public int getCount() {
-            return 2;
-        }
-
-        @Override
-        @NonNull
-        public Object instantiateItem(@NonNull ViewGroup container, int position) {
-            Fragment fragment = (Fragment) super.instantiateItem(container, position);
-            if (position == 0) {
-                projectImagesFragment = (ImageListFragment) fragment;
-            } else {
-                collectionImagesFragment = (ImageCollectionFragment) fragment;
-            }
-            return fragment;
-        }
-
-        @Override
-        @NonNull
-        public Fragment getItem(int position) {
-            if (position != 0) {
-                return new ImageCollectionFragment();
-            }
-            return new ImageListFragment();
-        }
-
-        @Override
-        public CharSequence getPageTitle(int position) {
-            return labels[position];
-        }
     }
 }
