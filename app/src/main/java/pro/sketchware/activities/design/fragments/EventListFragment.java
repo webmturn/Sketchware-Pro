@@ -1,11 +1,7 @@
 package pro.sketchware.activities.design.fragments;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,8 +22,9 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.navigationrail.NavigationRailView;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import pro.sketchware.R;
@@ -35,6 +32,7 @@ import pro.sketchware.activities.design.DesignEditorViewModel;
 import pro.sketchware.activities.editor.LogicEditorActivity;
 import pro.sketchware.activities.editor.event.AddEventActivity;
 import pro.sketchware.activities.editor.event.CollapsibleEventLayout;
+import pro.sketchware.activities.editor.event.EventCategory;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
 import pro.sketchware.activities.editor.manage.CollectionDialogs;
@@ -47,6 +45,7 @@ import pro.sketchware.core.block.MoreblockSpecUtils;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.core.project.MoreBlockCollectionManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.util.BaseTextWatcher;
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.UIHelper;
@@ -60,17 +59,11 @@ public class EventListFragment extends DesignProjectFragment
     private NavigationRailView paletteView;
     private EventAdapter eventAdapter;
     private FloatingActionButton fab;
-    private HashMap<Integer, ArrayList<EventBean>> events;
-    private ArrayList<EventBean> moreBlocks;
-    private ArrayList<EventBean> viewEvents;
-    private ArrayList<EventBean> componentEvents;
-    private ArrayList<EventBean> activityEvents;
-    private ArrayList<EventBean> drawerViewEvents;
+    private final Map<Integer, List<EventBean>> events = new HashMap<>();
     private TextView noEvents;
     private MaterialButton importMoreBlockFromCollection;
     private String sc_id;
     private EditText searchInput;
-    private ImageView sortMenuIcon;
     private View searchContainer;
 
     public static EventListFragment newInstance(String projectId) {
@@ -79,63 +72,21 @@ public class EventListFragment extends DesignProjectFragment
         return fragment;
     }
 
-    private final ActivityResultLauncher<Intent> addEventLauncher =
+    private final ActivityResultLauncher<Intent> eventEditor =
             registerForActivityResult(
                     new ActivityResultContracts.StartActivityForResult(),
                     result -> {
-                        if (isAdded()) {
-                            refreshEvents();
-                        }
-                    });
-    private final ActivityResultLauncher<Intent> openEvent =
-            registerForActivityResult(
-                    new ActivityResultContracts.StartActivityForResult(),
-                    result -> {
-                        // in case any Events were added, e.g. a new MoreBlock
-                        if (isAdded()) {
-                            refreshEvents();
-                        }
+                        if (isAdded()) refreshEvents();
                     });
 
-    public static int getCategoryIcon(int i) {
-        return switch (i) {
-            case 0 -> R.drawable.ic_mtrl_lifecycle;
-            case 1 -> R.drawable.ic_mtrl_devices;
-            case 2 -> R.drawable.ic_mtrl_component;
-            case 3 -> R.drawable.ic_drawer;
-            case 4 -> R.drawable.ic_mtrl_block;
-            default -> R.drawable.ic_mtrl_code;
-        };
+    private EventCategory selectedCategory() {
+        return EventCategory.forMenuItem(paletteView.getSelectedItemId());
     }
 
-    public static String getCategoryName(Context context, int i) {
-        return switch (i) {
-            case 0 -> Helper.getResString(R.string.common_word_activity);
-            case 1 -> Helper.getResString(R.string.common_word_view);
-            case 2 -> Helper.getResString(R.string.common_word_component);
-            case 3 -> Helper.getResString(R.string.common_word_drawer);
-            case 4 -> Helper.getResString(R.string.common_word_moreblock);
-            default -> "";
-        };
-    }
-
-    private int getPaletteIndex(int id) {
-        if (id == R.id.activity) {
-            return 0;
-        } else if (id == R.id.view) {
-            return 1;
-        } else if (id == R.id.component) {
-            return 2;
-        } else if (id == R.id.drawer) {
-            return 3;
-        } else if (id == R.id.moreblock) {
-            return 4;
-        }
-        return -1;
-    }
-
-    private int getPaletteIndex() {
-        return getPaletteIndex(paletteView.getSelectedItemId());
+    private void showCategory(EventCategory category) {
+        importMoreBlockFromCollection.setVisibility(
+                category == EventCategory.MORE_BLOCK ? View.VISIBLE : View.GONE);
+        eventAdapter.setEvents(events.get(category.type));
     }
 
     @Override
@@ -145,8 +96,8 @@ public class EventListFragment extends DesignProjectFragment
                     new Intent(requireActivity().getApplicationContext(), AddEventActivity.class);
             intent.putExtra("sc_id", sc_id);
             intent.putExtra("project_file", currentActivity);
-            intent.putExtra("category_index", getPaletteIndex());
-            addEventLauncher.launch(intent);
+            intent.putExtra(AddEventActivity.EXTRA_CATEGORY_INDEX, selectedCategory().index());
+            eventEditor.launch(intent);
         }
     }
 
@@ -174,69 +125,30 @@ public class EventListFragment extends DesignProjectFragment
     }
 
     public void refreshEvents() {
-        if (currentActivity != null
-                && eventAdapter != null
-                && paletteView != null
-                && importMoreBlockFromCollection != null) {
-            moreBlocks.clear();
-            viewEvents.clear();
-            componentEvents.clear();
-            activityEvents.clear();
-            drawerViewEvents.clear();
-            for (Pair<String, String> moreBlock :
-                    projectData().getMoreBlocks(currentActivity.getJavaName())) {
-                EventBean eventBean =
-                        new EventBean(EventBean.EVENT_TYPE_ETC, -1, moreBlock.first, "moreBlock");
-                eventBean.initValue();
-                moreBlocks.add(eventBean);
-            }
-            EventBean initLogicEvent =
-                    new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
-            initLogicEvent.initValue();
-            activityEvents.add(initLogicEvent);
-            for (EventBean eventBean : projectData().getEvents(currentActivity.getJavaName())) {
-                eventBean.initValue();
-                int eventType = eventBean.eventType;
-                if (eventType == EventBean.EVENT_TYPE_VIEW) {
-                    viewEvents.add(eventBean);
-                } else if (eventType == EventBean.EVENT_TYPE_COMPONENT) {
-                    componentEvents.add(eventBean);
-                } else if (eventType == EventBean.EVENT_TYPE_ACTIVITY) {
-                    if (!"initializeLogic".equals(eventBean.eventName)) {
-                        activityEvents.add(eventBean);
-                    }
-                } else if (eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
-                    drawerViewEvents.add(eventBean);
-                }
-            }
-            if (getPaletteIndex() == -1) {
-                eventAdapter.setEvents(events.get(0));
-                paletteView.setSelectedItemId(R.id.activity);
-            }
-            if (getPaletteIndex() == 4) {
-                importMoreBlockFromCollection.setVisibility(View.VISIBLE);
-            } else {
-                importMoreBlockFromCollection.setVisibility(View.GONE);
-            }
-            if (eventAdapter != null) {
-                eventAdapter.setEvents(events.get(getPaletteIndex()));
-                eventAdapter.notifyDataSetChanged();
-                restoreSearchState();
-            }
-        }
-    }
+        if (currentActivity == null || eventAdapter == null) return;
 
-    private void restoreSearchState() {
-        if (eventAdapter != null && searchInput != null) {
-            String currentQuery = eventAdapter.getCurrentSearchQuery();
-            if (!currentQuery.isEmpty() && searchContainer != null) {
-                searchInput.setText(currentQuery);
-                searchInput.setSelection(currentQuery.length());
-                if (searchContainer.getVisibility() != View.VISIBLE) {
-                    searchContainer.setVisibility(View.VISIBLE);
-                }
+        events.values().forEach(List::clear);
+        String javaName = currentActivity.getJavaName();
+        var data = projectData();
+        for (var block : data.getMoreBlocks(javaName)) {
+            events.get(EventBean.EVENT_TYPE_ETC)
+                    .add(new EventBean(EventBean.EVENT_TYPE_ETC, -1, block.first, "moreBlock"));
+        }
+        events.get(EventBean.EVENT_TYPE_ACTIVITY)
+                .add(
+                        new EventBean(
+                                EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic"));
+        for (EventBean event : data.getEvents(javaName)) {
+            if (event.eventType == EventBean.EVENT_TYPE_ETC
+                    || (event.eventType == EventBean.EVENT_TYPE_ACTIVITY
+                            && "initializeLogic".equals(event.eventName))) continue;
+            var category = events.get(event.eventType);
+            if (category != null) {
+                event.initValue();
+                category.add(event);
             }
         }
+        showCategory(selectedCategory());
     }
 
     private void deleteMoreBlock(EventBean moreBlock) {
@@ -262,10 +174,8 @@ public class EventListFragment extends DesignProjectFragment
 
     public void resetEventValues() {
         if (currentActivity != null) {
-            for (Map.Entry<Integer, ArrayList<EventBean>> entry : events.entrySet()) {
-                for (EventBean bean : entry.getValue()) {
-                    bean.initValue();
-                }
+            for (var category : events.values()) {
+                category.forEach(EventBean::initValue);
             }
             eventAdapter.notifyDataSetChanged();
         }
@@ -275,19 +185,16 @@ public class EventListFragment extends DesignProjectFragment
         noEvents = parent.findViewById(R.id.tv_no_events);
         RecyclerView eventList = parent.findViewById(R.id.event_list);
         searchInput = parent.findViewById(R.id.search_events);
-        sortMenuIcon = parent.findViewById(R.id.sort_menu);
         searchContainer = parent.findViewById(R.id.search_container);
         paletteView = parent.findViewById(R.id.palette);
+        for (var category : EventCategory.values()) {
+            events.put(category.type, new ArrayList<>());
+        }
         paletteView.setOnItemSelectedListener(
                 item -> {
-                    initializeEvents(events.get(getPaletteIndex(item.getItemId())));
-                    if (getPaletteIndex(item.getItemId()) == 4) {
-                        importMoreBlockFromCollection.setVisibility(View.VISIBLE);
-                    } else {
-                        importMoreBlockFromCollection.setVisibility(View.GONE);
-                    }
-                    eventAdapter.setEvents(events.get(getPaletteIndex(item.getItemId())));
-                    eventAdapter.notifyDataSetChanged();
+                    var category = EventCategory.forMenuItem(item.getItemId());
+                    events.get(category.type).forEach(EventBean::initValue);
+                    showCategory(category);
                     return true;
                 });
         fab = parent.findViewById(R.id.fab);
@@ -298,17 +205,6 @@ public class EventListFragment extends DesignProjectFragment
         eventAdapter = new EventAdapter();
         eventList.setAdapter(eventAdapter);
         fab.setOnClickListener(this);
-        events = new HashMap<>();
-        moreBlocks = new ArrayList<>();
-        viewEvents = new ArrayList<>();
-        componentEvents = new ArrayList<>();
-        activityEvents = new ArrayList<>();
-        drawerViewEvents = new ArrayList<>();
-        events.put(0, activityEvents);
-        events.put(1, viewEvents);
-        events.put(2, componentEvents);
-        events.put(3, drawerViewEvents);
-        events.put(4, moreBlocks);
         importMoreBlockFromCollection = parent.findViewById(R.id.tv_import);
         importMoreBlockFromCollection.setText(R.string.logic_button_import_more_block);
         importMoreBlockFromCollection.setOnClickListener(
@@ -318,22 +214,16 @@ public class EventListFragment extends DesignProjectFragment
 
     private void setupSearchAndSort(ViewGroup parent) {
         searchInput.addTextChangedListener(
-                new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(
-                            CharSequence s, int start, int count, int after) {}
-
+                new BaseTextWatcher() {
                     @Override
                     public void onTextChanged(CharSequence s, int start, int before, int count) {
-                        if (eventAdapter != null) {
-                            eventAdapter.filterEvents(s.toString());
-                        }
+                        // Android restores the input text but not its parent's visibility.
+                        if (s.length() > 0) searchContainer.setVisibility(View.VISIBLE);
+                        eventAdapter.applyFilterAndSort();
                     }
-
-                    @Override
-                    public void afterTextChanged(Editable s) {}
                 });
 
+        ImageView sortMenuIcon = parent.findViewById(R.id.sort_menu);
         sortMenuIcon.setOnClickListener(
                 v -> {
                     PopupMenu popup = new PopupMenu(requireContext(), sortMenuIcon);
@@ -341,14 +231,11 @@ public class EventListFragment extends DesignProjectFragment
                     popup.setOnMenuItemClickListener(
                             item -> {
                                 int id = item.getItemId();
-                                if (id == R.id.sort_default) {
-                                    if (eventAdapter != null) eventAdapter.setSortMode(0);
-                                    return true;
-                                } else if (id == R.id.sort_alphabetical) {
-                                    if (eventAdapter != null) eventAdapter.setSortMode(1);
-                                    return true;
-                                }
-                                return false;
+                                if (id != R.id.sort_default && id != R.id.sort_alphabetical)
+                                    return false;
+                                eventAdapter.sortAlphabetically = id == R.id.sort_alphabetical;
+                                eventAdapter.applyFilterAndSort();
+                                return true;
                             });
                     popup.show();
                 });
@@ -356,23 +243,18 @@ public class EventListFragment extends DesignProjectFragment
 
     public void toggleSearchBar() {
         if (searchContainer == null) return;
+        var imm = requireContext().getSystemService(InputMethodManager.class);
 
         if (searchContainer.getVisibility() == View.VISIBLE) {
             searchContainer.setVisibility(View.GONE);
             searchInput.setText("");
             searchInput.clearFocus();
-            InputMethodManager imm =
-                    (InputMethodManager)
-                            requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
             }
         } else {
             searchContainer.setVisibility(View.VISIBLE);
             searchInput.requestFocus();
-            InputMethodManager imm =
-                    (InputMethodManager)
-                            requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT);
             }
@@ -436,38 +318,27 @@ public class EventListFragment extends DesignProjectFragment
         eventAdapter.removeEvent(event);
     }
 
-    private void initializeEvents(ArrayList<EventBean> events) {
-        for (EventBean bean : events) {
-            bean.initValue();
-        }
-    }
-
     private void openEvent(EventBean event) {
         Intent intent =
                 LogicEditorActivity.eventIntent(requireActivity(), sc_id, currentActivity, event);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        openEvent.launch(intent);
+        eventEditor.launch(intent);
     }
 
     private class EventAdapter extends RecyclerView.Adapter<EventAdapter.ViewHolder> {
-        private ArrayList<EventBean> currentCategoryEvents = new ArrayList<>();
-        private ArrayList<EventBean> filteredEvents = new ArrayList<>();
-        private String searchQuery = "";
-        private int sortMode = 0;
+        private List<EventBean> currentCategoryEvents = List.of();
+        private final List<EventBean> visibleEvents = new ArrayList<>();
+        private boolean sortAlphabetically;
 
         @Override
         public int getItemCount() {
-            return getActiveList().size();
-        }
-
-        private ArrayList<EventBean> getActiveList() {
-            return searchQuery.isEmpty() ? currentCategoryEvents : filteredEvents;
+            return visibleEvents.size();
         }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             holder.cancelCollapseAnimation();
-            EventBean eventBean = getActiveList().get(position);
+            EventBean eventBean = visibleEvents.get(position);
             holder.targetType.setVisibility(View.VISIBLE);
             holder.targetId.setVisibility(View.VISIBLE);
             holder.previewContainer.setVisibility(View.VISIBLE);
@@ -497,9 +368,8 @@ public class EventListFragment extends DesignProjectFragment
             } else {
                 holder.icon.setImageResource(
                         EventBean.getEventIconResource(eventBean.eventType, eventBean.targetType));
-                if (eventBean.eventType == EventBean.EVENT_TYPE_VIEW) {
-                    holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
-                } else if (eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
+                if (eventBean.eventType == EventBean.EVENT_TYPE_VIEW
+                        || eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
                     holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_COMPONENT) {
                     holder.targetType.setText(
@@ -546,32 +416,8 @@ public class EventListFragment extends DesignProjectFragment
             holder.optionContainer.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
         }
 
-        public void setEvents(ArrayList<EventBean> arrayList) {
-            currentCategoryEvents = arrayList;
-            String previousQuery = searchQuery;
-            searchQuery = "";
-            filteredEvents.clear();
-
-            if (!previousQuery.isEmpty()) {
-                searchQuery = previousQuery;
-                applyFilterAndSort();
-            } else {
-                applySorting();
-                updateEmptyState();
-            }
-        }
-
-        public void filterEvents(String query) {
-            searchQuery = query.toLowerCase().trim();
-            applyFilterAndSort();
-        }
-
-        public String getCurrentSearchQuery() {
-            return searchQuery;
-        }
-
-        public void setSortMode(int mode) {
-            sortMode = mode;
+        private void setEvents(List<EventBean> category) {
+            currentCategoryEvents = category;
             applyFilterAndSort();
         }
 
@@ -581,42 +427,23 @@ public class EventListFragment extends DesignProjectFragment
         }
 
         private void applyFilterAndSort() {
-            filteredEvents.clear();
-
-            if (!searchQuery.isEmpty()) {
-                for (EventBean event : currentCategoryEvents) {
-                    String eventName = event.eventName.toLowerCase();
-                    String targetId = event.targetId.toLowerCase();
-                    String displayName = EventRegistry.getEventName(event.eventName).toLowerCase();
-                    if (eventName.contains(searchQuery)
-                            || targetId.contains(searchQuery)
-                            || displayName.contains(searchQuery)) {
-                        filteredEvents.add(event);
-                    }
+            String searchQuery = searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+            visibleEvents.clear();
+            for (EventBean event : currentCategoryEvents) {
+                if (searchQuery.isEmpty()
+                        || event.eventName.toLowerCase(Locale.ROOT).contains(searchQuery)
+                        || event.targetId.toLowerCase(Locale.ROOT).contains(searchQuery)
+                        || EventRegistry.getEventName(event.eventName)
+                                .toLowerCase(Locale.ROOT)
+                                .contains(searchQuery)) {
+                    visibleEvents.add(event);
                 }
             }
-
-            applySorting();
-            updateEmptyState();
+            if (sortAlphabetically) {
+                visibleEvents.sort((a, b) -> a.eventName.compareToIgnoreCase(b.eventName));
+            }
+            noEvents.setVisibility(visibleEvents.isEmpty() ? View.VISIBLE : View.GONE);
             notifyDataSetChanged();
-        }
-
-        private void applySorting() {
-            ArrayList<EventBean> listToSort = getActiveList();
-            if (listToSort.isEmpty()) return;
-
-            if (sortMode == 1) {
-                Collections.sort(
-                        listToSort, (a, b) -> a.eventName.compareToIgnoreCase(b.eventName));
-            }
-        }
-
-        private void updateEmptyState() {
-            if (getActiveList().isEmpty()) {
-                noEvents.setVisibility(View.VISIBLE);
-            } else {
-                noEvents.setVisibility(View.GONE);
-            }
         }
 
         @Override
@@ -662,7 +489,7 @@ public class EventListFragment extends DesignProjectFragment
                             int position = eventPosition();
                             if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled())
                                 return;
-                            EventBean event = getActiveList().get(position);
+                            EventBean event = visibleEvents.get(position);
                             openEvent(event);
                         });
             }
@@ -677,11 +504,12 @@ public class EventListFragment extends DesignProjectFragment
             private void onOptionClick(View view) {
                 int position = eventPosition();
                 if (position == RecyclerView.NO_POSITION || UIHelper.isClickThrottled()) return;
-                EventBean event = getActiveList().get(position);
+                EventBean event = visibleEvents.get(position);
                 if (view instanceof CollapsibleButton button) {
                     setAnimateNextTransformation(true);
                     event.buttonPressed = button.getButtonId();
-                    boolean addToCollection = event.buttonPressed == 2;
+                    boolean addToCollection =
+                            event.buttonPressed == CollapsibleEventLayout.ADD_TO_COLLECTION;
                     event.isConfirmation = !addToCollection;
                     if (addToCollection) {
                         event.isCollapsed = false;
@@ -694,12 +522,12 @@ public class EventListFragment extends DesignProjectFragment
                     notifyItemChanged(position);
                 } else if (view.getId() == R.id.confirm_yes) {
                     event.isConfirmation = false;
-                    if (event.buttonPressed == 0) {
+                    if (event.buttonPressed == CollapsibleEventLayout.RESET) {
                         event.isCollapsed = true;
                         setAnimateNextTransformation(true);
                         resetEvent(event);
                         notifyItemChanged(position);
-                    } else if (event.buttonPressed == 1) {
+                    } else if (event.buttonPressed == CollapsibleEventLayout.DELETE) {
                         if (event.eventType == EventBean.EVENT_TYPE_ETC) {
                             deleteMoreBlock(event);
                         } else {
@@ -714,14 +542,14 @@ public class EventListFragment extends DesignProjectFragment
             protected boolean isCollapsed() {
                 int position = eventPosition();
                 return position != RecyclerView.NO_POSITION
-                        && getActiveList().get(position).isCollapsed;
+                        && visibleEvents.get(position).isCollapsed;
             }
 
             @Override
             protected void setIsCollapsed(boolean isCollapsed) {
                 int position = eventPosition();
                 if (position != RecyclerView.NO_POSITION) {
-                    getActiveList().get(position).isCollapsed = isCollapsed;
+                    visibleEvents.get(position).isCollapsed = isCollapsed;
                 }
             }
 

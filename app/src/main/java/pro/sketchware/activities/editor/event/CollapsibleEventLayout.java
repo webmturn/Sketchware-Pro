@@ -4,19 +4,19 @@ import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.util.AttributeSet;
-
 import androidx.annotation.NonNull;
-
-import pro.sketchware.widgets.base.CollapsibleLayout;
-import pro.sketchware.widgets.CollapsibleButton;
 import com.google.android.material.color.MaterialColors;
-
 import java.util.List;
-
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.util.Helper;
+import pro.sketchware.widgets.CollapsibleButton;
+import pro.sketchware.widgets.base.CollapsibleLayout;
 
 public class CollapsibleEventLayout extends CollapsibleLayout<CollapsibleButton> {
+    public static final int RESET = 0;
+    public static final int DELETE = 1;
+    public static final int ADD_TO_COLLECTION = 2;
+
     private CollapsibleButton delete;
     private CollapsibleButton addToCollection;
 
@@ -30,15 +30,24 @@ public class CollapsibleEventLayout extends CollapsibleLayout<CollapsibleButton>
 
     @Override
     protected List<CollapsibleButton> initializeButtons(@NonNull Context context) {
-        CollapsibleButton reset = CollapsibleButton.create(context, 0, R.drawable.ic_mtrl_reset, R.string.common_word_reset);
+        CollapsibleButton reset =
+                CollapsibleButton.create(
+                        context, RESET, R.drawable.ic_mtrl_reset, R.string.common_word_reset);
 
-        delete = CollapsibleButton.create(context, 1, R.drawable.ic_mtrl_delete, R.string.common_word_delete);
+        delete =
+                CollapsibleButton.create(
+                        context, DELETE, R.drawable.ic_mtrl_delete, R.string.common_word_delete);
         var colorError = MaterialColors.getColor(delete, R.attr.colorError);
         var iconFilter = new PorterDuffColorFilter(colorError, PorterDuff.Mode.SRC_ATOP);
         delete.getLabel().setTextColor(colorError);
         delete.getIcon().setColorFilter(iconFilter);
 
-        addToCollection = CollapsibleButton.create(context, 2, R.drawable.ic_mtrl_bookmark, R.string.logic_list_menu_add_to_collection);
+        addToCollection =
+                CollapsibleButton.create(
+                        context,
+                        ADD_TO_COLLECTION,
+                        R.drawable.ic_mtrl_bookmark,
+                        R.string.logic_list_menu_add_to_collection);
         addToCollection.setVisibility(GONE);
         return List.of(reset, delete, addToCollection);
     }

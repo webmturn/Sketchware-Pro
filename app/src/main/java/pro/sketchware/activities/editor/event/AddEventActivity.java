@@ -4,30 +4,28 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
-import com.google.android.material.color.MaterialColors;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
-import pro.sketchware.activities.design.fragments.EventListFragment;
 import pro.sketchware.activities.editor.makeblock.MoreBlockBuilderView;
 import pro.sketchware.beans.ComponentBean;
 import pro.sketchware.beans.EventBean;
@@ -46,21 +44,26 @@ import pro.sketchware.util.UIHelper;
 import pro.sketchware.util.ViewUtil;
 
 public class AddEventActivity extends BaseAppCompatActivity implements View.OnClickListener {
-    private ArrayList<EventBean> addableDrawerViewEvents;
-    private ArrayList<EventBean> eventsToAdd;
+    public static final String EXTRA_CATEGORY_INDEX = "category_index";
+
+    private static final String PENDING_EVENTS = "pending_events";
+    private static final int BACKGROUND_FADE_MS = 500;
+    private static final int PREVIEW_DURATION_MS = 300;
+    private static final float INACTIVE_ICON_SCALE = 0.8f;
+    private static final float INACTIVE_ICON_ALPHA = 0.6f;
+    private static final int INACTIVE_TAB_OFFSET_DP = 12;
+
+    private final Map<EventCategory, List<EventBean>> categories =
+            new EnumMap<>(EventCategory.class);
+    private final ArrayList<EventBean> eventsToAdd = new ArrayList<>();
     private boolean isPreviewCollapsed;
-    private int categoryIndex;
+    private EventCategory selectedCategory = EventCategory.ACTIVITY;
     private MoreBlockBuilderView moreBlockView;
     private String sc_id;
     private ProjectFileBean projectFile;
     private CategoryAdapter categoryAdapter;
     private EventAdapter eventAdapter;
     private EventsToAddAdapter eventsToAddAdapter;
-    private HashMap<Integer, ArrayList<EventBean>> categories;
-    private ArrayList<EventBean> addableEtcEvents;
-    private ArrayList<EventBean> addableViewEvents;
-    private ArrayList<EventBean> addableComponentEvents;
-    private ArrayList<EventBean> addableActivityEvents;
 
     private LogicPopupAddEventBinding binding;
 
@@ -75,7 +78,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             isPreviewCollapsed = true;
             AnimationUtil.collapseView(
                     binding.eventsPreview,
-                    300,
+                    PREVIEW_DURATION_MS,
                     new AnimatorListenerAdapter() {
                         @Override
                         public void onAnimationEnd(Animator animation) {
@@ -84,21 +87,14 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                     });
         } else if (!eventsToAdd.isEmpty() && isPreviewCollapsed) {
             isPreviewCollapsed = false;
-            AnimationUtil.expandView(binding.eventsPreview, 300, null);
+            AnimationUtil.expandView(binding.eventsPreview, PREVIEW_DURATION_MS, null);
         }
     }
 
-    private void initialize() {
-        addableEtcEvents.clear();
-        addableActivityEvents.clear();
-        addableViewEvents.clear();
-        addableComponentEvents.clear();
-        addableDrawerViewEvents.clear();
-        eventsToAdd.clear();
-        eventsToAddAdapter.notifyDataSetChanged();
-        isPreviewCollapsed = true;
-        binding.eventsPreview.setVisibility(View.GONE);
-
+    private void loadEvents() {
+        for (var category : EventCategory.TABS) {
+            categories.put(category, new ArrayList<>());
+        }
         var projectDataManager = ProjectDataManager.getProjectDataManager(sc_id);
         String javaName = projectFile.getJavaName();
         String xmlName = projectFile.getXmlName();
@@ -117,16 +113,18 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
 
         for (var activityEvent : EventRegistry.getAllActivityEvents()) {
             if (!existingActivityEvents.contains(activityEvent)) {
-                addableActivityEvents.add(
-                        new EventBean(
-                                EventBean.EVENT_TYPE_ACTIVITY, 0, activityEvent, activityEvent));
+                categories
+                        .get(EventCategory.ACTIVITY)
+                        .add(
+                                new EventBean(
+                                        EventBean.EVENT_TYPE_ACTIVITY,
+                                        0,
+                                        activityEvent,
+                                        activityEvent));
             }
         }
         collectViewEvents(
-                projectDataManager.getViews(xmlName),
-                EventBean.EVENT_TYPE_VIEW,
-                existingViewEvents,
-                addableViewEvents);
+                projectDataManager.getViews(xmlName), EventCategory.VIEW, existingViewEvents);
         ArrayList<ComponentBean> components = projectDataManager.getComponents(javaName);
         if (components != null) {
             for (ComponentBean component : components) {
@@ -139,48 +137,35 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                                             component.componentId,
                                             componentEvent));
                     if (!exists) {
-                        addableComponentEvents.add(
-                                new EventBean(
-                                        EventBean.EVENT_TYPE_COMPONENT,
-                                        component.type,
-                                        component.componentId,
-                                        componentEvent));
+                        categories
+                                .get(EventCategory.COMPONENT)
+                                .add(
+                                        new EventBean(
+                                                EventBean.EVENT_TYPE_COMPONENT,
+                                                component.type,
+                                                component.componentId,
+                                                componentEvent));
                     }
                 }
             }
         }
-        ViewBean fab;
-        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)
-                && (fab = projectDataManager.getFabView(xmlName)) != null) {
-            for (String fabEvent : EventRegistry.getEventsForClass(fab.getClassInfo())) {
-                boolean exists =
-                        existingViewEvents.contains(
-                                EventBean.getEventKey(EventBean.EVENT_TYPE_VIEW, fab.id, fabEvent));
-                if (!exists) {
-                    addableViewEvents.add(
-                            new EventBean(EventBean.EVENT_TYPE_VIEW, fab.type, fab.id, fabEvent));
-                }
-            }
+        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
+            ViewBean fab = projectDataManager.getFabView(xmlName);
+            if (fab != null)
+                collectViewEvents(List.of(fab), EventCategory.VIEW, existingViewEvents);
         }
         if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
             collectViewEvents(
                     projectDataManager.getViews(projectFile.getDrawerXmlName()),
-                    EventBean.EVENT_TYPE_DRAWER_VIEW,
-                    existingViewEvents,
-                    addableDrawerViewEvents);
-        }
-        int selectedCategory =
-                categoryAdapter.lastSelectedCategory == -1
-                        ? categoryIndex
-                        : categoryAdapter.lastSelectedCategory;
-        selectCategory(selectedCategory);
-        if (categoryAdapter != null) {
-            categoryAdapter.notifyDataSetChanged();
+                    EventCategory.DRAWER,
+                    existingViewEvents);
         }
     }
 
     private void collectViewEvents(
-            List<ViewBean> views, int type, Set<String> existing, List<EventBean> available) {
+            List<ViewBean> views, EventCategory category, Set<String> existing) {
+        var available = categories.get(category);
+        int type = category.type;
         for (ViewBean view : views) {
             if (!LayoutGenerator.hasViewId(view)) continue;
             for (String event : EventRegistry.getEventsForClass(view.getClassInfo())) {
@@ -193,79 +178,56 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         }
     }
 
-    private void selectCategory(int category) {
-        categoryIndex = category;
-        categoryAdapter.lastSelectedCategory = category;
-        binding.tvCategory.setText(
-                EventListFragment.getCategoryName(getApplicationContext(), category));
-        eventAdapter.setEvents(categories.get(category));
-        if (category == 4) {
-            binding.moreblockLayout.setVisibility(View.VISIBLE);
-            binding.emptyMessage.setVisibility(View.GONE);
-            binding.eventList.setVisibility(View.GONE);
-        } else {
-            binding.moreblockLayout.setVisibility(View.GONE);
-            binding.eventList.setVisibility(View.VISIBLE);
-        }
+    private void selectCategory(EventCategory category) {
+        selectedCategory = category;
+        binding.tvCategory.setText(Helper.getResString(category.title));
+        boolean moreBlock = category == EventCategory.MORE_BLOCK;
+        var events = categories.get(category);
+        binding.moreblockLayout.setVisibility(moreBlock ? View.VISIBLE : View.GONE);
+        binding.eventList.setVisibility(moreBlock ? View.GONE : View.VISIBLE);
+        binding.emptyMessage.setVisibility(
+                !moreBlock && events.isEmpty() ? View.VISIBLE : View.GONE);
+        eventAdapter.events = events;
         eventAdapter.notifyDataSetChanged();
+        categoryAdapter.notifyDataSetChanged();
     }
 
     @Override
     public void onClick(View v) {
-        boolean finished = false;
-        if (!UIHelper.isClickThrottled()) {
-            int id = v.getId();
-            if (id == R.id.add_button) {
-                if (!eventsToAdd.isEmpty() || !moreBlockView.isEmpty()) {
-                    if (!moreBlockView.isEmpty()) {
-                        if (!moreBlockView.isValid()) {
-                            selectCategory(4);
-                            categoryAdapter.notifyDataSetChanged();
-                            finished = true;
-                        } else {
-                            Pair<String, String> blockInformation =
-                                    moreBlockView.getBlockInformation();
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .addMoreBlock(
-                                            projectFile.getJavaName(),
-                                            blockInformation.first,
-                                            blockInformation.second);
-                        }
-                    }
-                    if (!finished) {
-                        for (EventBean eventBean : eventsToAdd) {
-                            ProjectDataManager.getProjectDataManager(sc_id)
-                                    .addEventBean(projectFile.getJavaName(), eventBean);
-                        }
-                        if (eventsToAdd.size() == 1) {
-                            SketchToast.toast(
-                                            getApplicationContext(),
-                                            Helper.getResString(R.string.event_message_new_event),
-                                            SketchToast.TOAST_NORMAL)
-                                    .show();
-                        } else if (eventsToAdd.size() > 1) {
-                            SketchToast.toast(
-                                            getApplicationContext(),
-                                            Helper.getResString(R.string.event_message_new_events),
-                                            SketchToast.TOAST_NORMAL)
-                                    .show();
-                        }
-                        var store = ProjectDataManager.getProjectDataManager(sc_id);
-                        CompletableFuture.runAsync(
-                                () -> {
-                                    synchronized (store) {
-                                        store.saveAllBackup();
-                                    }
-                                });
-                        setResult(RESULT_OK);
-                        finish();
-                    }
-                }
-            } else if (id == R.id.cancel_button) {
-                setResult(RESULT_CANCELED);
-                finish();
-            }
+        if (UIHelper.isClickThrottled()) return;
+        if (v == binding.cancelButton) {
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
         }
+        if (v != binding.addButton || (eventsToAdd.isEmpty() && moreBlockView.isEmpty())) return;
+        var store = ProjectDataManager.getProjectDataManager(sc_id);
+        String javaName = projectFile.getJavaName();
+        if (!moreBlockView.isEmpty()) {
+            if (!moreBlockView.isValid()) {
+                selectCategory(EventCategory.MORE_BLOCK);
+                return;
+            }
+            var block = moreBlockView.getBlockInformation();
+            store.addMoreBlock(javaName, block.first, block.second);
+        }
+        for (var event : eventsToAdd) store.addEventBean(javaName, event);
+        if (!eventsToAdd.isEmpty()) {
+            int message =
+                    eventsToAdd.size() == 1
+                            ? R.string.event_message_new_event
+                            : R.string.event_message_new_events;
+            SketchToast.toast(getApplicationContext(), getString(message), SketchToast.TOAST_NORMAL)
+                    .show();
+        }
+        CompletableFuture.runAsync(
+                () -> {
+                    synchronized (store) {
+                        store.saveAllBackup();
+                    }
+                });
+        setResult(RESULT_OK);
+        finish();
     }
 
     @Override
@@ -282,11 +244,14 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         if (savedInstanceState == null) {
             sc_id = intent.getStringExtra("sc_id");
             projectFile = intent.getParcelableExtra("project_file");
-            categoryIndex = intent.getIntExtra("category_index", 0);
+            selectedCategory =
+                    EventCategory.at(
+                            intent.getIntExtra(
+                                    EXTRA_CATEGORY_INDEX, EventCategory.ACTIVITY.index()));
         } else {
             sc_id = savedInstanceState.getString("sc_id");
             projectFile = savedInstanceState.getParcelable("project_file");
-            categoryIndex = savedInstanceState.getInt("category_index");
+            selectedCategory = EventCategory.at(savedInstanceState.getInt(EXTRA_CATEGORY_INDEX));
         }
         if (sc_id == null || sc_id.isEmpty()) {
             finish();
@@ -302,17 +267,6 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         binding.moreblockLayout.setVisibility(View.GONE);
         binding.addButton.setOnClickListener(this);
         binding.cancelButton.setOnClickListener(this);
-        categories = new HashMap<>();
-        addableEtcEvents = new ArrayList<>();
-        addableViewEvents = new ArrayList<>();
-        addableComponentEvents = new ArrayList<>();
-        addableActivityEvents = new ArrayList<>();
-        addableDrawerViewEvents = new ArrayList<>();
-        categories.put(0, addableActivityEvents);
-        categories.put(1, addableViewEvents);
-        categories.put(2, addableComponentEvents);
-        categories.put(3, addableDrawerViewEvents);
-        categories.put(4, addableEtcEvents);
         binding.eventList.setLayoutManager(
                 new LinearLayoutManager(getApplicationContext(), RecyclerView.VERTICAL, false));
         eventAdapter = new EventAdapter();
@@ -328,10 +282,12 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 new LinearLayoutManager(getApplicationContext(), RecyclerView.HORIZONTAL, false));
         binding.eventsPreview.setItemAnimator(null);
         binding.eventsPreview.setAdapter(eventsToAddAdapter);
-        isPreviewCollapsed = true;
-        binding.eventsPreview.setVisibility(View.GONE);
-        binding.emptyMessage.setVisibility(View.GONE);
-        eventsToAdd = new ArrayList<>();
+        loadEvents();
+        if (savedInstanceState != null)
+            restoreSelection(savedInstanceState.getStringArrayList(PENDING_EVENTS));
+        isPreviewCollapsed = eventsToAdd.isEmpty();
+        binding.eventsPreview.setVisibility(isPreviewCollapsed ? View.GONE : View.VISIBLE);
+        selectCategory(selectedCategory);
         binding.eventList.bringToFront();
         overridePendingTransition(R.anim.ani_fade_in, R.anim.ani_fade_out);
     }
@@ -347,9 +303,24 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
     @Override
     public void onResume() {
         super.onResume();
-        AnimationUtil.fadeInBackground(binding.container, 500);
-        if (projectFile != null) {
-            initialize();
+        AnimationUtil.fadeInBackground(binding.container, BACKGROUND_FADE_MS);
+    }
+
+    private static String selectionKey(EventBean event) {
+        return event.eventType + ":" + event.getEventKey();
+    }
+
+    private void restoreSelection(ArrayList<String> selected) {
+        if (selected == null || selected.isEmpty()) return;
+        Map<String, EventBean> available = new HashMap<>();
+        for (var events : categories.values()) {
+            for (var event : events) available.put(selectionKey(event), event);
+        }
+        for (String key : selected) {
+            var event = available.remove(key);
+            if (event == null) continue;
+            event.isSelected = true;
+            eventsToAdd.add(event);
         }
     }
 
@@ -357,53 +328,35 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
     public void onSaveInstanceState(Bundle newState) {
         newState.putString("sc_id", sc_id);
         newState.putParcelable("project_file", projectFile);
-        newState.putInt("category_index", categoryIndex);
+        newState.putInt(EXTRA_CATEGORY_INDEX, selectedCategory.index());
+        var selected = new ArrayList<String>(eventsToAdd.size());
+        for (var event : eventsToAdd) selected.add(selectionKey(event));
+        newState.putStringArrayList(PENDING_EVENTS, selected);
         super.onSaveInstanceState(newState);
     }
 
     private class EventAdapter extends RecyclerView.Adapter<EventAdapter.ViewHolder> {
-        private final ArrayList<EventBean> events = new ArrayList<>();
-        private int lastSelectedEvent = -1;
-        private boolean isBindingInProgress;
-
-        public EventAdapter() {}
+        private List<EventBean> events = List.of();
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            isBindingInProgress = true;
-            holder.events_preview.removeAllViews();
-            holder.events_preview.setVisibility(View.VISIBLE);
             EventBean event = events.get(position);
-            ImageView imageView = new ImageView(holder.itemView.getContext());
-            LinearLayout.LayoutParams layoutParams =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            layoutParams.setMargins(0, 0, (int) ViewUtil.dpToPx(getApplicationContext(), 2.0f), 0);
-            int iconSize = (int) ViewUtil.dpToPx(getApplicationContext(), 16.0f);
-            layoutParams.width = iconSize;
-            layoutParams.height = iconSize;
-            imageView.setLayoutParams(layoutParams);
-            imageView.setImageResource(EventRegistry.getEventIconResource(event.eventName));
-            imageView.setColorFilter(
-                    MaterialColors.getColor(
-                            imageView, com.google.android.material.R.attr.colorOutline));
-            holder.events_preview.addView(imageView);
+            holder.eventIcon.setVisibility(View.VISIBLE);
+            holder.eventIcon.setImageResource(EventRegistry.getEventIconResource(event.eventName));
             holder.img_icon.setImageResource(
                     EventBean.getEventIconResource(event.eventType, event.targetType));
             int eventType = event.eventType;
             if (eventType == EventBean.EVENT_TYPE_ACTIVITY) {
                 holder.tv_target_type.setText(Helper.getResString(R.string.event_type_activity));
-                holder.events_preview.setVisibility(View.GONE);
-            } else if (eventType == EventBean.EVENT_TYPE_VIEW) {
-                holder.tv_target_type.setText(ViewBean.getViewTypeName(event.targetType));
-            } else if (eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
+                holder.eventIcon.setVisibility(View.GONE);
+            } else if (eventType == EventBean.EVENT_TYPE_VIEW
+                    || eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
                 holder.tv_target_type.setText(ViewBean.getViewTypeName(event.targetType));
             } else if (eventType == EventBean.EVENT_TYPE_COMPONENT) {
                 holder.tv_target_type.setText(
                         ComponentBean.getComponentName(getApplicationContext(), event.targetType));
             } else if (eventType == EventBean.EVENT_TYPE_ETC) {
-                holder.events_preview.setVisibility(View.GONE);
+                holder.eventIcon.setVisibility(View.GONE);
             }
             if (event.targetId.equals("_fab")) {
                 holder.tv_target_id.setText("fab");
@@ -412,7 +365,6 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             }
             holder.tv_event_name.setText(EventRegistry.getEventName(event.eventName));
             holder.checkbox.setChecked(event.isSelected);
-            isBindingInProgress = false;
         }
 
         @Override
@@ -428,19 +380,8 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             return events.size();
         }
 
-        private void setEvents(ArrayList<EventBean> events) {
-            if (events.isEmpty()) {
-                binding.emptyMessage.setVisibility(View.VISIBLE);
-            } else {
-                binding.emptyMessage.setVisibility(View.GONE);
-                binding.eventList.setVisibility(View.VISIBLE);
-            }
-            this.events.clear();
-            this.events.addAll(events);
-        }
-
         private class ViewHolder extends RecyclerView.ViewHolder {
-            public final LinearLayout events_preview;
+            private final ImageView eventIcon;
             public final ImageView img_icon;
             public final TextView tv_target_type;
             public final TextView tv_target_id;
@@ -449,7 +390,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
 
             public ViewHolder(@NonNull View itemView) {
                 super(itemView);
-                events_preview = itemView.findViewById(R.id.events_preview);
+                eventIcon = itemView.findViewById(R.id.img_event);
                 img_icon = itemView.findViewById(R.id.img_icon);
                 tv_target_type = itemView.findViewById(R.id.tv_target_type);
                 tv_target_id = itemView.findViewById(R.id.tv_target_id);
@@ -457,78 +398,51 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 checkbox = itemView.findViewById(R.id.checkbox);
                 itemView.setOnClickListener(
                         v -> {
-                            if (!UIHelper.isClickThrottled()) {
-                                lastSelectedEvent = getLayoutPosition();
-                                if (lastSelectedEvent == RecyclerView.NO_POSITION) return;
-                                EventBean event = events.get(lastSelectedEvent);
-                                if (event.isSelected) {
-                                    event.isSelected = false;
-                                    int removedEventIndex = eventsToAdd.indexOf(event);
-                                    if (removedEventIndex != -1) {
-                                        eventsToAdd.remove(removedEventIndex);
-                                        eventsToAddAdapter.notifyItemRemoved(removedEventIndex);
-                                    }
-                                    toggleEventsPreview();
-                                } else {
-                                    event.isSelected = true;
-                                    eventsToAdd.add(event);
-                                    int insertedEventIndex = eventsToAdd.size() - 1;
-                                    eventsToAddAdapter.notifyItemInserted(insertedEventIndex);
-                                    toggleEventsPreview();
-                                }
-                                if (!isBindingInProgress) {
-                                    notifyItemChanged(lastSelectedEvent);
-                                }
-                            }
+                            if (!UIHelper.isClickThrottled()) toggleEvent();
                         });
-                checkbox.setOnCheckedChangeListener(
-                        (buttonView, isChecked) -> {
-                            lastSelectedEvent = getLayoutPosition();
-                            if (lastSelectedEvent == RecyclerView.NO_POSITION) return;
-                            EventBean event = events.get(lastSelectedEvent);
-                            if (!event.isSelected && isChecked) {
-                                event.isSelected = true;
-                                eventsToAdd.add(event);
-                                int insertedEventIndex = eventsToAdd.size() - 1;
-                                eventsToAddAdapter.notifyItemInserted(insertedEventIndex);
-                                toggleEventsPreview();
-                            } else if (event.isSelected && !isChecked) {
-                                event.isSelected = false;
-                                int removedEventIndex = eventsToAdd.indexOf(event);
-                                if (removedEventIndex != -1) {
-                                    eventsToAdd.remove(removedEventIndex);
-                                    eventsToAddAdapter.notifyItemRemoved(removedEventIndex);
-                                }
-                                toggleEventsPreview();
-                            }
-                            if (!isBindingInProgress) {
-                                notifyItemChanged(lastSelectedEvent);
-                            }
-                        });
+                checkbox.setOnClickListener(v -> toggleEvent());
+            }
+
+            private void toggleEvent() {
+                int position = getBindingAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return;
+                EventBean event = events.get(position);
+                event.isSelected = !event.isSelected;
+                checkbox.setChecked(event.isSelected);
+                if (event.isSelected) {
+                    eventsToAdd.add(event);
+                    eventsToAddAdapter.notifyItemInserted(eventsToAdd.size() - 1);
+                } else {
+                    int index = eventsToAdd.indexOf(event);
+                    if (index >= 0) {
+                        eventsToAdd.remove(index);
+                        eventsToAddAdapter.notifyItemRemoved(index);
+                    }
+                }
+                toggleEventsPreview();
             }
         }
     }
 
     private class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.ViewHolder> {
-        private int lastSelectedCategory = -1;
-
-        public CategoryAdapter() {}
-
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            holder.img_icon.setImageResource(EventListFragment.getCategoryIcon(position));
-            holder.container.setContentDescription(
-                    EventListFragment.getCategoryName(AddEventActivity.this, position));
-            if (lastSelectedCategory == position) {
-                holder.container.setBackgroundResource(
-                        R.drawable.border_top_corner_white_no_stroke);
-                holder.img_icon.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).start();
-                holder.container.animate().translationY(0.0f).start();
-            } else {
-                holder.container.setBackgroundResource(R.drawable.border_top_corner_grey_no_stroke);
-                holder.img_icon.animate().scaleX(0.8f).scaleY(0.8f).alpha(0.6f).start();
-                holder.container.setTranslationY(ViewUtil.dpToPx(getApplicationContext(), 12.0f));
-            }
+            var category = EventCategory.TABS.get(position);
+            holder.icon.setImageResource(category.icon);
+            holder.itemView.setContentDescription(getString(category.title));
+            boolean active = category == selectedCategory;
+            holder.itemView.setBackgroundResource(
+                    active
+                            ? R.drawable.border_top_corner_white_no_stroke
+                            : R.drawable.border_top_corner_grey_no_stroke);
+            float scale = active ? 1f : INACTIVE_ICON_SCALE;
+            holder.icon
+                    .animate()
+                    .scaleX(scale)
+                    .scaleY(scale)
+                    .alpha(active ? 1f : INACTIVE_ICON_ALPHA)
+                    .start();
+            holder.itemView.animate().translationY(active ? 0f : holder.inactiveOffset).start();
         }
 
         @Override
@@ -537,59 +451,48 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             View inflate =
                     LayoutInflater.from(parent.getContext())
                             .inflate(R.layout.fr_logic_list_category_icon_item, parent, false);
-            inflate.setLayoutParams(
-                    new RecyclerView.LayoutParams(
-                            parent.getMeasuredWidth() / getItemCount(),
-                            (int) ViewUtil.dpToPx(getApplicationContext(), 44.0f)));
-            inflate.setTranslationY(ViewUtil.dpToPx(getApplicationContext(), 12.0f));
-            inflate.findViewById(R.id.img_icon).setAlpha(0.6f);
-            inflate.findViewById(R.id.img_icon).setScaleX(0.8f);
-            inflate.findViewById(R.id.img_icon).setScaleY(0.8f);
+            inflate.getLayoutParams().width = parent.getMeasuredWidth() / getItemCount();
             return new ViewHolder(inflate);
         }
 
         @Override
         public int getItemCount() {
-            return categories.size();
+            return EventCategory.TABS.size();
         }
 
         private class ViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
-            public final LinearLayout container;
-            public final ImageView img_icon;
+            final ImageView icon;
+            final float inactiveOffset;
 
-            public ViewHolder(@NonNull View itemView) {
+            ViewHolder(@NonNull View itemView) {
                 super(itemView);
-                img_icon = itemView.findViewById(R.id.img_icon);
-                container = itemView.findViewById(R.id.container);
+                icon = itemView.findViewById(R.id.img_icon);
+                inactiveOffset = ViewUtil.dpToPx(itemView.getContext(), INACTIVE_TAB_OFFSET_DP);
+                itemView.setTranslationY(inactiveOffset);
+                icon.setAlpha(INACTIVE_ICON_ALPHA);
+                icon.setScaleX(INACTIVE_ICON_SCALE);
+                icon.setScaleY(INACTIVE_ICON_SCALE);
                 itemView.setOnClickListener(this);
             }
 
             @Override
             public void onClick(View v) {
-                int layoutPosition = getLayoutPosition();
-                if (layoutPosition != RecyclerView.NO_POSITION) {
-                    if (layoutPosition != lastSelectedCategory) {
-                        selectCategory(layoutPosition);
-                        notifyDataSetChanged();
-                    }
-                }
+                int position = getBindingAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return;
+                var category = EventCategory.TABS.get(position);
+                if (category != selectedCategory) selectCategory(category);
             }
         }
     }
 
     private class EventsToAddAdapter extends RecyclerView.Adapter<EventsToAddAdapter.ViewHolder> {
-        public EventsToAddAdapter() {}
-
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            holder.ll_img_event.setVisibility(View.VISIBLE);
             EventBean event = eventsToAdd.get(position);
-            int eventType = event.eventType;
-            if (eventType == EventBean.EVENT_TYPE_ACTIVITY) {
-                holder.ll_img_event.setVisibility(View.GONE);
-            } else if (eventType == EventBean.EVENT_TYPE_ETC) {
-                holder.ll_img_event.setVisibility(View.GONE);
-            }
+            boolean showTarget =
+                    event.eventType != EventBean.EVENT_TYPE_ACTIVITY
+                            && event.eventType != EventBean.EVENT_TYPE_ETC;
+            holder.ll_img_event.setVisibility(showTarget ? View.VISIBLE : View.GONE);
             holder.img_icon.setImageResource(
                     EventBean.getEventIconResource(event.eventType, event.targetType));
             holder.img_event.setImageResource(EventRegistry.getEventIconResource(event.eventName));
@@ -611,13 +514,11 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
 
         private static class ViewHolder extends RecyclerView.ViewHolder {
             public LinearLayout ll_img_event;
-            public RelativeLayout container;
             public ImageView img_icon;
             public ImageView img_event;
 
             public ViewHolder(@NonNull View itemView) {
                 super(itemView);
-                container = itemView.findViewById(R.id.container);
                 img_icon = itemView.findViewById(R.id.img_icon);
                 img_event = itemView.findViewById(R.id.img_event);
                 ll_img_event = itemView.findViewById(R.id.ll_img_event);

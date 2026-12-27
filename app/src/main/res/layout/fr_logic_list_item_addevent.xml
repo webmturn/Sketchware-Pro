@@ -69,12 +69,13 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <LinearLayout
-            android:id="@+id/events_preview"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            tools:visibility="gone" />
+        <ImageView
+            android:id="@+id/img_event"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="2dp"
+            android:contentDescription="@null"
+            android:tint="?attr/colorOutline" />
 
         <TextView
             android:id="@+id/tv_event_name"
