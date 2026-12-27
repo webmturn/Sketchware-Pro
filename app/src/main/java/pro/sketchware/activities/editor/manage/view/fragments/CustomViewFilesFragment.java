@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.FabScrollListener;
 import pro.sketchware.activities.editor.manage.view.ManageViewActivity;
 import pro.sketchware.activities.editor.manage.view.PresetLayoutFactory;
 import pro.sketchware.activities.editor.manage.view.PresetSettingActivity;
@@ -150,7 +151,7 @@ public class CustomViewFilesFragment extends BaseFragment {
         recyclerView.setHasFixedSize(true);
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.addOnScrollListener(
-                new ViewFileScrollListener((ManageViewActivity) requireActivity()));
+                new FabScrollListener(((ManageViewActivity) requireActivity()).fab));
         adapter = new FileListAdapter();
         recyclerView.setAdapter(adapter);
         if (savedInstanceState == null) {

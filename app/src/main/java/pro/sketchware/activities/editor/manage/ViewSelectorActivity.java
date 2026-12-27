@@ -154,7 +154,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                             Intent intent =
                                     new Intent(getApplicationContext(), AddViewActivity.class);
                             intent.putStringArrayListExtra("screen_names", getScreenNames());
-                            intent.putExtra("request_code", 264);
+                            intent.putExtra("request_code", AddViewActivity.REQUEST_CODE_ADD);
                             addActivityLauncher.launch(intent);
                         } else if (selectedTab == TAB_CUSTOM_VIEW) {
                             Intent intent =
@@ -344,7 +344,7 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
                                         new Intent(getApplicationContext(), AddViewActivity.class);
                                 intent.putStringArrayListExtra("screen_names", getScreenNames());
                                 intent.putExtra("project_file", projectFile);
-                                intent.putExtra("request_code", 265);
+                                intent.putExtra("request_code", AddViewActivity.REQUEST_CODE_EDIT);
                                 editActivityLauncher.launch(intent);
                             }
                         });

@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.ArrayList;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseFragment;
+import pro.sketchware.activities.editor.manage.FabScrollListener;
 import pro.sketchware.activities.editor.manage.view.AddViewActivity;
 import pro.sketchware.activities.editor.manage.view.ManageViewActivity;
 import pro.sketchware.activities.editor.manage.view.PresetLayoutFactory;
@@ -31,7 +32,6 @@ import pro.sketchware.util.UIHelper;
 
 public class ViewFilesFragment extends BaseFragment {
 
-    private static final int REQUEST_CODE_ADD_VIEW_ACTIVITY = 265;
     private final PresetLayoutFactory presets = new PresetLayoutFactory();
     private final ActivityResultLauncher<Intent> editLauncher =
             registerForActivityResult(
@@ -169,7 +169,7 @@ public class ViewFilesFragment extends BaseFragment {
         activitiesList.setHasFixedSize(true);
         activitiesList.setLayoutManager(new LinearLayoutManager(getContext()));
         activitiesList.addOnScrollListener(
-                new ViewFileScrollListener((ManageViewActivity) requireActivity()));
+                new FabScrollListener(((ManageViewActivity) requireActivity()).fab));
         projectFilesAdapter = new ProjectFilesAdapter();
         activitiesList.setAdapter(projectFilesAdapter);
         tvGuide = root.findViewById(R.id.tv_guide);
@@ -257,7 +257,8 @@ public class ViewFilesFragment extends BaseFragment {
                                             ((ManageViewActivity) requireActivity())
                                                     .getProjectLayoutFiles());
                                     intent.putExtra("project_file", projectFileBean);
-                                    intent.putExtra("request_code", REQUEST_CODE_ADD_VIEW_ACTIVITY);
+                                    intent.putExtra(
+                                            "request_code", AddViewActivity.REQUEST_CODE_EDIT);
                                     editLauncher.launch(intent);
                                 }
                             }

@@ -1,7 +1,5 @@
 package pro.sketchware.activities.editor.manage.view;
 
-import static pro.sketchware.util.SketchwareUtil.dpToPx;
-
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -42,7 +40,6 @@ import pro.sketchware.util.UIHelper;
 public class ManageViewActivity extends BaseAppCompatActivity
         implements OnClickListener, ViewPager.OnPageChangeListener {
     private static final int TAB_COUNT = 2;
-    private static final int REQUEST_CODE_ADD_ACTIVITY = 264;
 
     private ActivityResultLauncher<Intent> addViewLauncher;
 
@@ -65,20 +62,14 @@ public class ManageViewActivity extends BaseAppCompatActivity
     }
 
     public void setSelectionMode(boolean selectionMode) {
+        if (selecting == selectionMode) return;
         selecting = selectionMode;
         invalidateOptionsMenu();
 
-        if (selecting) {
-            actionButtonsContainer.setVisibility(View.VISIBLE);
-            actionButtonsContainer.post(
-                    () -> {
-                        float offset = dpToPx(actionButtonsContainer.getHeight());
-                        fab.animate().translationY(offset).setDuration(200L).start();
-                    });
-        } else {
-            actionButtonsContainer.setVisibility(View.GONE);
-            fab.animate().translationY(0.0F).setDuration(200L).start();
-        }
+        actionButtonsContainer.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        fab.setEnabled(!selecting);
+        if (selecting) fab.hide();
+        else fab.show();
 
         activitiesFragment.setSelectionMode(selecting);
         customViewsFragment.setSelectionMode(selecting);
@@ -159,7 +150,7 @@ public class ManageViewActivity extends BaseAppCompatActivity
                                         : AddCustomViewActivity.class);
                 intent.putStringArrayListExtra("screen_names", getProjectLayoutFiles());
                 if (isActivitiesTab) {
-                    intent.putExtra("request_code", REQUEST_CODE_ADD_ACTIVITY);
+                    intent.putExtra("request_code", AddViewActivity.REQUEST_CODE_ADD);
                 }
                 addViewLauncher.launch(intent);
             }
@@ -246,14 +237,14 @@ public class ManageViewActivity extends BaseAppCompatActivity
             isAppCompatEnabled = savedInstanceState.getString("compatUseYn");
         }
 
+        fab = findViewById(R.id.fab);
+        fab.setOnClickListener(this);
         TabLayout tabLayout = findViewById(R.id.tab_layout);
         viewPager = findViewById(R.id.view_pager);
         viewPager.setAdapter(new ManageViewActivity.ViewPagerAdapter(getSupportFragmentManager()));
         viewPager.setOffscreenPageLimit(TAB_COUNT);
         viewPager.addOnPageChangeListener(this);
         tabLayout.setupWithViewPager(viewPager);
-        fab = findViewById(R.id.fab);
-        fab.setOnClickListener(this);
     }
 
     @Override

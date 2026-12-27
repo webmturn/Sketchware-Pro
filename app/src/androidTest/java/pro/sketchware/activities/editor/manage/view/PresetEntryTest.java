@@ -450,15 +450,16 @@ public class PresetEntryTest {
     }
 
     private static void clickConfirmation() throws Exception {
-        String ok = context().getString(R.string.common_word_ok);
         waitUntil(
                 () -> {
                     AccessibilityNodeInfo root =
                             instrumentation().getUiAutomation().getRootInActiveWindow();
-                    if (root == null) return false;
-                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(ok)) {
-                        if (ok.contentEquals(node.getText())
-                                && node.isClickable()
+                    if (root == null
+                            || !context().getPackageName().contentEquals(root.getPackageName()))
+                        return false;
+                    for (AccessibilityNodeInfo node :
+                            root.findAccessibilityNodeInfosByViewId("android:id/button1")) {
+                        if (node.isClickable()
                                 && node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                             return true;
                     }
